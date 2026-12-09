@@ -25,7 +25,7 @@ SAMPLE_ESCH2 = """\
 {"type":"ATTR","id":"a3","ticket":5}||{"parentId":"e1","key":"Supplier Part","value":"C56174830"}|
 {"type":"ATTR","id":"a4","ticket":6}||{"parentId":"e1","key":"JLCPCB Part Class","value":"Extended Part"}|
 {"type":"COMPONENT","id":"e_deleted","ticket":7}||{"designator":"R99"}|
-{"type":"COMPONENT","id":"e_deleted","ticket":8}||""|
+{"type":"COMPONENT","id":"e_deleted","ticket":8}|||
 """
 
 

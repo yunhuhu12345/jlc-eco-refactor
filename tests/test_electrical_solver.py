@@ -75,6 +75,22 @@ class TestElectricalSolver(unittest.TestCase):
         )
         self.assertFalse(bad_tol.passed)
 
+        # 0Ω 电阻绝不可误匹配 10k 期望阻值 (防止 Python 0.0 布尔假值漏洞)
+        zero_ohm = verify_candidate_safety(
+            component_kind="resistor",
+            role="pull_up_down",
+            rail_voltage_v=3.3,
+            expected_footprint="0603",
+            expected_value_str="10k",
+            candidate_props={
+                "JLCPCB Part Class": "Basic Part",
+                "Supplier Footprint": "0603",
+                "Value": "0Ω",
+                "Tolerance": "±1%",
+            },
+        )
+        self.assertFalse(zero_ohm.passed)
+
         # DCDC 芯片从 Vref=0.8V 平替为国产 Vref=0.6V，目标输出 3.3V，误差须 < 1.0%
         sol_3v3 = solve_feedback_divider(v_target=3.3, v_ref_new=0.6)
         self.assertLess(sol_3v3.error_pct, 1.0)

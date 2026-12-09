@@ -1,0 +1,96 @@
+{
+  "name": "case1_multirail_costdown",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-09 17:58:48",
+  "updated_at": "2026-12-09 17:58:48",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "正常场景1：含24V/5V/3.3V三供电轨且未显式标耐压的扩展库阻容控制板（基础库安全降本验证）",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "dd63a7d7eb0af625",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "8d3eae69a9bc61f7": {
+        "uuid": "8d3eae69a9bc61f7",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "ae4911ef65a6a544": {
+        "uuid": "ae4911ef65a6a544",
+        "name": "Schematic1",
+        "board": "8d3eae69a9bc61f7",
+        "source": "",
+        "version": "1796810333316",
+        "updateTime": 1796810333316
+      }
+    },
+    "sheets": {
+      "f8c18f73c444b824": {
+        "uuid": "f8c18f73c444b824",
+        "title": "P1",
+        "schematic_uuid": "ae4911ef65a6a544",
+        "zIndex": 1,
+        "source": "",
+        "version": "1796810333316",
+        "updateTime": 1796810333316
+      }
+    },
+    "pcbs": {
+      "91b3e8b0cd78fa64": {
+        "uuid": "91b3e8b0cd78fa64",
+        "title": "PCB1",
+        "board": "8d3eae69a9bc61f7",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1796810344182",
+        "updateTime": 1796810344182
+      }
+    },
+    "panels": {
+      "ae91ac8acdf3f3f1": {
+        "uuid": "ae91ac8acdf3f3f1",
+        "title": "Panel1",
+        "zIndex": null
+      }
+    },
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "dd63a7d7eb0af625",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}

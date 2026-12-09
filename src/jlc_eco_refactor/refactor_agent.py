@@ -69,6 +69,7 @@ class PlannedAction:
     rail_voltage_v: float
     role: str
     reason: str
+    pin_nets: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -213,6 +214,7 @@ class EcoRefactorAgent:
                         "primitiveId": act.primitive_id,
                         "libraryUuid": act.new_library_uuid,
                         "name": act.new_device_name,
+                        "pinNets": act.pin_nets,
                     }
                     for act in planned
                 ]
@@ -371,6 +373,7 @@ class EcoRefactorAgent:
                 rail_voltage_v=0.0,
                 role="regulator_chip_swap",
                 reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替",
+                pin_nets=dict(ic.pin_nets),
             )
         )
 
@@ -451,6 +454,7 @@ class EcoRefactorAgent:
                                 f"随 {ic.designator} 平替 (Vref={req.new_vref_v}V) 联动重算分压: "
                                 f"{r_node.value} -> {new_r_label} (±1%), Vout={sol.v_actual}V (误差 {sol.error_pct}%)"
                             ),
+                            pin_nets=dict(r_node.pin_nets),
                         )
                     )
 
@@ -543,7 +547,8 @@ class EcoRefactorAgent:
                         new_device_name=str(cand["name"]),
                         rail_voltage_v=rail_v,
                         role=role,
-                        reason=f"识别所在电源轨 {rail_v:g}V (要求耐压 >= {req_v:g}V)，匹配同封装 {c_props.get('Voltage Rating')} 嘉立创基础库",
+                        reason=f"识别所在电源轨 {rail_v:g}V (要求耐压 >= {req_v:g}V)，匹配同封装 {c_props.get('Voltage Rating') or c_props.get('Voltage Rated')} 嘉立创基础库",
+                        pin_nets=dict(comp.pin_nets),
                     )
                 )
 
@@ -580,6 +585,7 @@ class EcoRefactorAgent:
                         rail_voltage_v=rail_v,
                         role=role,
                         reason=f"角色 {role}，匹配同封装 ({pkg}) {c_props.get('Tolerance', '±1%')} 嘉立创基础库",
+                        pin_nets=dict(comp.pin_nets),
                     )
                 )
 
@@ -599,7 +605,12 @@ class EcoRefactorAgent:
         seen: set[str] = set()
         valid: list[tuple[float, dict[str, Any]]] = []
         for q in queries:
-            for item in self.bridge.search_basic_library_candidates(session_id, q, footprint_filter=footprint):
+            for item in self.bridge.search_basic_library_candidates(
+                session_id,
+                q,
+                footprint_filter=footprint,
+                component_kind="capacitor",
+            ):
                 uid = str(item.get("uuid") or "")
                 if uid in seen:
                     continue
@@ -636,7 +647,12 @@ class EcoRefactorAgent:
             f"{target_value_label}Ω {footprint}",
         ]
         for q in queries:
-            for item in self.bridge.search_basic_library_candidates(session_id, q, footprint_filter=footprint):
+            for item in self.bridge.search_basic_library_candidates(
+                session_id,
+                q,
+                footprint_filter=footprint,
+                component_kind="resistor",
+            ):
                 props = item.get("otherProperty") or {}
                 chk = verify_candidate_safety(
                     component_kind="resistor",

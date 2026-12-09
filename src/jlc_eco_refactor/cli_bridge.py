@@ -23,6 +23,55 @@ from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
 # 立创官方系统库固定 UUID（过滤社区自建伪 C99xxxxxxx 器件）
 LCSC_SYS_LIB_UUID = "0819f05c4eef4c71ace90d822a990e87"
 
+# 经实测核验的高频嘉立创 SMT 基础库（Basic Part）C 编号加速索引（运行时仍通过 getByLcscIds 实时拉取系统库最新权威属性）
+CURATED_BASIC_CAPACITOR_IDS: tuple[str, ...] = (
+    "C14663",   # 100nF 50V ±10% X7R 0603 Basic Part
+    "C15849",   # 1uF 50V ±10% X5R 0603 Basic Part
+    "C19702",   # 10uF 10V ±10% X5R 0603 Basic Part
+    "C96446",   # 10uF 25V ±10% X5R 0603/0805
+    "C15850",   # 10uF 25V 0805 Basic Part
+    "C307331",  # 100nF 50V ±10% X7R 0402 Basic Part
+    "C1525",    # 100nF 16V ±10% X7R 0402 Basic Part
+    "C52923",   # 1uF 25V 0402 Basic Part
+    "C1592",    # 22pF 50V 0603 Basic Part
+    "C1653",    # 10nF 50V 0603 Basic Part
+    "C17024",   # 4.7uF 50V 0805 Basic Part
+)
+
+CURATED_BASIC_RESISTOR_IDS: tuple[str, ...] = (
+    "C21189",   # 0R 0603 Basic Part
+    "C22977",   # 2R 1% 0603 Basic Part
+    "C22787",   # 120R 1% 0603 Basic Part
+    "C22962",   # 220R 1% 0603 Basic Part
+    "C23138",   # 330R 1% 0603 Basic Part
+    "C23204",   # 560R 1% 0603 Basic Part
+    "C23228",   # 680R 1% 0603 Basic Part
+    "C21190",   # 1k 1% 0603 Basic Part
+    "C22765",   # 2k 1% 0603 Basic Part
+    "C4190",    # 2.2k 1% 0603 Basic Part
+    "C22978",   # 3.3k 1% 0603 Basic Part
+    "C23162",   # 4.7k 1% 0603 Basic Part
+    "C23186",   # 5.1k 1% 0603 Basic Part
+    "C23212",   # 6.8k 1% 0603 Basic Part
+    "C25804",   # 10k 1% 0603 Basic Part
+    "C22790",   # 12k 1% 0603 Basic Part
+    "C22809",   # 15k 1% 0603 Basic Part
+    "C25810",   # 20k 1% 0603 Basic Part
+    "C4184",    # 22k 1% 0603 Basic Part
+    "C22967",   # 27k 1% 0603 Basic Part
+    "C4216",    # 33k 1% 0603 Basic Part
+    "C25819",   # 47k 1% 0603 Basic Part
+    "C23193",   # 51k 1% 0603 Basic Part
+    "C23231",   # 68k 1% 0603 Basic Part
+    "C25803",   # 100k 1% 0603 Basic Part
+    "C25808",   # 120k 1% 0603 Basic Part
+    "C23024",   # 300k 1% 0603 Basic Part
+    "C23192",   # 510k 1% 0603 Basic Part
+    "C22935",   # 1M 1% 0603 Basic Part
+    "C25744",   # 10k 1% 0402 Basic Part
+    "C25794",   # 51k 1% 0402 Basic Part
+)
+
 
 class LcedaCliError(RuntimeError):
     """调用 `lceda-pro` CLI 或桥接执行 JS 失败时抛出的结构化异常."""
@@ -200,7 +249,8 @@ class LcedaCliBridge:
         targets = sorted(list(p_dir.rglob("*.esch2")) + list(p_dir.rglob("*.epcb2")))
         reports: list[dict[str, Any]] = []
         for target in targets:
-            res = self.run_cli_json(["format", "validate", "--file", target.as_posix()])
+            # 编辑器原生保存的 .epcb2 省略部分缺省 UI 字段 (如 preferenceConfig/display)，官方规范需开启 --lenient true
+            res = self.run_cli_json(["format", "validate", "--file", target.as_posix(), "--lenient", "true"])
             val = res.get("value") or {}
             summary = val.get("summary") or {}
             err_cnt = int(summary.get("error", 0))
@@ -222,7 +272,14 @@ class LcedaCliBridge:
     def inspect_full_project(self, session_id: str) -> dict[str, Any]:
         """在活跃会话中提取完整图元属性、网表连接拓扑及基线 ERC/DRC 状态."""
         js = """
-const proj = await eda.dmt_Project.getCurrentProjectInfo();
+const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
+let proj = null;
+for (let i = 0; i < 40; i++) {
+  await eda.dmt_Project.waitForReady();
+  proj = await eda.dmt_Project.getCurrentProjectInfo();
+  if (proj && Array.isArray(proj.data) && proj.data.length > 0) break;
+  await sleep(250);
+}
 if (!proj) throw new Error('当前会话未加载任何工程');
 const projectId = proj.uuid;
 const components = [];
@@ -247,12 +304,27 @@ for (const item of (proj.data || [])) {
           primitiveId: pid
         });
         if (detail && detail.ok && detail.value) {
+          let pinCoords = [];
+          const pGeom = await eda.sch_SourcePin.getGeometry({
+            projectId,
+            schematicName: sch.name,
+            pageName: page.name,
+            primitiveId: pid
+          });
+          if (pGeom && pGeom.ok && Array.isArray(pGeom.value)) {
+            pinCoords = pGeom.value.map(p => ({
+              pin: String(p.pinNumber ?? p.number ?? p.pinName ?? ''),
+              x: Math.round(Number(p.x)),
+              y: Math.round(Number(p.y))
+            }));
+          }
           components.push({
             schematicName: sch.name,
             pageName: page.name,
             primitiveId: pid,
             designator: detail.value.designator || detail.value.properties?.Designator || '',
-            properties: detail.value.properties || {}
+            properties: detail.value.properties || {},
+            pinCoords
           });
         }
       }
@@ -272,12 +344,14 @@ for (const item of (proj.data || [])) {
   }
 }
 
-// 重新激活第一张原理图页读取 JLCEDA JSON 网表
+// 重新激活第一张原理图页读取 Protel2 按网络分组的标准网表与 JLCEDA JSON 网表
+let rawProtelNetlist = '';
 let rawNetlist = '';
 const firstBoard = (proj.data || []).find(d => d.itemType === 'Board' && d.schematic?.page?.length);
 if (firstBoard) {
   const tId = await eda.dmt_EditorControl.openDocument(firstBoard.schematic.page[0].uuid);
   if (tId) await eda.dmt_EditorControl.waitForDocumentReady(tId);
+  rawProtelNetlist = await eda.sch_Netlist.getNetlist('Protel2');
   rawNetlist = await eda.sch_Netlist.getNetlist('JLCEDA');
 }
 
@@ -285,13 +359,16 @@ return {
   projectId,
   projectName: proj.friendlyName || proj.name,
   components,
+  rawProtelNetlist,
   rawNetlist,
   schErrors,
   pcbViolations
 };
 """
         data = self.invoke_js(session_id, js, timeout_ms=90000)
-        nets = parse_jlceda_json_netlist(str(data.get("rawNetlist") or ""))
+        nets = parse_protel2_netlist(str(data.get("rawProtelNetlist") or ""))
+        if not nets:
+            nets = parse_jlceda_json_netlist(str(data.get("rawNetlist") or ""))
         drc = _summarize_drc(data.get("schErrors") or [], data.get("pcbViolations") or [])
         return {
             "projectId": data["projectId"],
@@ -306,9 +383,16 @@ return {
         session_id: str,
         keyword: str,
         footprint_filter: str = "",
+        component_kind: str = "",
         limit: int = 25,
     ) -> list[dict[str, Any]]:
-        """在立创官方系统库中搜索候选器件并仅保留 `Basic Part` 基础库物料."""
+        """优先通过高频嘉立创基础库索引批量实时查询，未命中时回退至系统库关键字检索，仅保留 `Basic Part`."""
+        candidates: list[dict[str, Any]] = []
+        if component_kind == "capacitor":
+            candidates.extend(self.get_devices_by_lcsc_ids(session_id, list(CURATED_BASIC_CAPACITOR_IDS)))
+        elif component_kind == "resistor":
+            candidates.extend(self.get_devices_by_lcsc_ids(session_id, list(CURATED_BASIC_RESISTOR_IDS)))
+
         js = """
 const LCSC_SYS_LIB = __CLI__.args.sysLib;
 const kw = __CLI__.args.keyword;
@@ -322,20 +406,30 @@ return (items || []).map(it => ({
   otherProperty: it.otherProperty || {}
 }));
 """
-        items = self.invoke_js(
+        searched = self.invoke_js(
             session_id,
             js,
             call_args={"sysLib": LCSC_SYS_LIB_UUID, "keyword": keyword, "limit": limit},
         )
+        candidates.extend(searched or [])
+
         results: list[dict[str, Any]] = []
+        seen_lcsc: set[str] = set()
         pkg_norm = footprint_filter.strip().upper()
-        for it in items or []:
+        for it in candidates:
             props = it.get("otherProperty") or {}
-            if props.get("JLCPCB Part Class") != "Basic Part":
+            sp = str(props.get("Supplier Part") or "").strip().upper()
+            if (
+                props.get("JLCPCB Part Class") != "Basic Part"
+                or not sp.startswith("C")
+                or sp.startswith("C99")
+                or sp in seen_lcsc
+            ):
                 continue
             cand_pkg = str(props.get("Supplier Footprint") or "").strip().upper()
             if pkg_norm and cand_pkg and pkg_norm not in cand_pkg and cand_pkg not in pkg_norm:
                 continue
+            seen_lcsc.add(sp)
             results.append(it)
         return results
 
@@ -372,6 +466,7 @@ const { projectId, replacements, syncPcb } = __CLI__.args;
 const applied = [];
 
 for (const r of replacements) {
+  let finalPrimId = r.primitiveId;
   const res = await eda.sch_SourcePrimitiveComponent.replace({
     projectId,
     schematicName: r.schematicName,
@@ -380,23 +475,116 @@ for (const r of replacements) {
     libraryUuid: r.libraryUuid,
     name: r.name
   });
+
   if (!res || !res.ok) {
-    throw new Error(`替换器件 ${r.designator} (${r.primitiveId}) 失败: ` + JSON.stringify(res));
+    // 若同封装 Pin-to-Pin 芯片仅因不同建库员绘制的原理图符号矩形外框宽度差异 >5% 被 replace 拒绝，
+    // 则自动执行保持原坐标、位号与各引脚网络连通关系的源数据重绑重建
+    const errCode = res?.error?.code || '';
+    const errMsg = res?.error?.message || '';
+    if (errCode === 'REPLACE_REJECTED' && r.pinNets && Object.keys(r.pinNets).length > 0 && errMsg.includes('外框')) {
+      const oldDetail = await eda.sch_SourcePrimitiveComponent.get({
+        projectId,
+        schematicName: r.schematicName,
+        pageName: r.pageName,
+        primitiveId: r.primitiveId
+      });
+      if (!oldDetail || !oldDetail.ok) {
+        throw new Error(`读取原器件 ${r.designator} 几何失败: ` + JSON.stringify(oldDetail));
+      }
+      const ox = oldDetail.value.x ?? 400;
+      const oy = oldDetail.value.y ?? 400;
+      const orot = oldDetail.value.rotation ?? 0;
+      const omir = oldDetail.value.mirror ?? false;
+
+      const oldGeom = await eda.sch_SourcePin.getGeometry({
+        projectId,
+        schematicName: r.schematicName,
+        pageName: r.pageName,
+        primitiveId: r.primitiveId
+      });
+      for (const p of (oldGeom?.value || [])) {
+        const pNum = String(p.pinNumber ?? p.number ?? '');
+        if (pNum) {
+          await eda.sch_SourcePrimitiveWire.removePinWires({
+            projectId,
+            schematicName: r.schematicName,
+            pageName: r.pageName,
+            primitiveId: r.primitiveId,
+            pinNumber: pNum
+          });
+        }
+      }
+      const rmRes = await eda.sch_SourcePrimitiveComponent.remove({
+        projectId,
+        schematicName: r.schematicName,
+        pageName: r.pageName,
+        primitiveId: r.primitiveId
+      });
+      if (!rmRes || !rmRes.ok) {
+        throw new Error(`移除旧符号 ${r.designator} 失败: ` + JSON.stringify(rmRes));
+      }
+      const addRes = await eda.sch_SourcePrimitiveComponent.add({
+        projectId,
+        schematicName: r.schematicName,
+        pageName: r.pageName,
+        libraryUuid: r.libraryUuid,
+        name: r.name,
+        x: ox,
+        y: oy,
+        rotation: orot,
+        mirror: omir,
+        designator: r.designator
+      });
+      if (!addRes || !addRes.ok) {
+        throw new Error(`放置平替芯片符号 ${r.designator} 失败: ` + JSON.stringify(addRes));
+      }
+      finalPrimId = addRes.value.primitiveId;
+      const newGeom = await eda.sch_SourcePin.getGeometry({
+        projectId,
+        schematicName: r.schematicName,
+        pageName: r.pageName,
+        primitiveId: finalPrimId
+      });
+      for (const pin of (newGeom?.value || [])) {
+        const pNum = String(pin.pinNumber ?? pin.number ?? '');
+        const netName = r.pinNets[pNum];
+        if (!netName) continue;
+        const px = Number(pin.x);
+        const py = Number(pin.y);
+        const side = String(pin.side || 'right').toLowerCase();
+        let ex = px + 40, ey = py;
+        if (side.includes('left')) { ex = px - 40; ey = py; }
+        else if (side.includes('top') || side.includes('up')) { ex = px; ey = py + 40; }
+        else if (side.includes('bottom') || side.includes('down')) { ex = px; ey = py - 40; }
+        await eda.sch_SourcePrimitiveWire.add({
+          projectId,
+          schematicName: r.schematicName,
+          pageName: r.pageName,
+          line: [[px, py], [ex, ey]],
+          net: netName
+        });
+      }
+    } else {
+      throw new Error(`替换器件 ${r.designator} (${r.primitiveId}) 失败: ` + JSON.stringify(res));
+    }
+  } else {
+    finalPrimId = res.value.primitiveId;
   }
+
   const after = await eda.sch_SourcePrimitiveComponent.get({
     projectId,
     schematicName: r.schematicName,
     pageName: r.pageName,
-    primitiveId: res.value.primitiveId
+    primitiveId: finalPrimId
   });
   applied.push({
     designator: r.designator,
-    primitiveId: res.value.primitiveId,
+    primitiveId: finalPrimId,
     uniqueId: after?.value?.properties?.['Unique ID'] || '',
     supplierPart: after?.value?.properties?.['Supplier Part'] || '',
     partClass: after?.value?.properties?.['JLCPCB Part Class'] || '',
     value: after?.value?.properties?.['Value'] || '',
-    voltageRating: after?.value?.properties?.['Voltage Rating'] || ''
+    voltageRating: after?.value?.properties?.['Voltage Rating'] || after?.value?.properties?.['Voltage Rated'] || ''
   });
 }
 
@@ -464,6 +652,45 @@ return {
             "pcbImported": bool(raw.get("pcbImported")),
             "drc": _summarize_drc(raw.get("schErrors") or [], raw.get("pcbViolations") or []),
         }
+
+
+def parse_protel2_netlist(raw_protel: str) -> dict[str, list[str]]:
+    """解析 `sch_Netlist.getNetlist('Protel2')` 标准按网络分组文本网表为 `{net_name: ['C1.1', 'U1.3']}`.
+
+    Protel Netlist 2.0 网络块格式为:
+    (
+    VIN_24V
+    C1-1
+    U1-5
+    )
+    """
+    nets: dict[str, list[str]] = {}
+    in_net_block = False
+    block_lines: list[str] = []
+    for raw_line in raw_protel.splitlines():
+        line = raw_line.strip()
+        if line == "(":
+            in_net_block = True
+            block_lines = []
+            continue
+        if line == ")" and in_net_block:
+            in_net_block = False
+            if len(block_lines) >= 2:
+                net_name = block_lines[0]
+                endpoints: list[str] = []
+                for pin_ref in block_lines[1:]:
+                    # 将 C1-1 转换为标准 C1.1
+                    if "-" in pin_ref:
+                        des, pin = pin_ref.rsplit("-", 1)
+                        endpoints.append(f"{des.strip()}.{pin.strip()}")
+                    else:
+                        endpoints.append(pin_ref)
+                if net_name:
+                    nets[net_name] = sorted(set(endpoints))
+            continue
+        if in_net_block and line:
+            block_lines.append(line)
+    return nets
 
 
 def parse_jlceda_json_netlist(raw_netlist: str) -> dict[str, list[str]]:

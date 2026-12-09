@@ -210,9 +210,12 @@ def verify_candidate_safety(
 
     if component_kind == "capacitor":
         req_v = compute_required_capacitor_voltage(rail_voltage_v)
-        cand_v = parse_voltage_volts(str(candidate_props.get("Voltage Rating") or ""))
-        if cand_v is None:
-            cand_v = parse_voltage_volts(str(candidate_props.get("LCSC Part Name") or ""))
+        cand_v = (
+            parse_voltage_volts(str(candidate_props.get("Voltage Rating") or ""))
+            or parse_voltage_volts(str(candidate_props.get("Voltage Rated") or ""))
+            or parse_voltage_volts(str(candidate_props.get("LCSC Part Name") or ""))
+            or parse_voltage_volts(str(candidate_props.get("Description") or ""))
+        )
         if cand_v is None:
             return SafetyCheckResult(False, "候选电容缺少额定耐压参数，安全门禁拒绝放行", req_v, 0.0)
         if cand_v + 1e-6 < req_v:
@@ -224,7 +227,14 @@ def verify_candidate_safety(
             )
         exp_c = parse_capacitance_farads(expected_value_str)
         cand_c = parse_capacitance_farads(str(candidate_props.get("Value") or ""))
-        if exp_c and cand_c and abs(cand_c - exp_c) / exp_c > 0.05:
+        if exp_c is None or cand_c is None:
+            return SafetyCheckResult(
+                False,
+                f"无法解析容值参数: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
+                req_v,
+                cand_v,
+            )
+        if abs(cand_c - exp_c) / max(exp_c, 1e-18) > 0.05:
             return SafetyCheckResult(
                 False,
                 f"容值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
@@ -236,7 +246,15 @@ def verify_candidate_safety(
     if component_kind == "resistor":
         exp_r = parse_resistance_ohms(expected_value_str)
         cand_r = parse_resistance_ohms(str(candidate_props.get("Value") or ""))
-        if exp_r and cand_r and abs(cand_r - exp_r) / max(exp_r, 1e-9) > 0.02:
+        if exp_r is None or cand_r is None:
+            return SafetyCheckResult(
+                False,
+                f"无法解析阻值参数: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
+            )
+        if exp_r == 0.0:
+            if cand_r != 0.0:
+                return SafetyCheckResult(False, f"0欧姆跨接电阻不匹配: 候选为 {candidate_props.get('Value')}")
+        elif abs(cand_r - exp_r) / exp_r > 0.02:
             return SafetyCheckResult(
                 False,
                 f"阻值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",

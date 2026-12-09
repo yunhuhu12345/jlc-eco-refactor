@@ -17,5 +17,12 @@
   - 封装 `doctor`、`open --headless`、立创官方系统库基础库检索、网表提取、`sch_SourcePrimitiveComponent.replace` 原位替换、`pcb_Document.importChanges(undefined, true)` 静默同步、`format validate` 与无头 `ERC/DRC` 前后对比。
 - [x] **M5：多模型热插拔路由层、主控重构 Agent 与标准 `SKILL.md`**
   - 实现 OpenAI 兼容网关 / Anthropic 原生 / 10 厂商路由、`<think>` 块 JSON 容错提取、高压锚点双保险护栏、实测日志自动归档、`jlc-eco` CLI 与 `skills/jlc-eco-refactor/SKILL.md` + 单元测试通过。
-- [ ] **M6：3 个原创 `.eprj3` 验收工程生成与端到端实测闭环**
-  - 生成正常场景 1（24V/5V/3.3V 多轨基础库降本）、正常场景 2（DCDC 芯片跨 $V_{\text{ref}}$ 国产平替联动改分压）、异常场景 3（高压耐压不足与异封装拦截回滚），跑通端到端实测并完善 `README.md` 目标验收表。
+- [x] **M6：3 个原创 `.eprj3` 验收工程生成与端到端实测闭环**
+  - 已构建并落盘 `examples/case1_multirail_costdown`、`examples/case2_dcdc_chip_swap`、`examples/case3_guardrail_intercept` 三个 100% 原创 `.eprj3` 工程；端到端实测写入、`format validate --lenient true` 与无头 `ERC / PCB DRC` 零新增错误全部跑通，实测报告已归档于 `benchmarks/report_case1..3.md` 并更新完整 `README.md` 验收表。
+
+## 下一步增强计划（持续迭代阶段）
+
+- [ ] **M7：接入 `.env` 中转网关批量跑通 10 家全球模型厂商同一任务实测**
+  - 运行 `python scripts/run_benchmark.py` 生成 10 家模型厂商实测通过日志与 `benchmarks/COMPATIBILITY_MATRIX.md`（吃满兼容性加分与低成本模型加分）。
+- [ ] **M8：支持用户自然语言交互模式 / Web 或 TUI 可视化报告增强 & 录制 3 分钟演示视频**
+  - 增加更多国产芯片平替知识卡（常用 LDO / RS485 / MCU 外围检查），打磨社区易用性与提交演示视频。

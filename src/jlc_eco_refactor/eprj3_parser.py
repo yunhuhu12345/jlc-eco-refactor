@@ -62,22 +62,31 @@ class Eprj3ProjectModel:
     pcb_files: list[Path] = field(default_factory=list)
     components: list[ComponentNode] = field(default_factory=list)
     nets: dict[str, list[str]] = field(default_factory=dict)  # net_name -> ["C1.1", "U1.VIN", ...]
+    # (schematic_name, page_name) -> {(x, y): net_name}
+    page_coord_nets: dict[tuple[str, str], dict[tuple[int, int], str]] = field(default_factory=dict)
 
 
 def parse_v3_log_line(line: str) -> tuple[dict[str, Any], Any] | None:
-    """解析单行 V3 格式记录: `{"type":...}||{"key":...}|` 或删除记录 `{"type":...}||""|`."""
+    """解析单行 V3 格式记录: `{"type":...}||{"key":...}|` 或墓碑删除记录 `{"type":...}|||` / `{"type":...}||""|`."""
     stripped = line.strip()
     if not stripped or "||" not in stripped:
         return None
-    if stripped.endswith("|") and not stripped.endswith("||"):
-        stripped = stripped[:-1]
     outer_raw, inner_raw = stripped.split("||", 1)
-    outer = json.loads(outer_raw)
+    if inner_raw.endswith("|"):
+        inner_raw = inner_raw[:-1]
+    try:
+        outer = json.loads(outer_raw)
+    except json.JSONDecodeError:
+        return None
     inner_raw_stripped = inner_raw.strip()
     if inner_raw_stripped in ("", '""', "null"):
         inner = None
     else:
-        inner = json.loads(inner_raw_stripped)
+        try:
+            inner = json.loads(inner_raw_stripped)
+        except json.JSONDecodeError:
+            # BLOB 等二进制/非 JSON 字符串载荷直接保留原文，不影响图元字典折叠
+            inner = inner_raw_stripped
     return outer, inner
 
 
@@ -179,6 +188,7 @@ def _extract_components_from_sch_page(
     """从单个折叠后的 SCH_PAGE 文档段提取 COMPONENT 及其关联 ATTR."""
     comp_payloads: dict[str, dict[str, Any]] = {}
     attrs_by_parent: dict[str, dict[str, str]] = {}
+    lines_by_group: dict[str, list[tuple[tuple[int, int], tuple[int, int]]]] = {}
 
     for (rec_type, rec_id), (_ticket, payload) in doc.records.items():
         if rec_type == "COMPONENT":
@@ -187,6 +197,14 @@ def _extract_components_from_sch_page(
             if comp_type in (20, "DRAWING"):
                 continue
             comp_payloads[rec_id] = payload
+        elif rec_type == "LINE":
+            grp = str(payload.get("lineGroup") or "")
+            sx, sy = payload.get("startX"), payload.get("startY")
+            ex, ey = payload.get("endX"), payload.get("endY")
+            if grp and sx is not None and sy is not None and ex is not None and ey is not None:
+                p1 = (round(float(sx)), round(float(sy)))
+                p2 = (round(float(ex)), round(float(ey)))
+                lines_by_group.setdefault(grp, []).append((p1, p2))
         elif rec_type == "ATTR":
             parent_id = str(
                 payload.get("parentId")
@@ -199,6 +217,41 @@ def _extract_components_from_sch_page(
             attr_val = str(payload.get("value") if payload.get("value") is not None else "")
             if parent_id and attr_key:
                 attrs_by_parent.setdefault(parent_id, {})[attr_key] = attr_val
+
+    # 构建图页导线端点连通图 -> 网络名称映射（支持单端悬空命名网络与多段折线连通）
+    parent_uf: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def _find(pt: tuple[int, int]) -> tuple[int, int]:
+        while parent_uf.setdefault(pt, pt) != pt:
+            parent_uf[pt] = parent_uf[parent_uf[pt]]
+            pt = parent_uf[pt]
+        return pt
+
+    def _union(a: tuple[int, int], b: tuple[int, int]) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent_uf[rb] = ra
+
+    group_net_name: dict[str, str] = {}
+    for grp_id, segs in lines_by_group.items():
+        net_val = (attrs_by_parent.get(grp_id) or {}).get("NET", "").strip()
+        if net_val:
+            group_net_name[grp_id] = net_val
+        for p1, p2 in segs:
+            _union(p1, p2)
+
+    root_to_net: dict[tuple[int, int], str] = {}
+    for grp_id, segs in lines_by_group.items():
+        net_val = group_net_name.get(grp_id, "")
+        if net_val and segs:
+            root_to_net[_find(segs[0][0])] = net_val
+
+    coord_nets: dict[tuple[int, int], str] = {}
+    for pt in list(parent_uf.keys()):
+        n_name = root_to_net.get(_find(pt), "")
+        if n_name:
+            coord_nets[pt] = n_name
+    model.page_coord_nets[(schematic_name, page_name)] = coord_nets
 
     for comp_id, payload in comp_payloads.items():
         props: dict[str, str] = {}
@@ -284,17 +337,34 @@ def merge_cli_topology_into_model(
             or _infer_standard_smd_footprint(props)
             or target.footprint
         )
-        target.voltage_rating = props.get("Voltage Rating", target.voltage_rating)
+        target.voltage_rating = (
+            props.get("Voltage Rating")
+            or props.get("Voltage Rated")
+            or target.voltage_rating
+        )
         target.tolerance = props.get("Tolerance", target.tolerance)
         target.manufacturer_part = props.get("Manufacturer Part", target.manufacturer_part)
         target.unique_id = props.get("Unique ID", target.unique_id)
         target.raw_properties.update(props)
         if isinstance(item.get("pinNets"), dict):
             target.pin_nets.update({str(k): str(v) for k, v in item["pinNets"].items()})
+        if isinstance(item.get("pinCoords"), list):
+            coord_map = model.page_coord_nets.get((sch_name, page_name)) or {}
+            for pc in item["pinCoords"]:
+                if not isinstance(pc, dict):
+                    continue
+                pin_id = str(pc.get("pin") or "").strip()
+                pt = (int(pc.get("x", 0)), int(pc.get("y", 0)))
+                net_at_pt = coord_map.get(pt)
+                if pin_id and net_at_pt:
+                    target.pin_nets[pin_id] = net_at_pt
+                    model.nets.setdefault(net_at_pt, []).append(f"{target.designator}.{pin_id}")
 
     if netlist_connections:
-        model.nets = {str(net): list(pins) for net, pins in netlist_connections.items()}
-        # 反向填充每个器件的 pin_nets
+        for net_name, endpoints in netlist_connections.items():
+            existing = model.nets.setdefault(str(net_name), [])
+            existing.extend(endpoints)
+        # 反向填充每个器件的 pin_nets 并去重
         des_map = {c.designator: c for c in model.components}
         for net_name, endpoints in model.nets.items():
             for ep in endpoints:
@@ -302,6 +372,9 @@ def merge_cli_topology_into_model(
                     des, pin = ep.split(".", 1)
                     if des in des_map:
                         des_map[des].pin_nets[pin] = net_name
+
+    for net_k in list(model.nets.keys()):
+        model.nets[net_k] = sorted(set(model.nets[net_k]))
 
     return model
 
