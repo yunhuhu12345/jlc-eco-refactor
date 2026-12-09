@@ -1,0 +1,50 @@
+---
+name: jlc-eco-refactor
+description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓扑感知 SMT 基础库降本与芯片国产平替自动重构技能。当用户需要对 .eprj3 硬件工程执行基础库替换省换料费、核查未标耐压电容安全降额、或执行电源/功能芯片国产平替并联动重算外围反馈分压电阻时激活本技能。
+---
+
+# JLC-EcoRefactor Skill（拓扑感知基础库降本与芯片平替）
+
+本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
+
+## 前置检查
+
+执行任何重构前，先运行桥接健康与半离线模式自检：
+
+```bash
+python -m jlc_eco_refactor.cli doctor
+```
+
+确认返回 `"ok": true` 且 `"mode": "HALF_OFFLINE"`。
+
+## 核心工作流
+
+### 1. 仅预览拓扑电压推理与基础库降本方案（Dry-Run）
+
+在不改动原工程的前提下，输出全板各电源轨电压推理、耐压安全降额核验及预计节省的 SMT 换料费：
+
+```bash
+python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --dry-run
+```
+
+### 2. 执行全板基础库安全降本写入 + 无头 ERC/DRC 闭环核验
+
+自动建立同盘快照、通过 `sch_SourcePrimitiveComponent.replace` 原位无损替换（保持 `Unique ID` 不变）、同步 PCB 并校验 `format validate` 与 `ERC/DRC` 零新增错误：
+
+```bash
+python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --report-out report.md
+```
+
+### 3. 芯片国产平替 + 外围反馈分压电阻联动重算
+
+当更换具有不同反馈基准电压（$V_{\text{ref}}$）的 Pin-to-Pin 稳压芯片（例如将 $V_{\text{ref}}=0.8\text{V}$ 芯片平替为 $V_{\text{ref}}=0.6\text{V}$ 国产芯片）时，自动求解最优 E24/E96 1% 基础库分压电阻对并协同写入：
+
+```bash
+python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --swap-chip U1:C123456:vref=0.6 --report-out eco_report.md
+```
+
+## 安全护栏约定
+
+- 若目标高压供电轨（如 `24V` 要求电容额定耐压 $\ge 43.2\text{V}$）在嘉立创基础库中无同封装合规器件，工具会**主动拦截降级替换**并输出封装升级建议。
+- 若 `--swap-chip` 目标芯片与原芯片封装不兼容（异封装），工具会**主动拦截覆盖写入**以保护现有 PCB 走线。
+- 写入后若 `ERC` 或 `PCB DRC` 出现任何新增违规，工具会**自动从快照原子回滚**确保原 `.eprj3` 工程 100% 完好。

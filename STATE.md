@@ -15,7 +15,7 @@
   - 实现阻容值单位解析、多电压轨耐压降额门禁、DCDC/LDO 跨 $V_{\text{ref}}$ 的 E24/E96 基础库分压电阻精确求解（误差 `<1%`）、按唯一扩展库 SKU 核算 SMT 换料费节省 + 单元测试通过。
 - [x] **M4：嘉立创 EDA CLI 与 Source API 桥接层 (`cli_bridge.py`)**
   - 封装 `doctor`、`open --headless`、立创官方系统库基础库检索、网表提取、`sch_SourcePrimitiveComponent.replace` 原位替换、`pcb_Document.importChanges(undefined, true)` 静默同步、`format validate` 与无头 `ERC/DRC` 前后对比。
-- [ ] **M5：多模型热插拔路由层、主控重构 Agent 与标准 `SKILL.md`**
-  - 实现 OpenAI 兼容网关/10 厂商路由、JSON 容错提取、实测日志自动归档、`jlc-eco` CLI 与 `skills/jlc-eco-refactor/SKILL.md`。
+- [x] **M5：多模型热插拔路由层、主控重构 Agent 与标准 `SKILL.md`**
+  - 实现 OpenAI 兼容网关 / Anthropic 原生 / 10 厂商路由、`<think>` 块 JSON 容错提取、高压锚点双保险护栏、实测日志自动归档、`jlc-eco` CLI 与 `skills/jlc-eco-refactor/SKILL.md` + 单元测试通过。
 - [ ] **M6：3 个原创 `.eprj3` 验收工程生成与端到端实测闭环**
   - 生成正常场景 1（24V/5V/3.3V 多轨基础库降本）、正常场景 2（DCDC 芯片跨 $V_{\text{ref}}$ 国产平替联动改分压）、异常场景 3（高压耐压不足与异封装拦截回滚），跑通端到端实测并完善 `README.md` 目标验收表。
