@@ -1,0 +1,394 @@
+"""`.eprj3` V3 日志文档解析器、轻量拓扑摘要生成器与同盘原子快照回滚护栏.
+
+核心职责：
+1. 解析 `.eprj3` 工程索引及 `.esch2` / `.epcb2` 的 `<outer_json>||<inner_json>|` V3 最终一致性日志流；
+2. 结合 V3 源记录或 CLI 网表数据，提炼低 Token 消耗的结构化电路拓扑摘要供多模型推理；
+3. 在工程同磁盘分区创建原子备份快照（绝不占用 C 盘临时目录），异常或 DRC 恶化时一键无损回滚。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+from typing import Any
+
+
+@dataclass
+class LogDocument:
+    """单个 DOCHEAD 引导的逻辑文档段（如 SCH_PAGE, DEVICE, SYMBOL, FOOTPRINT, PCB）."""
+
+    doc_type: str
+    doc_uuid: str
+    header: dict[str, Any]
+    # key: (record_type, record_id) -> (ticket, payload_dict)
+    records: dict[tuple[str, str], tuple[int, dict[str, Any]]] = field(default_factory=dict)
+
+
+@dataclass
+class ComponentNode:
+    """工程中的单个元器件语义节点."""
+
+    primitive_id: str
+    designator: str
+    schematic_name: str
+    page_name: str
+    value: str = ""
+    device_name: str = ""
+    supplier_part: str = ""  # 立创 C 编号 (如 C14663)
+    part_class: str = ""  # "Basic Part" 或 "Extended Part"
+    footprint: str = ""  # 供应商封装 (如 0603, SOT-23-6)
+    voltage_rating: str = ""  # 已标注额定电压 (可能为空，正是拓扑推理要补全的核心盲区)
+    tolerance: str = ""
+    manufacturer_part: str = ""
+    unique_id: str = ""
+    pin_nets: dict[str, str] = field(default_factory=dict)  # pin_number/name -> net_name
+    raw_properties: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Eprj3ProjectModel:
+    """解析后的 `.eprj3` 工程内存模型."""
+
+    project_dir: Path
+    manifest_path: Path
+    project_name: str
+    manifest: dict[str, Any]
+    schematic_files: list[Path] = field(default_factory=list)
+    pcb_files: list[Path] = field(default_factory=list)
+    components: list[ComponentNode] = field(default_factory=list)
+    nets: dict[str, list[str]] = field(default_factory=dict)  # net_name -> ["C1.1", "U1.VIN", ...]
+
+
+def parse_v3_log_line(line: str) -> tuple[dict[str, Any], Any] | None:
+    """解析单行 V3 格式记录: `{"type":...}||{"key":...}|` 或删除记录 `{"type":...}||""|`."""
+    stripped = line.strip()
+    if not stripped or "||" not in stripped:
+        return None
+    if stripped.endswith("|") and not stripped.endswith("||"):
+        stripped = stripped[:-1]
+    outer_raw, inner_raw = stripped.split("||", 1)
+    outer = json.loads(outer_raw)
+    inner_raw_stripped = inner_raw.strip()
+    if inner_raw_stripped in ("", '""', "null"):
+        inner = None
+    else:
+        inner = json.loads(inner_raw_stripped)
+    return outer, inner
+
+
+def parse_v3_log_stream(text: str) -> list[LogDocument]:
+    """将完整的 `.esch2` / `.epcb2` 文本按最终一致性规则（同 type+id 取最大 ticket）折叠还原."""
+    documents: list[LogDocument] = []
+    current_doc: LogDocument | None = None
+    deleted_current_doc = False
+
+    for raw_line in text.splitlines():
+        parsed = parse_v3_log_line(raw_line)
+        if parsed is None:
+            continue
+        outer, inner = parsed
+        rec_type = str(outer.get("type", ""))
+        ticket = int(outer.get("ticket", 0))
+
+        if rec_type in ("DOCHEAD", "DOCTYPE"):
+            payload = inner if isinstance(inner, dict) else {}
+            doc_type = str(payload.get("docType") or payload.get("type") or "UNKNOWN")
+            doc_uuid = str(payload.get("uuid") or payload.get("docUuid") or outer.get("id") or "")
+            current_doc = LogDocument(doc_type=doc_type, doc_uuid=doc_uuid, header=payload)
+            documents.append(current_doc)
+            deleted_current_doc = False
+            continue
+
+        if current_doc is None or deleted_current_doc:
+            continue
+
+        if rec_type == "DELETE_DOC":
+            documents.pop()
+            deleted_current_doc = True
+            continue
+
+        rec_id = str(outer.get("id", rec_type))
+        key = (rec_type, rec_id)
+        existing = current_doc.records.get(key)
+        if existing is not None and existing[0] > ticket:
+            continue
+
+        if inner is None or inner == "":
+            current_doc.records.pop(key, None)
+        elif isinstance(inner, dict):
+            current_doc.records[key] = (ticket, inner)
+
+    return documents
+
+
+def resolve_eprj3_dir(path_input: str | Path) -> tuple[Path, Path]:
+    """给定 `.eprj3` 文件夹路径或 `.eprj3` 索引文件路径，返回 `(project_dir, manifest_path)`."""
+    p = Path(path_input).resolve()
+    if p.is_file() and p.suffix.lower() == ".eprj3":
+        return p.parent, p
+    if p.is_dir():
+        manifests = sorted(p.glob("*.eprj3"))
+        if not manifests:
+            raise FileNotFoundError(f"目录 {p} 下未找到 .eprj3 工程索引文件")
+        return p, manifests[0]
+    raise FileNotFoundError(f"无效的 .eprj3 工程路径: {p}")
+
+
+def load_eprj3_project(path_input: str | Path) -> Eprj3ProjectModel:
+    """加载 `.eprj3` 目录结构并从磁盘 `.esch2` 日志流提取基础图元与属性."""
+    project_dir, manifest_path = resolve_eprj3_dir(path_input)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    project_name = str(manifest.get("name") or project_dir.name)
+
+    sch_files = sorted((project_dir / "sch").rglob("*.esch2")) if (project_dir / "sch").exists() else []
+    pcb_files = sorted((project_dir / "pcb").rglob("*.epcb2")) if (project_dir / "pcb").exists() else []
+
+    model = Eprj3ProjectModel(
+        project_dir=project_dir,
+        manifest_path=manifest_path,
+        project_name=project_name,
+        manifest=manifest,
+        schematic_files=sch_files,
+        pcb_files=pcb_files,
+    )
+
+    # 提取磁盘 .esch2 中的器件与属性作为离线基线（在线会话可进一步叠加 CLI 网表）
+    for sch_file in sch_files:
+        schematic_name = sch_file.parent.name
+        page_name = sch_file.stem
+        docs = parse_v3_log_stream(sch_file.read_text(encoding="utf-8"))
+        for doc in docs:
+            if doc.doc_type != "SCH_PAGE":
+                continue
+            _extract_components_from_sch_page(doc, schematic_name, page_name, model)
+
+    return model
+
+
+def _extract_components_from_sch_page(
+    doc: LogDocument,
+    schematic_name: str,
+    page_name: str,
+    model: Eprj3ProjectModel,
+) -> None:
+    """从单个折叠后的 SCH_PAGE 文档段提取 COMPONENT 及其关联 ATTR."""
+    comp_payloads: dict[str, dict[str, Any]] = {}
+    attrs_by_parent: dict[str, dict[str, str]] = {}
+
+    for (rec_type, rec_id), (_ticket, payload) in doc.records.items():
+        if rec_type == "COMPONENT":
+            # 过滤图框等非电气绘图符号
+            comp_type = payload.get("compType") or payload.get("symbolType")
+            if comp_type in (20, "DRAWING"):
+                continue
+            comp_payloads[rec_id] = payload
+        elif rec_type == "ATTR":
+            parent_id = str(
+                payload.get("parentId")
+                or payload.get("ownerId")
+                or payload.get("compId")
+                or payload.get("targetId")
+                or ""
+            )
+            attr_key = str(payload.get("key") or payload.get("name") or "")
+            attr_val = str(payload.get("value") if payload.get("value") is not None else "")
+            if parent_id and attr_key:
+                attrs_by_parent.setdefault(parent_id, {})[attr_key] = attr_val
+
+    for comp_id, payload in comp_payloads.items():
+        props: dict[str, str] = {}
+        if isinstance(payload.get("attrs"), dict):
+            for k, v in payload["attrs"].items():
+                props[str(k)] = str(v)
+        props.update(attrs_by_parent.get(comp_id, {}))
+
+        designator = (
+            props.get("Designator")
+            or str(payload.get("designator") or "")
+            or props.get("Name")
+            or ""
+        ).strip()
+        # 跳过 A4 图框等无位号或 Drawing 符号
+        if not designator or "Drawing-Symbol" in props.get("Device", ""):
+            continue
+
+        node = ComponentNode(
+            primitive_id=comp_id,
+            designator=designator,
+            schematic_name=schematic_name,
+            page_name=page_name,
+            value=props.get("Value", ""),
+            device_name=props.get("DeviceName") or props.get("Manufacturer Part") or props.get("LCSC Part Name", ""),
+            supplier_part=props.get("Supplier Part", ""),
+            part_class=props.get("JLCPCB Part Class", ""),
+            footprint=props.get("Supplier Footprint") or props.get("FootprintName", ""),
+            voltage_rating=props.get("Voltage Rating", ""),
+            tolerance=props.get("Tolerance", ""),
+            manufacturer_part=props.get("Manufacturer Part", ""),
+            unique_id=props.get("Unique ID", ""),
+            raw_properties=props,
+        )
+        model.components.append(node)
+
+
+def merge_cli_topology_into_model(
+    model: Eprj3ProjectModel,
+    cli_components: list[dict[str, Any]],
+    netlist_connections: dict[str, list[str]] | None = None,
+) -> Eprj3ProjectModel:
+    """将通过 `lceda-pro` Source API 与 Netlist API 获取的精确图元属性和引脚网络合并入模型."""
+    by_key: dict[tuple[str, str, str], ComponentNode] = {
+        (c.schematic_name, c.page_name, c.primitive_id): c for c in model.components
+    }
+    by_des: dict[str, ComponentNode] = {c.designator: c for c in model.components if c.designator}
+
+    for item in cli_components:
+        sch_name = str(item.get("schematicName") or "Schematic1")
+        page_name = str(item.get("pageName") or "P1")
+        prim_id = str(item.get("primitiveId") or "")
+        props: dict[str, str] = {
+            str(k): str(v) for k, v in (item.get("properties") or {}).items() if v is not None
+        }
+        designator = str(item.get("designator") or props.get("Designator") or "").strip()
+        if not designator:
+            continue
+
+        target = by_key.get((sch_name, page_name, prim_id)) or by_des.get(designator)
+        if target is None:
+            target = ComponentNode(
+                primitive_id=prim_id,
+                designator=designator,
+                schematic_name=sch_name,
+                page_name=page_name,
+            )
+            model.components.append(target)
+
+        target.primitive_id = prim_id or target.primitive_id
+        target.value = props.get("Value", target.value)
+        target.device_name = (
+            props.get("Manufacturer Part")
+            or props.get("LCSC Part Name")
+            or props.get("DeviceName")
+            or target.device_name
+        )
+        target.supplier_part = props.get("Supplier Part", target.supplier_part)
+        target.part_class = props.get("JLCPCB Part Class", target.part_class)
+        target.footprint = (
+            props.get("Supplier Footprint")
+            or props.get("FootprintName")
+            or _infer_standard_smd_footprint(props)
+            or target.footprint
+        )
+        target.voltage_rating = props.get("Voltage Rating", target.voltage_rating)
+        target.tolerance = props.get("Tolerance", target.tolerance)
+        target.manufacturer_part = props.get("Manufacturer Part", target.manufacturer_part)
+        target.unique_id = props.get("Unique ID", target.unique_id)
+        target.raw_properties.update(props)
+        if isinstance(item.get("pinNets"), dict):
+            target.pin_nets.update({str(k): str(v) for k, v in item["pinNets"].items()})
+
+    if netlist_connections:
+        model.nets = {str(net): list(pins) for net, pins in netlist_connections.items()}
+        # 反向填充每个器件的 pin_nets
+        des_map = {c.designator: c for c in model.components}
+        for net_name, endpoints in model.nets.items():
+            for ep in endpoints:
+                if "." in ep:
+                    des, pin = ep.split(".", 1)
+                    if des in des_map:
+                        des_map[des].pin_nets[pin] = net_name
+
+    return model
+
+
+def _infer_standard_smd_footprint(props: dict[str, str]) -> str:
+    """从 3D Model Title 或器件描述中提取 0402/0603/0805/1206 等标准封装名."""
+    haystack = " ".join(
+        [
+            props.get("3D Model Title", ""),
+            props.get("FootprintName", ""),
+            props.get("LCSC Part Name", ""),
+        ]
+    )
+    m = re.search(r"(?:^|[^0-9])(0201|0402|0603|0805|1206|1210|2512)(?:[^0-9]|$)", haystack)
+    return m.group(1) if m else ""
+
+
+def build_llm_topology_digest(model: Eprj3ProjectModel) -> dict[str, Any]:
+    """生成喂给多厂商大模型的极简结构化拓扑摘要（控制 Token 开销，适配小上下文国产模型）."""
+    comp_items = []
+    for c in sorted(model.components, key=lambda x: x.designator):
+        comp_items.append(
+            {
+                "designator": c.designator,
+                "value": c.value,
+                "part": c.manufacturer_part or c.device_name,
+                "lcsc": c.supplier_part,
+                "class": c.part_class or "Unknown",
+                "pkg": c.footprint,
+                "rated_v": c.voltage_rating or "UNSPECIFIED",
+                "tol": c.tolerance or "UNSPECIFIED",
+                "pins": c.pin_nets,
+            }
+        )
+    return {
+        "project": model.project_name,
+        "nets": model.nets,
+        "components": comp_items,
+    }
+
+
+class ProjectSnapshot:
+    """`.eprj3` 同盘原子备份与一键回滚事务护栏（默认存于工程同盘 `.jlc_backups`，不占 C 盘）."""
+
+    def __init__(self, project_dir: str | Path, backup_root: str | Path | None = None) -> None:
+        self.project_dir, self.manifest_path = resolve_eprj3_dir(project_dir)
+        if backup_root is not None:
+            self.backup_root = Path(backup_root).resolve()
+        else:
+            # 默认放在目标工程同级 `.jlc_backups` 下，保证同磁盘分区高速备份，绝不写 C 盘临时目录
+            self.backup_root = self.project_dir.parent / ".jlc_backups"
+        self.snapshot_dir: Path | None = None
+        self.before_digest: str = ""
+
+    def compute_tree_digest(self, target_dir: Path | None = None) -> str:
+        """计算工程目录下所有源码文件的 SHA-256 聚合指纹，用于验证回滚前后 100% 字节级一致."""
+        root = target_dir or self.project_dir
+        hasher = hashlib.sha256()
+        for file_path in sorted(p for p in root.rglob("*") if p.is_file()):
+            rel = file_path.relative_to(root).as_posix()
+            hasher.update(rel.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(file_path.read_bytes())
+            hasher.update(b"\0")
+        return hasher.hexdigest()
+
+    def create(self) -> Path:
+        """创建完整目录快照."""
+        self.backup_root.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        self.before_digest = self.compute_tree_digest(self.project_dir)
+        dest = self.backup_root / f"{self.project_dir.name}_{ts}"
+        shutil.copytree(self.project_dir, dest)
+        self.snapshot_dir = dest
+        return dest
+
+    def rollback(self) -> bool:
+        """将 `.eprj3` 工程目录原子回滚至快照状态，并校验 SHA-256 指纹一致性."""
+        if self.snapshot_dir is None or not self.snapshot_dir.exists():
+            raise RuntimeError("尚未创建有效快照，无法执行回滚")
+        if self.project_dir.exists():
+            shutil.rmtree(self.project_dir)
+        shutil.copytree(self.snapshot_dir, self.project_dir)
+        restored_digest = self.compute_tree_digest(self.project_dir)
+        return restored_digest == self.before_digest
+
+    def cleanup(self) -> None:
+        """确认重构与 DRC 校验通过后，可按需清理临时快照释放磁盘."""
+        if self.snapshot_dir and self.snapshot_dir.exists():
+            shutil.rmtree(self.snapshot_dir, ignore_errors=True)
