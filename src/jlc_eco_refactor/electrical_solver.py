@@ -1,0 +1,333 @@
+"""确定性电气工程计算引擎 (`electrical_solver.py`).
+
+原则：大模型只做电路拓扑语义与角色识别，绝不让大模型心算工程数学。
+本模块负责：
+1. 工程单位解析与格式化（如 `4k7`、`100nF`、`2R2`、`50V`、`±1%`）；
+2. 多电压轨电容耐压安全降额计算与候选物料合规性硬门禁核验；
+3. DCDC / LDO 跨反馈基准电压（Vref）芯片平替时的最优 E24/E96 基础库分压电阻对精确求解；
+4. 嘉立创 SMT 扩展库转基础库换料费（飞达费）节省金额核算。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import re
+from typing import Any
+
+# 嘉立创 SMT 扩展库单种物料标准换料费估算（元/种）
+JLC_EXTENDED_FEEDER_FEE_CNY = 20.0
+
+# 嘉立创 SMT 基础库最高频覆盖的 E24 + 常用 E96 1% 贴片电阻标称基数（1.0 ~ 9.76 区间）
+COMMON_BASIC_R_MANTISSAS: tuple[float, ...] = (
+    1.0,
+    1.1,
+    1.2,
+    1.3,
+    1.5,
+    1.6,
+    1.8,
+    2.0,
+    2.2,
+    2.4,
+    2.7,
+    3.0,
+    3.3,
+    3.6,
+    3.9,
+    4.3,
+    4.7,
+    4.99,
+    5.1,
+    5.6,
+    6.2,
+    6.8,
+    7.5,
+    8.2,
+    9.1,
+)
+
+# 极高频首选阻值基数（同误差下优先命中立创基础库常备爆款阻值）
+PREFERRED_E12_MANTISSAS: frozenset[float] = frozenset(
+    {1.0, 1.2, 1.5, 1.8, 2.0, 2.2, 2.7, 3.3, 4.7, 5.1, 6.8, 8.2}
+)
+
+_UNIT_MULTIPLIERS: dict[str, float] = {
+    "p": 1e-12,
+    "n": 1e-9,
+    "u": 1e-6,
+    "μ": 1e-6,
+    "µ": 1e-6,
+    "m": 1e-3,
+    "": 1.0,
+    "r": 1.0,
+    "k": 1e3,
+    "M": 1e6,
+    "G": 1e9,
+}
+
+
+@dataclass(frozen=True)
+class DividerSolution:
+    """DCDC / LDO 反馈分压电阻对求解结果."""
+
+    r_top_ohms: float
+    r_bot_ohms: float
+    r_top_label: str
+    r_bot_label: str
+    v_target: float
+    v_ref: float
+    v_actual: float
+    error_pct: float
+
+
+@dataclass(frozen=True)
+class SafetyCheckResult:
+    """候选立创物料的电气安全边界核验结果."""
+
+    passed: bool
+    reason: str
+    required_min_voltage: float = 0.0
+    candidate_voltage: float = 0.0
+
+
+def parse_resistance_ohms(raw: str) -> float | None:
+    """解析电阻阻值字符串为欧姆 (Ω)，支持 `10k`、`4.7kΩ`、`4k7`、`2R2`、`100R`、`1M`."""
+    s = raw.strip().replace("Ω", "").replace("ohm", "").replace("OHM", "").replace(" ", "")
+    if not s:
+        return None
+    # 处理 4k7 / 2R2 / 1M5 内嵌小数点格式
+    m_embed = re.fullmatch(r"(\d+)([rRkKmM])(\d+)", s)
+    if m_embed:
+        int_part, prefix, frac_part = m_embed.groups()
+        mult = 1e6 if prefix == "M" else (1e3 if prefix in ("k", "K") else 1.0)
+        return float(f"{int_part}.{frac_part}") * mult
+
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)([rRkKmMG]?)", s)
+    if not m:
+        return None
+    val_str, unit = m.groups()
+    if unit == "K":
+        unit = "k"
+    elif unit == "R":
+        unit = "r"
+    elif unit == "m":
+        # 毫欧 (mΩ) vs 兆欧 (MΩ)：在贴片分压/常规电阻中保留毫欧语义 1e-3
+        mult = 1e-3
+        return float(val_str) * mult
+    return float(val_str) * _UNIT_MULTIPLIERS[unit]
+
+
+def parse_capacitance_farads(raw: str) -> float | None:
+    """解析电容容值字符串为法拉 (F)，支持 `100nF`、`0.1uF`、`10μF`、`4u7`、`22pF`."""
+    s = raw.strip().replace(" ", "")
+    if not s:
+        return None
+    if s.lower().endswith("f"):
+        s = s[:-1]
+    m_embed = re.fullmatch(r"(\d+)([pPnNuUμµmM])(\d+)", s)
+    if m_embed:
+        int_part, prefix, frac_part = m_embed.groups()
+        key = prefix.lower() if prefix not in ("μ", "µ") else "u"
+        return float(f"{int_part}.{frac_part}") * _UNIT_MULTIPLIERS[key]
+
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)([pPnNuUμµmM])", s)
+    if not m:
+        return None
+    val_str, prefix = m.groups()
+    key = prefix.lower() if prefix not in ("μ", "µ") else "u"
+    return float(val_str) * _UNIT_MULTIPLIERS[key]
+
+
+def parse_voltage_volts(raw: str) -> float | None:
+    """解析额定电压字符串为伏特 (V)，如 `50V`、`6.3VDC`、`100V`."""
+    if not raw:
+        return None
+    m = re.search(r"(\d+(?:\.\d+)?)\s*[vV](?:[dD][cC])?", raw.strip())
+    return float(m.group(1)) if m else None
+
+
+def parse_tolerance_pct(raw: str) -> float | None:
+    """解析精度百分比，如 `±1%`、`5%`、`±10%` -> `1.0`、`5.0`、`10.0`."""
+    if not raw:
+        return None
+    m = re.search(r"(\d+(?:\.\d+)?)\s*%", raw.strip())
+    return float(m.group(1)) if m else None
+
+
+def format_resistance_label(ohms: float) -> str:
+    """格式化标准阻值标签以匹配立创系统库搜索词，如 `10000` -> `10k`，`4700` -> `4.7k`，`100` -> `100R`."""
+    if ohms >= 1e6:
+        val = ohms / 1e6
+        return f"{val:g}M"
+    if ohms >= 1e3:
+        val = ohms / 1e3
+        return f"{val:g}k"
+    return f"{ohms:g}R"
+
+
+def format_capacitance_label(farads: float) -> str:
+    """格式化标准容值标签，如 `1e-7` -> `100nF`，`1e-5` -> `10uF`，`2.2e-11` -> `22pF`."""
+    if farads >= 0.999e-6:
+        return f"{farads * 1e6:g}uF"
+    if farads >= 0.999e-9:
+        return f"{farads * 1e9:g}nF"
+    return f"{farads * 1e12:g}pF"
+
+
+def compute_required_capacitor_voltage(rail_voltage_v: float, derating_factor: float = 1.8) -> float:
+    """根据所在电源轨最高工作电压计算 MLCC 安全额定耐压下限.
+
+    工程准则：兼顾直流偏压降容（DC-Bias）与浪涌余量，要求额定耐压 >= max(1.8 * V_rail, V_rail + 3V, 6.3V)。
+    例如：
+    - 3.3V 轨 -> >= 6.3V (10V/16V/50V 均安全)
+    - 5.0V 轨 -> >= 9.0V (拦截 6.3V 电容，至少选 10V/16V+)
+    - 12V  轨 -> >= 21.6V (拦截 16V 电容，至少选 25V/35V/50V)
+    - 24V  轨 -> >= 43.2V (拦截 16V/25V/35V 电容，强制选 50V/100V)
+    """
+    v = abs(float(rail_voltage_v))
+    return round(max(v * derating_factor, v + 3.0, 6.3), 2)
+
+
+def verify_candidate_safety(
+    *,
+    component_kind: str,  # "capacitor" | "resistor" | "other"
+    role: str,  # "hv_input_filter" | "decoupling" | "feedback_divider" | "pull_up_down" | ...
+    rail_voltage_v: float,
+    expected_footprint: str,
+    expected_value_str: str,
+    candidate_props: dict[str, Any],
+) -> SafetyCheckResult:
+    """对候选嘉立创基础库器件执行确定性安全门禁校验."""
+    part_class = str(candidate_props.get("JLCPCB Part Class") or "")
+    if part_class != "Basic Part":
+        return SafetyCheckResult(False, f"非嘉立创基础库物料 ({part_class or '未知类别'})")
+
+    cand_pkg = str(candidate_props.get("Supplier Footprint") or "").strip()
+    exp_pkg = expected_footprint.strip()
+    if exp_pkg and cand_pkg and exp_pkg not in cand_pkg and cand_pkg not in exp_pkg:
+        return SafetyCheckResult(False, f"封装不匹配: 期望 {exp_pkg}, 候选为 {cand_pkg}")
+
+    if component_kind == "capacitor":
+        req_v = compute_required_capacitor_voltage(rail_voltage_v)
+        cand_v = parse_voltage_volts(str(candidate_props.get("Voltage Rating") or ""))
+        if cand_v is None:
+            cand_v = parse_voltage_volts(str(candidate_props.get("LCSC Part Name") or ""))
+        if cand_v is None:
+            return SafetyCheckResult(False, "候选电容缺少额定耐压参数，安全门禁拒绝放行", req_v, 0.0)
+        if cand_v + 1e-6 < req_v:
+            return SafetyCheckResult(
+                False,
+                f"耐压降额不足: {rail_voltage_v:g}V 供电轨要求额定耐压 >= {req_v:g}V，候选仅 {cand_v:g}V",
+                req_v,
+                cand_v,
+            )
+        exp_c = parse_capacitance_farads(expected_value_str)
+        cand_c = parse_capacitance_farads(str(candidate_props.get("Value") or ""))
+        if exp_c and cand_c and abs(cand_c - exp_c) / exp_c > 0.05:
+            return SafetyCheckResult(
+                False,
+                f"容值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
+                req_v,
+                cand_v,
+            )
+        return SafetyCheckResult(True, f"通过耐压降额核验 ({cand_v:g}V >= {req_v:g}V)", req_v, cand_v)
+
+    if component_kind == "resistor":
+        exp_r = parse_resistance_ohms(expected_value_str)
+        cand_r = parse_resistance_ohms(str(candidate_props.get("Value") or ""))
+        if exp_r and cand_r and abs(cand_r - exp_r) / max(exp_r, 1e-9) > 0.02:
+            return SafetyCheckResult(
+                False,
+                f"阻值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
+            )
+        if role in ("feedback_divider", "current_sense", "precision_ref"):
+            tol = parse_tolerance_pct(str(candidate_props.get("Tolerance") or ""))
+            if tol is None or tol > 1.0 + 1e-6:
+                return SafetyCheckResult(
+                    False,
+                    f"精密角色 ({role}) 要求电阻精度 <= 1%，候选精度为 {candidate_props.get('Tolerance') or '未知'}",
+                )
+        return SafetyCheckResult(True, "通过阻值与精度核验")
+
+    return SafetyCheckResult(True, "通过基础封装与库类别核验")
+
+
+def solve_feedback_divider(
+    *,
+    v_target: float,
+    v_ref_new: float,
+    r_bot_min: float = 3_300.0,
+    r_bot_max: float = 100_000.0,
+    preferred_r_bot: float = 10_000.0,
+    max_error_pct: float = 1.5,
+) -> DividerSolution:
+    """求解满足 `V_out = V_ref_new * (1 + R_top / R_bot)` 的最优嘉立创基础库分压电阻对."""
+    if v_ref_new <= 0 or v_target <= v_ref_new:
+        raise ValueError(f"目标输出电压 ({v_target}V) 必须大于芯片反馈基准电压 ({v_ref_new}V)")
+
+    # 生成 1k ~ 1M 区间的标准候选阻值表
+    standard_values: list[tuple[float, bool]] = []
+    for decade in (1e3, 1e4, 1e5):
+        for mantissa in COMMON_BASIC_R_MANTISSAS:
+            ohms = round(mantissa * decade, 2)
+            is_pref = mantissa in PREFERRED_E12_MANTISSAS
+            standard_values.append((ohms, is_pref))
+
+    best: tuple[float, DividerSolution] | None = None
+    for r_bot, bot_pref in standard_values:
+        if r_bot < r_bot_min or r_bot > r_bot_max:
+            continue
+        for r_top, top_pref in standard_values:
+            v_actual = v_ref_new * (1.0 + r_top / r_bot)
+            err_pct = abs(v_actual - v_target) / v_target * 100.0
+            if err_pct > max_error_pct:
+                continue
+            # 综合评分：误差绝对主导，其次偏好常用 E12 基础库阻值，且使下分压电阻接近推荐静态电流阻抗量级
+            pref_penalty = (0.0 if top_pref else 0.06) + (0.0 if bot_pref else 0.06)
+            impedance_penalty = abs(math.log10(r_bot / preferred_r_bot)) * 0.05
+            score = err_pct + pref_penalty + impedance_penalty
+            sol = DividerSolution(
+                r_top_ohms=r_top,
+                r_bot_ohms=r_bot,
+                r_top_label=format_resistance_label(r_top),
+                r_bot_label=format_resistance_label(r_bot),
+                v_target=round(v_target, 4),
+                v_ref=round(v_ref_new, 4),
+                v_actual=round(v_actual, 4),
+                error_pct=round(err_pct, 4),
+            )
+            if best is None or score < best[0]:
+                best = (score, sol)
+
+    if best is None:
+        raise ValueError(
+            f"在误差 <= {max_error_pct}% 约束下未找到匹配 V_target={v_target}V, V_ref={v_ref_new}V 的标准电阻组合"
+        )
+    return best[1]
+
+
+def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]]) -> dict[str, Any]:
+    """统计将扩展库（Extended Part）替换为嘉立创基础库（Basic Part）后节省的换料费.
+
+    注意：嘉立创 SMT 换料费按整板【不同扩展库物料种类（Unique SKU）】计费，同种扩展库贴多个只收一次换料费。
+    """
+    eliminated_extended_skus: set[str] = set()
+    replaced_instance_count = 0
+    for item in replaced_items:
+        old_class = str(item.get("old_part_class") or "")
+        new_class = str(item.get("new_part_class") or "")
+        if old_class == "Extended Part" and new_class == "Basic Part":
+            replaced_instance_count += 1
+            sku_key = str(item.get("old_supplier_part") or item.get("designator") or "")
+            if sku_key:
+                eliminated_extended_skus.add(sku_key)
+
+    unique_count = len(eliminated_extended_skus)
+    saved_cny = round(unique_count * JLC_EXTENDED_FEEDER_FEE_CNY, 2)
+    return {
+        "replaced_component_instances": replaced_instance_count,
+        "eliminated_extended_sku_types": unique_count,
+        "estimated_saved_feeder_fee_cny": saved_cny,
+        "eliminated_skus": sorted(eliminated_extended_skus),
+    }
