@@ -20,20 +20,16 @@
 | 3 | **Google** | `Gemini 4 Neon` | Agent 宿主直驱 (`Google Antigravity`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_gemini_case4.md) · [日志](./logs/20261209_212655_Google_Gemini_4_Neon.json) |
 | 4 | **xAI** | `grok-4.7` | Agent 宿主直驱 (`DeepSeek Harness`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_xai_case4.md) · [日志](./logs/20261209_214606_xAI_grok-4.7.json) |
 | 5 | **DeepSeek** | `deepseek-v4.1-flash` | Agent 宿主直驱 (`DeepSeek Harness`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_deepseek_case4.md) · [日志](./logs/20261209_221405_DeepSeek_deepseek-v4.1-flash.json) |
-| 6 | **MiniMax** | `MiniMax-M4` | Agent 宿主直驱 (`DeepSeek Harness`) | `24V / 5V / 3.3V` ✅ | 4 件 / ¥80 ⚠️ 见注 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_kimi_case4.md) · [日志](./logs/20261210_001156_MiniMax_MiniMax-M4.json) |
+| 6 | **MiniMax** | `MiniMax-M4` | Agent 宿主直驱 (`DeepSeek Harness`) | `24V / 5V / 3.3V` ✅ | 4 件 / ¥80 ⚠️ 见注 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_minimax_case4.md) · [日志](./logs/20261210_001156_MiniMax_MiniMax-M4.json) |
 
-> **注（第 6 行与基准预期的差异）**：本次多写入 1 件 `C4`（`C22399613` → `C1594`），原因是 `C1594` 只能由 `eda.lib_Device.search` 实时系统库检索命中，而新会话冷启动时该检索为空（报「库列表尚未初始化完成」），本次运行期间检索恰好就绪；前 5 家厂商的运行未命中故拦截 `C4`。该差异属运行时时序因素，**不具模型能力区分意义**，跨厂商可比口径仍以「3 件 / ¥60 + 拦截 `C1`/`C4`」为准。此外 `C4` 由 C0G±5% 换为 X7R±10%（护栏未校验介质与精度），已在报告 7.4 标注人工复核建议。报告文件名沿用任务模板 `report_kimi_case4.md`，实际模型为 MiniMax `MiniMax-M4`。
+> **注（第 6 行与基准预期的差异）**：本次多写入 1 件 `C4`（`C22399613` → `C1594`），原因是 `C1594` 只能由 `eda.lib_Device.search` 实时系统库检索命中，而新会话冷启动时该检索为空（报「库列表尚未初始化完成」），本次运行期间检索恰好就绪；前 5 家厂商的运行未命中故拦截 `C4`。该差异属运行时时序因素，**不具模型能力区分意义**，跨厂商可比口径仍以「3 件 / ¥60 + 拦截 `C1`/`C4`」为准。此外 `C4` 由 C0G±5% 换为 X7R±10%（将在后续 `v1.0.0` 升级中增加 `C0G/NP0` 介质防降级门禁），已在报告 7.4 标注人工复核建议。
 
-## 待续测厂商（通过 `models.local.json` 一键批量跑通）
+## 待续测厂商（剩余 4 家）
 
-- [ ] `DeepSeek`
-- [x] `MiniMax` — 已由 DeepSeek Harness 宿主直驱 `MiniMax-M4` 完成（进度 6/10），见上表
 - [ ] `阿里云 (通义千问 Qwen)`
 - [ ] `智谱 AI (GLM)`
 - [ ] `月之暗面 (Kimi)`
 - [ ] `字节跳动 (豆包 Doubao)`
-- [x] `xAI (Grok)` — 已由 DeepSeek Harness 宿主直驱 `grok-4.7` 完成，见上表
-- [x] `DeepSeek` — 已由 DeepSeek Harness 宿主直驱 `deepseek-v4.1-flash` 完成（进度 5/10），见上表
 
 ## 统一复现命令
 
