@@ -13,8 +13,8 @@
   - 实现 `<outer>||<inner>|` 最终一致性折叠解析、器件属性提取、同盘（D盘）目录级原子备份与 SHA-256 校验回滚 + 单元测试通过。
 - [x] **M3：确定性电气工程计算引擎 (`electrical_solver.py`)**
   - 实现阻容值单位解析、多电压轨耐压降额门禁、DCDC/LDO 跨 $V_{\text{ref}}$ 的 E24/E96 基础库分压电阻精确求解（误差 `<1%`）、按唯一扩展库 SKU 核算 SMT 换料费节省 + 单元测试通过。
-- [ ] **M4：嘉立创 EDA CLI 与 Source API 桥接层 (`cli_bridge.py`)**
-  - 封装 `doctor`、`open --headless`、系统库基础库检索、网表提取、`sch_SourcePrimitiveComponent.replace` 原位替换、`format validate` 与无头 `ERC/DRC` 前后对比。
+- [x] **M4：嘉立创 EDA CLI 与 Source API 桥接层 (`cli_bridge.py`)**
+  - 封装 `doctor`、`open --headless`、立创官方系统库基础库检索、网表提取、`sch_SourcePrimitiveComponent.replace` 原位替换、`pcb_Document.importChanges(undefined, true)` 静默同步、`format validate` 与无头 `ERC/DRC` 前后对比。
 - [ ] **M5：多模型热插拔路由层、主控重构 Agent 与标准 `SKILL.md`**
   - 实现 OpenAI 兼容网关/10 厂商路由、JSON 容错提取、实测日志自动归档、`jlc-eco` CLI 与 `skills/jlc-eco-refactor/SKILL.md`。
 - [ ] **M6：3 个原创 `.eprj3` 验收工程生成与端到端实测闭环**
