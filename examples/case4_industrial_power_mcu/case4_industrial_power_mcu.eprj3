@@ -1,0 +1,90 @@
+{
+  "name": "case4_industrial_power_mcu",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-09 19:11:20",
+  "updated_at": "2026-12-09 19:11:20",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "工业输入保护、降压、固定输出 LDO 与 MCU 供电的拓扑推理验收板",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "d6aece691e0d4414",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "32c69acd934247c2": {
+        "uuid": "32c69acd934247c2",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "58760284b46544f5": {
+        "uuid": "58760284b46544f5",
+        "name": "Schematic1",
+        "board": "32c69acd934247c2",
+        "source": "",
+        "version": "1796814694687",
+        "updateTime": 1796814694687
+      }
+    },
+    "sheets": {
+      "d6aece691e0d4414": {
+        "uuid": "d6aece691e0d4414",
+        "title": "P1",
+        "schematic_uuid": "58760284b46544f5",
+        "zIndex": 1,
+        "source": "",
+        "version": "1796814694687",
+        "updateTime": 1796814694687
+      }
+    },
+    "pcbs": {
+      "e9c297f0abd44c08": {
+        "uuid": "e9c297f0abd44c08",
+        "title": "PCB1",
+        "board": "32c69acd934247c2",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1796814701575",
+        "updateTime": 1796814701575
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "d6aece691e0d4414",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}

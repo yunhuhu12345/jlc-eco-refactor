@@ -88,10 +88,10 @@ for (const [des, netMap] of Object.entries(pinNets)) {
         schematicName: sch.name,
         pageName: page.name,
         primitiveId,
-        pinNumber: keyNum,
+        pinId: pin.pinId,
         noConnect: true
       });
-      if (!nc?.ok) throw new Error('设置空脚失败: ' + des + '.' + keyNum);
+      if (!nc?.ok) throw new Error('设置空脚失败 ' + des + '.' + keyNum + ': ' + JSON.stringify(nc));
       continue;
     }
     if (!targetNet) continue;
@@ -210,6 +210,65 @@ DEMO_SPECS = [
                 "6": "SW_NODE",
             },
             "R1": {"1": "VCC_3V3", "2": "GND"},
+        },
+    },
+    {
+        "projectName": "case4_industrial_power_mcu",
+        "description": "工业输入保护、降压、固定输出 LDO 与 MCU 供电的拓扑推理验收板",
+        "strictPins": True,
+        "parts": [
+            {"designator": "D1", "lcsc": "C224017", "x": 185, "y": 940},  # SMBJ24A
+            {"designator": "U4", "lcsc": "C544399", "x": 435, "y": 750},  # TPS26600PWPR eFuse
+            {"designator": "R1", "lcsc": "C22952", "x": 180, "y": 610},  # OVP upper 210 kΩ
+            {"designator": "R2", "lcsc": "C2073738", "x": 180, "y": 430},  # OVP lower 10 kΩ
+            {"designator": "R3", "lcsc": "C25819", "x": 435, "y": 500},  # ILIM 47 kΩ
+            {"designator": "U1", "lcsc": "C454188", "x": 860, "y": 730},  # MP1584EN
+            {"designator": "C1", "lcsc": "C77092", "x": 665, "y": 1000},  # 10 µF, 50 V
+            {"designator": "C2", "lcsc": "C466768", "x": 855, "y": 1000},  # Bootstrap 100 nF, 25 V
+            {"designator": "L1", "lcsc": "C380182", "x": 1100, "y": 890},  # 15 µH
+            {"designator": "D2", "lcsc": "C8678", "x": 1100, "y": 675},  # SS34 Schottky
+            {"designator": "R4", "lcsc": "C22952", "x": 1100, "y": 465},  # FB upper 210 kΩ
+            {"designator": "R5", "lcsc": "C12447", "x": 1100, "y": 285},  # FB lower 40.2 kΩ
+            {"designator": "R6", "lcsc": "C25803", "x": 660, "y": 530},  # FREQ 100 kΩ
+            {"designator": "R7", "lcsc": "C25803", "x": 660, "y": 375},  # COMP 100 kΩ
+            {"designator": "C4", "lcsc": "C22399613", "x": 660, "y": 225},  # COMP 150 pF C0G
+            {"designator": "C3", "lcsc": "C12891", "x": 1310, "y": 890},  # Buck output and LDO input 22 µF
+            {"designator": "U2", "lcsc": "C6186", "x": 1470, "y": 645},  # AMS1117-3.3
+            {"designator": "C5", "lcsc": "C11376", "x": 1470, "y": 1030},  # LDO output 22 µF tantalum
+            {"designator": "U3", "lcsc": "C616039", "x": 1520, "y": 380},  # ATtiny202
+            {"designator": "C6", "lcsc": "C3015156", "x": 1320, "y": 420},  # MCU bypass 1 µF
+        ],
+        "pinNets": {
+            "D1": {"1": "PWR_IN", "2": "GND"},
+            "U4": {
+                "1": "PWR_IN", "2": "PWR_IN", "3": "GND", "4": "__NC__", "5": "OVP_SENSE",
+                "6": "GND", "7": "__NC__", "8": "GND", "9": "GND", "10": "__NC__", "11": "IN_LIMIT",
+                "12": "__NC__", "13": "__NC__", "14": "__NC__", "15": "PWR_PROT", "16": "PWR_PROT", "17": "GND",
+            },
+            "R1": {"1": "PWR_IN", "2": "OVP_SENSE"},
+            "R2": {"1": "OVP_SENSE", "2": "GND"},
+            "R3": {"1": "IN_LIMIT", "2": "GND"},
+            "U1": {
+                "1": "SW_NODE", "2": "__NC__", "3": "COMP_NODE", "4": "BUCK_FB",
+                "5": "GND", "6": "FREQ_SET", "7": "PWR_PROT", "8": "BOOTSTRAP", "9": "GND",
+            },
+            "C1": {"1": "PWR_PROT", "2": "GND"},
+            "C2": {"1": "BOOTSTRAP", "2": "SW_NODE"},
+            "L1": {"1": "SW_NODE", "2": "MID_RAIL"},
+            "D2": {"1": "SW_NODE", "2": "GND"},
+            "R4": {"1": "MID_RAIL", "2": "BUCK_FB"},
+            "R5": {"1": "BUCK_FB", "2": "GND"},
+            "R6": {"1": "FREQ_SET", "2": "GND"},
+            "R7": {"1": "COMP_NODE", "2": "COMP_RC"},
+            "C4": {"1": "COMP_RC", "2": "GND"},
+            "C3": {"1": "MID_RAIL", "2": "GND"},
+            "U2": {"1": "GND", "2": "SYS_VDD", "3": "MID_RAIL", "4": "SYS_VDD"},
+            "C5": {"1": "SYS_VDD", "2": "GND"},
+            "U3": {
+                "1": "SYS_VDD", "2": "__NC__", "3": "__NC__", "4": "__NC__",
+                "5": "__NC__", "6": "MCU_UPDI", "7": "__NC__", "8": "GND",
+            },
+            "C6": {"1": "SYS_VDD", "2": "GND"},
         },
     },
 ]
