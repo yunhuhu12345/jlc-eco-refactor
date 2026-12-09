@@ -24,7 +24,7 @@
 
 - [x] **M7a：Agent 宿主直驱模式与多通道独立模型配置**
   - 新增 `jlc-eco inspect` + `jlc-eco refactor --decision-file`（支持 Antigravity / Claude Code 等宿主免外部 API Key 直驱推理并自动归档实测证据）以及 `models.local.json` 多中转站独立 `base_url`/`api_key` 支持。
-- [ ] **M7b：执行宿主模型（Gemini/Claude/GPT）+ 多通道中转站（国产 6+ 厂商）横向实测**
+- [ ] **M7b：执行宿主模型（Gemini/Claude/GPT）+ 多通道中转站（国产 6+ 厂商）横向实测（进度 5 / 10）**
   - 生成完整 `benchmarks/COMPATIBILITY_MATRIX.md` 实测验证矩阵。
   - 2026-12-09 完成 Codex / OpenAI `gpt-6.2-sol` 宿主直驱 Case 2 软件闭环实测。回读确认芯片及 4 个无源器件写入，理论输出 3.32 V（误差 0.6061%），格式错误 0，ERC 0 → 0，同一组 PCB DRC 未连通项 12 → 12。已记录 MT2492 EN 超限及 U1、R2 的 PCB 坐标与 Unique ID 变化。见 [实测报告](./benchmarks/report_openai_case2.md)与[审计日志](./benchmarks/logs/20261209_184131_OpenAI_gpt-6.2-sol.json)。
   - 修复 PCB 同步后的位置漂移。以位号记录原 X/Y、旋转和层，导入后恢复并保存回读，失败即回滚。V4.1.126 Case 2 副本实测 5 个器件落盘位置一致，U1 和底层 90° 的 R2 从导入漂移中恢复。
@@ -33,5 +33,6 @@
   - 2026-12-09 完成 Google Antigravity 宿主 / Anthropic `Claude Sonnet 5.5` 直驱 Case 4 实测（独立推理：PWR_IN/PWR_PROT 24 V、MID_RAIL 5 V、SYS_VDD 3.3 V；MP1584EN 反馈 4.98 V；TPS26600 OVP 截止约 26.4 V）。写入 3 个基础库料（R2→C25804、C2→C14663、C6→C15849），预计省换料费 ¥60；C1（需 ≥47.52 V）与 C4 因无同封装合规基础库料被护栏拦截。格式 Error 0，ERC 0 → 0，PCB DRC 同一组未连通项 57 → 57，3 个被写入器件（C2、C6、R2）坐标原位回读一致（R2 触发原位恢复）。见 [实测报告](./benchmarks/report_claude_case4.md)和[审计日志](./benchmarks/logs/20261209_192625_Anthropic_Claude_Sonnet_5.5.json)。
   - 2026-12-09 完成 Google Antigravity / Google `Gemini 4 Neon` 宿主直驱 Case 4 闭环实测：准确推理出无电压字样网络 `24V / 5V / 3.3V`，写入 `R2/C2/C6` 三个基础库料（省 ¥60），拦截 `C1/C4`，格式 Error=0，ERC 0→0，PCB DRC 57→57，并独立核对全部 **20/20** PCB 器件坐标、旋转角与层零漂移。已汇总生成 [兼容性验证矩阵](./benchmarks/COMPATIBILITY_MATRIX.md)（当前 **3/10**：OpenAI、Anthropic、Google）。见 [实测报告](./benchmarks/report_gemini_case4.md) 与 [审计日志](./benchmarks/logs/20261209_212655_Google_Gemini_4_Neon.json)。
   - 2026-12-09 完成 DeepSeek Harness / xAI `grok-4.7` 宿主直驱 Case 4 闭环实测：由 SMBJ24A、TPS26600 OVP（截止 26.18 V）与 MP1584EN 反馈（4.979 V）推出 `24V / 5V / 3.3V`，写入 `R2/C2/C6`（省 ¥60），拦截 `C1/C4`。`format validate --lenient true` Error=0，ERC 0→0，PCB DRC 同一组 `No Connection` 57→57（新增 0），20/20 器件坐标零漂移。矩阵现为 **4/10**。见 [实测报告](./benchmarks/report_xai_case4.md) 与 [审计日志](./benchmarks/logs/20261209_214606_xAI_grok-4.7.json)。
+  - 2026-12-09 完成 DeepSeek Harness / DeepSeek `deepseek-v4.1-flash` 宿主直驱 Case 4 闭环实测：由 SMBJ24A（24 V 反向工作电压）、TPS26600 OVP 分压（`1.19 V × (210k+10k)/10k = 26.18 V` 截止）与 MP1584EN 反馈（`0.8 V × (1+210k/40.2k) = 4.979 V`）独立推出 `24V / 5V / 3.3V`，写入 `R2/C2/C6` 三个基础库料（`C25804`/`C14663`/`C15849`，省 ¥60），拦截 `C1/C4`。`format validate --lenient true` Error=0（5 个缺省字段 warning，与原板同源），ERC 0→0，PCB DRC 同一组 `No Connection` 57→57（新增 0）。另由宿主独立解析 `PCB1.epcb2` 图元核对 **20/20** 器件 `(X, Y, 旋转, 层)` 零漂移；`R2` 同步触发原位恢复，PCB Unique ID `gge4 → gge21` 但坐标不变，`C2/C6` 保持 `gge8/gge20`。矩阵现为 **5/10**。见 [实测报告](./benchmarks/report_deepseek_case4.md) 与 [审计日志](./benchmarks/logs/20261209_221405_DeepSeek_deepseek-v4.1-flash.json)。
 - [ ] **M8：支持用户自然语言交互模式 / Web 或 TUI 可视化报告增强 & 录制 3 分钟演示视频**
   - 增加更多国产芯片平替知识卡（常用 LDO / RS485 / MCU 外围检查），打磨社区易用性与提交演示视频。
