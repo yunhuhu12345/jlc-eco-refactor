@@ -5,6 +5,9 @@ from __future__ import annotations
 import unittest
 
 from jlc_eco_refactor.electrical_solver import (
+    CHIP_KNOWLEDGE,
+    estimate_ldo_dissipation_w,
+    find_chip_pin_overvoltages,
     compute_required_capacitor_voltage,
     estimate_smt_fee_savings,
     parse_capacitance_farads,
@@ -15,6 +18,24 @@ from jlc_eco_refactor.electrical_solver import (
 
 
 class TestElectricalSolver(unittest.TestCase):
+    def test_chip_input_distinguishes_operating_and_absolute_limits(self) -> None:
+        mp1584 = CHIP_KNOWLEDGE["C454188"]
+        self.assertAlmostEqual(mp1584.vref_v, 0.8)
+        safe = find_chip_pin_overvoltages(mp1584, {"7": "PWR_IN"}, {"PWR_IN": 28.0})
+        self.assertEqual(safe, [])
+        operating, = find_chip_pin_overvoltages(mp1584, {"7": "PWR_IN"}, {"PWR_IN": 29.0})
+        self.assertFalse(operating.absolute_limit)
+        self.assertEqual(operating.maximum_v, 28.0)
+        absolute, = find_chip_pin_overvoltages(mp1584, {"7": "PWR_IN"}, {"PWR_IN": 31.0})
+        self.assertTrue(absolute.absolute_limit)
+        self.assertEqual(absolute.maximum_v, 30.0)
+
+    def test_ldo_dissipation(self) -> None:
+        self.assertAlmostEqual(estimate_ldo_dissipation_w(5.0, 3.3, 0.1), 0.17)
+        self.assertEqual(estimate_ldo_dissipation_w(5.0, 3.3, 0.0), 0.0)
+        with self.assertRaises(ValueError):
+            estimate_ldo_dissipation_w(3.0, 3.3, 0.1)
+
     def test_unit_parsers(self) -> None:
         self.assertAlmostEqual(parse_resistance_ohms("4k7") or 0.0, 4700.0)
         self.assertAlmostEqual(parse_resistance_ohms("2R2") or 0.0, 2.2)

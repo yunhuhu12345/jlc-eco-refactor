@@ -439,7 +439,7 @@ return (items || []).map(it => ({
         if not clean_ids:
             return []
         js = """
-const items = await eda.lib_Device.getByLcscIds(__CLI__.args.ids);
+const items = await eda.lib_Device.getByLcscIds(__CLI__.args.ids, __CLI__.args.sysLib);
 return (items || []).map(it => ({
   uuid: it.uuid,
   libraryUuid: it.libraryUuid,
@@ -448,7 +448,7 @@ return (items || []).map(it => ({
   otherProperty: it.otherProperty || {}
 }));
 """
-        return list(self.invoke_js(session_id, js, call_args={"ids": clean_ids}) or [])
+        return list(self.invoke_js(session_id, js, call_args={"ids": clean_ids, "sysLib": LCSC_SYS_LIB_UUID}) or [])
 
     def execute_replacements_and_sync(
         self,

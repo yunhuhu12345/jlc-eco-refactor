@@ -20,8 +20,10 @@ from typing import Any
 
 from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge
 from jlc_eco_refactor.electrical_solver import (
+    CHIP_KNOWLEDGE,
     compute_required_capacitor_voltage,
     estimate_smt_fee_savings,
+    find_chip_pin_overvoltages,
     format_capacitance_label,
     format_resistance_label,
     parse_capacitance_farads,
@@ -37,7 +39,7 @@ from jlc_eco_refactor.eprj3_parser import (
     load_eprj3_project,
     merge_cli_topology_into_model,
 )
-from jlc_eco_refactor.llm_router import LlmRouter, normalize_topology_decision
+from jlc_eco_refactor.llm_router import LlmRouter, infer_net_voltage_from_name, normalize_topology_decision
 
 
 @dataclass
@@ -404,109 +406,206 @@ class EcoRefactorAgent:
             return
 
         handled_designators.add(ic.designator.upper())
-        planned.append(
-            PlannedAction(
-                designator=ic.designator,
-                schematic_name=ic.schematic_name,
-                page_name=ic.page_name,
-                primitive_id=ic.primitive_id,
-                old_supplier_part=ic.supplier_part,
-                old_part_class=ic.part_class or "Extended Part",
-                old_value=ic.value or ic.device_name,
-                old_voltage=ic.voltage_rating,
-                new_supplier_part=str(t_props.get("Supplier Part") or req.target_lcsc_id),
-                new_part_class=str(t_props.get("JLCPCB Part Class") or "Extended Part"),
-                new_value=str(t_props.get("Manufacturer Part") or target_dev["name"]),
-                new_voltage=str(t_props.get("Voltage Rating") or ""),
-                new_library_uuid=str(target_dev["libraryUuid"]),
-                new_device_name=str(target_dev["name"]),
-                rail_voltage_v=0.0,
-                role="regulator_chip_swap",
-                reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替",
-                pin_nets=dict(ic.pin_nets),
+        target_chip = CHIP_KNOWLEDGE.get(req.target_lcsc_id.upper())
+        source_chip = CHIP_KNOWLEDGE.get(ic.supplier_part.upper())
+        if target_chip is not None:
+            violations = find_chip_pin_overvoltages(
+                target_chip, ic.pin_nets, decision.get("rail_voltages") or {}
             )
+            for violation in violations:
+                limit_label = "绝对最大额定值" if violation.absolute_limit else "推荐工作上限"
+                risks.append(
+                    InterceptedRisk(
+                        designator=ic.designator,
+                        code="PIN_ABS_MAX_EXCEEDED" if violation.absolute_limit else "PIN_OPERATING_MAX_EXCEEDED",
+                        severity="HIGH",
+                        message=(
+                            f"{target_chip.model} {violation.pin.name}（{violation.pin.number} 脚）接 "
+                            f"{violation.net}（{violation.voltage_v:g} V），超过"
+                            f"{limit_label} {violation.maximum_v:g} V。"
+                        ),
+                        recommendation="请按数据手册降低该引脚所接网络的电压，或选用符合额定值的器件。",
+                    )
+                )
+            if violations:
+                return
+            if source_chip and source_chip.pin_functions != target_chip.pin_functions:
+                risks.append(
+                    InterceptedRisk(
+                        designator=ic.designator,
+                        code="PINOUT_INCOMPATIBLE",
+                        severity="HIGH",
+                        message=f"{source_chip.model} 与 {target_chip.model} 的物理脚号功能不同。",
+                        recommendation="请按两份数据手册重接原理图引脚与 PCB 焊盘，再重新核验。",
+                    )
+                )
+                return
+
+        chip_action = PlannedAction(
+            designator=ic.designator,
+            schematic_name=ic.schematic_name,
+            page_name=ic.page_name,
+            primitive_id=ic.primitive_id,
+            old_supplier_part=ic.supplier_part,
+            old_part_class=ic.part_class or "Extended Part",
+            old_value=ic.value or ic.device_name,
+            old_voltage=ic.voltage_rating,
+            new_supplier_part=str(t_props.get("Supplier Part") or req.target_lcsc_id),
+            new_part_class=str(t_props.get("JLCPCB Part Class") or "Extended Part"),
+            new_value=str(t_props.get("Manufacturer Part") or target_dev["name"]),
+            new_voltage=str(t_props.get("Voltage Rating") or ""),
+            new_library_uuid=str(target_dev["libraryUuid"]),
+            new_device_name=str(target_dev["name"]),
+            rail_voltage_v=0.0,
+            role="regulator_chip_swap",
+            reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替",
+            pin_nets=dict(ic.pin_nets),
         )
 
-        # 若指定了新芯片反馈基准电压 Vref，则联动重算并替换外围分压反馈电阻 R_top / R_bot
-        if req.new_vref_v is not None:
-            dividers = decision.get("feedback_dividers") or []
-            matched_div = next(
-                (
-                    d
-                    for d in dividers
-                    if str(d.get("regulator_designator", "")).upper() == ic.designator.upper()
-                ),
-                dividers[0] if dividers else None,
-            )
-            if matched_div:
-                v_target = float(req.target_vout_v or matched_div.get("target_vout_v") or 3.3)
-                sol = solve_feedback_divider(v_target=v_target, v_ref_new=req.new_vref_v)
-                divider_logs.append(
-                    {
-                        "regulator": ic.designator,
-                        "new_chip_lcsc": req.target_lcsc_id,
-                        "new_vref_v": req.new_vref_v,
-                        "target_vout_v": sol.v_target,
-                        "actual_vout_v": sol.v_actual,
-                        "error_pct": sol.error_pct,
-                        "r_top_designator": matched_div["r_top_designator"],
-                        "r_top_new": sol.r_top_label,
-                        "r_bot_designator": matched_div["r_bot_designator"],
-                        "r_bot_new": sol.r_bot_label,
-                    }
+        vref_v = req.new_vref_v
+        if vref_v is None and target_chip is not None:
+            vref_v = target_chip.vref_v
+        if vref_v is None and req.target_vout_v is None:
+            planned.append(chip_action)
+            return
+        if (
+            source_chip and source_chip.vref_v == vref_v
+            and req.new_vref_v is None and req.target_vout_v is None
+        ):
+            planned.append(chip_action)
+            return
+
+        divided = self._plan_feedback_swap(
+            session_id, ic, req, comp_map, decision, vref_v, risks, handled_designators,
+        )
+        if divided is not None:
+            divider_actions, divider_log = divided
+            planned.extend((chip_action, *divider_actions))
+            divider_logs.append(divider_log)
+
+    def _plan_feedback_swap(
+        self,
+        session_id: str,
+        ic: ComponentNode,
+        req: ChipSwapRequest,
+        components: dict[str, ComponentNode],
+        decision: dict[str, Any],
+        vref_v: float | None,
+        risks: list[InterceptedRisk],
+        handled_designators: set[str],
+    ) -> tuple[list[PlannedAction], dict[str, Any]] | None:
+        """核对反馈脚、输出轨与两颗可用分压电阻，再生成联动方案。"""
+        divider = next(
+            (d for d in decision.get("feedback_dividers") or []
+             if str(d.get("regulator_designator", "")).upper() == ic.designator.upper()),
+            {},
+        )
+        top = components.get(str(divider.get("r_top_designator", "")).upper())
+        bottom = components.get(str(divider.get("r_bot_designator", "")).upper())
+        fb_net = divider.get("fb_net")
+        output_net = divider.get("vout_net")
+        target_chip = CHIP_KNOWLEDGE.get(req.target_lcsc_id.upper())
+        actual_fb = None
+        if target_chip and "FB" in target_chip.pin_functions:
+            pin = str(target_chip.pin_functions.index("FB") + 1)
+            actual_fb = ic.pin_nets.get(pin) or ic.pin_nets.get("FB")
+
+        if (
+            vref_v is None or not top or not bottom or top is bottom
+            or not fb_net or not output_net or fb_net == output_net
+            or fb_net not in ic.pin_nets.values()
+            or (target_chip and actual_fb != fb_net)
+            or set(top.pin_nets.values()) != {fb_net, output_net}
+            or fb_net not in bottom.pin_nets.values()
+            or len(set(bottom.pin_nets.values())) != 2
+            or not any(infer_net_voltage_from_name(net) == 0.0 for net in bottom.pin_nets.values())
+        ):
+            risks.append(
+                InterceptedRisk(
+                    designator=ic.designator,
+                    code="DIVIDER_TOPOLOGY_UNVERIFIED",
+                    severity="HIGH",
+                    message="无法从实际网表核实反馈基准和上下分压电阻，已拦截联动平替。",
+                    recommendation="请确认目标芯片 Vref、反馈脚、输出轨和完整分压网络。",
                 )
-                for r_des_key, new_r_label in (
-                    (str(matched_div["r_top_designator"]), sol.r_top_label),
-                    (str(matched_div["r_bot_designator"]), sol.r_bot_label),
-                ):
-                    r_node = comp_map.get(r_des_key.upper())
-                    if r_node is None:
-                        continue
-                    handled_designators.add(r_node.designator.upper())
-                    pkg = _extract_smd_size(r_node.footprint) or "0603"
-                    cand = self._find_verified_basic_resistor(
-                        session_id=session_id,
-                        target_value_label=new_r_label,
-                        footprint=pkg,
-                        role="feedback_divider",
+            )
+            return None
+
+        handled_designators.update((top.designator.upper(), bottom.designator.upper()))
+        output_v = req.target_vout_v or divider.get("target_vout_v")
+        if output_v is None:
+            output_v = (decision.get("rail_voltages") or {}).get(output_net)
+        if output_v is None:
+            risks.append(
+                InterceptedRisk(
+                    designator=ic.designator,
+                    code="DIVIDER_OUTPUT_UNVERIFIED",
+                    severity="HIGH",
+                    message=f"缺少反馈输出网络 {output_net} 的目标电压。",
+                    recommendation="请指定目标输出电压或补全拓扑决策。",
+                )
+            )
+            return None
+
+        sol = solve_feedback_divider(v_target=float(output_v), v_ref_new=vref_v)
+        actions: list[PlannedAction] = []
+        for resistor, new_label in ((top, sol.r_top_label), (bottom, sol.r_bot_label)):
+            pkg = _extract_smd_size(resistor.footprint) or "0603"
+            candidate = self._find_verified_basic_resistor(
+                session_id=session_id,
+                target_value_label=new_label,
+                footprint=pkg,
+                role="feedback_divider",
+            )
+            if candidate is None:
+                risks.append(
+                    InterceptedRisk(
+                        designator=resistor.designator,
+                        code="DIVIDER_PART_UNAVAILABLE",
+                        severity="HIGH",
+                        message=f"未找到 {new_label} ±1% ({pkg}) 基础库电阻，已拦截联动平替。",
+                        recommendation=f"请人工核对 {new_label} ±1% ({pkg}) 电阻和输出电压。",
                     )
-                    if cand is None:
-                        risks.append(
-                            InterceptedRisk(
-                                designator=r_node.designator,
-                                code="DIVIDER_PART_UNAVAILABLE",
-                                severity="HIGH",
-                                message=f"未找到满足 1% 精度的 {new_r_label} ({pkg}) 基础库分压电阻",
-                                recommendation=f"请人工在立创商城选用 {new_r_label} ±1% ({pkg}) 电阻。",
-                            )
-                        )
-                        continue
-                    c_props = cand["otherProperty"]
-                    planned.append(
-                        PlannedAction(
-                            designator=r_node.designator,
-                            schematic_name=r_node.schematic_name,
-                            page_name=r_node.page_name,
-                            primitive_id=r_node.primitive_id,
-                            old_supplier_part=r_node.supplier_part,
-                            old_part_class=r_node.part_class or "Extended Part",
-                            old_value=r_node.value,
-                            old_voltage=r_node.voltage_rating,
-                            new_supplier_part=str(c_props.get("Supplier Part") or ""),
-                            new_part_class=str(c_props.get("JLCPCB Part Class") or "Basic Part"),
-                            new_value=str(c_props.get("Value") or new_r_label),
-                            new_voltage=str(c_props.get("Voltage Rating") or ""),
-                            new_library_uuid=str(cand["libraryUuid"]),
-                            new_device_name=str(cand["name"]),
-                            rail_voltage_v=v_target,
-                            role="feedback_divider",
-                            reason=(
-                                f"随 {ic.designator} 平替 (Vref={req.new_vref_v}V) 联动重算分压: "
-                                f"{r_node.value} -> {new_r_label} (±1%), Vout={sol.v_actual}V (误差 {sol.error_pct}%)"
-                            ),
-                            pin_nets=dict(r_node.pin_nets),
-                        )
-                    )
+                )
+                return None
+            properties = candidate["otherProperty"]
+            actions.append(
+                PlannedAction(
+                    designator=resistor.designator,
+                    schematic_name=resistor.schematic_name,
+                    page_name=resistor.page_name,
+                    primitive_id=resistor.primitive_id,
+                    old_supplier_part=resistor.supplier_part,
+                    old_part_class=resistor.part_class or "Extended Part",
+                    old_value=resistor.value,
+                    old_voltage=resistor.voltage_rating,
+                    new_supplier_part=str(properties.get("Supplier Part") or ""),
+                    new_part_class=str(properties.get("JLCPCB Part Class") or "Basic Part"),
+                    new_value=str(properties.get("Value") or new_label),
+                    new_voltage=str(properties.get("Voltage Rating") or ""),
+                    new_library_uuid=str(candidate["libraryUuid"]),
+                    new_device_name=str(candidate["name"]),
+                    rail_voltage_v=float(output_v),
+                    role="feedback_divider",
+                    reason=(
+                        f"随 {ic.designator} 平替 (Vref={vref_v}V) 联动重算分压："
+                        f"{resistor.value} → {new_label} (±1%)，Vout={sol.v_actual}V (误差 {sol.error_pct}%)"
+                    ),
+                    pin_nets=dict(resistor.pin_nets),
+                )
+            )
+        return actions, {
+            "regulator": ic.designator,
+            "new_chip_lcsc": req.target_lcsc_id,
+            "new_vref_v": vref_v,
+            "target_vout_v": sol.v_target,
+            "actual_vout_v": sol.v_actual,
+            "error_pct": sol.error_pct,
+            "r_top_designator": top.designator,
+            "r_top_new": sol.r_top_label,
+            "r_bot_designator": bottom.designator,
+            "r_bot_new": sol.r_bot_label,
+        }
 
     def _plan_passive_basic_replacements(
         self,

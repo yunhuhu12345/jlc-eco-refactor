@@ -91,6 +91,91 @@ class SafetyCheckResult:
     candidate_voltage: float = 0.0
 
 
+
+@dataclass(frozen=True)
+class ChipPinLimit:
+    number: str
+    name: str
+    absolute_max_v: float
+    operating_max_v: float | None = None
+
+
+@dataclass(frozen=True)
+class ChipKnowledge:
+    model: str
+    pin_functions: tuple[str, ...]
+    pin_limits: tuple[ChipPinLimit, ...] = ()
+    vref_v: float | None = None
+
+
+CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
+    # Aerosemi MT2492 datasheet pp. 2–3: VIN operation 16 V, abs max 17 V.
+    "C89358": ChipKnowledge(
+        "MT2492",
+        ("BST", "GND", "FB", "EN", "VIN", "SW"),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 6.0), ChipPinLimit("5", "VIN", 17.0, 16.0)),
+        vref_v=0.6,
+    ),
+    # MPS MP1584 datasheet p. 2: VIN operation 28 V, abs max 30 V.
+    "C454188": ChipKnowledge(
+        "MP1584EN",
+        ("SW", "EN", "COMP", "FB", "GND", "FREQ", "VIN", "BST"),
+        (
+            ChipPinLimit("2", "EN", 6.0),
+            ChipPinLimit("3", "COMP", 6.0),
+            ChipPinLimit("4", "FB", 6.0),
+            ChipPinLimit("6", "FREQ", 6.0),
+            ChipPinLimit("7", "VIN", 30.0, 28.0),
+        ),
+        vref_v=0.8,
+    ),
+    "C558426": ChipKnowledge("TPMP1470GJ-Z", ("GND", "SW", "VIN", "FB", "EN", "BST"), vref_v=0.8),
+    "C49375221": ChipKnowledge(
+        "MSEUP3458VIR1",
+        ("BST", "GND", "FB", "EN", "VIN", "SW"),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 36.0), ChipPinLimit("5", "VIN", 36.0, 30.0)),
+        vref_v=0.8,
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ChipPinOvervoltage:
+    pin: ChipPinLimit
+    net: str
+    voltage_v: float
+    maximum_v: float
+    absolute_limit: bool
+
+
+def find_chip_pin_overvoltages(
+    chip: ChipKnowledge, pin_nets: dict[str, str], rail_voltages: dict[str, float]
+) -> list[ChipPinOvervoltage]:
+    """按目标器件的物理脚号检查已知直流网络电压。"""
+    violations: list[ChipPinOvervoltage] = []
+    for pin in chip.pin_limits:
+        net = pin_nets.get(pin.number) or pin_nets.get(pin.name)
+        if not net:
+            continue
+        voltage = rail_voltages.get(net)
+        if voltage is None or not math.isfinite(voltage):
+            continue
+        if voltage > pin.absolute_max_v:
+            violations.append(ChipPinOvervoltage(pin, net, voltage, pin.absolute_max_v, absolute_limit=True))
+        elif pin.operating_max_v is not None and voltage > pin.operating_max_v:
+            violations.append(ChipPinOvervoltage(pin, net, voltage, pin.operating_max_v, absolute_limit=False))
+    return violations
+
+
+def estimate_ldo_dissipation_w(vin_v: float, vout_v: float, load_a: float) -> float:
+    """估算 LDO 线性压差功耗 (VIN − VOUT) × ILOAD，单位 W。"""
+    if not all(math.isfinite(value) for value in (vin_v, vout_v, load_a)):
+        raise ValueError("电压和负载电流必须是有限数值")
+    if vin_v < vout_v or vout_v < 0.0 or load_a < 0.0:
+        raise ValueError("LDO 功耗估算要求 VIN ≥ VOUT ≥ 0，且负载电流 ≥ 0")
+    return (vin_v - vout_v) * load_a
+
+
 def parse_resistance_ohms(raw: str) -> float | None:
     """解析电阻阻值字符串为欧姆 (Ω)，支持 `10k`、`4.7kΩ`、`4k7`、`2R2`、`100R`、`1M`."""
     s = raw.strip().replace("Ω", "").replace("ohm", "").replace("OHM", "").replace(" ", "")

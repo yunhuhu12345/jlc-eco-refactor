@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import Mock
 
 from jlc_eco_refactor.llm_router import (
     extract_json_object,
     infer_vendor_from_model_name,
     normalize_topology_decision,
 )
-from jlc_eco_refactor.refactor_agent import parse_chip_swap_arg
+from jlc_eco_refactor.eprj3_parser import ComponentNode
+from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg
 
 
 class TestLlmAndAgent(unittest.TestCase):
@@ -44,6 +46,87 @@ class TestLlmAndAgent(unittest.TestCase):
         merged = normalize_topology_decision(weak_llm_out, digest)
         self.assertEqual(merged["rail_voltages"]["VIN_24V"], 24.0)
         self.assertEqual(merged["component_roles"]["C1"]["max_voltage_v"], 24.0)
+
+    def test_mt2492_enable_voltage_blocks_chip_before_divider_planning(self) -> None:
+        bridge = Mock()
+        bridge.get_devices_by_lcsc_ids.return_value = [
+            {
+                "libraryUuid": "system",
+                "name": "MT2492",
+                "otherProperty": {"Supplier Part": "C89358", "Supplier Footprint": "SOT-23-6"},
+            }
+        ]
+        agent = EcoRefactorAgent(bridge=bridge, router=Mock())
+        regulator = ComponentNode(
+            "u1", "U1", "Schematic1", "P1",
+            supplier_part="C49375221",
+            footprint="SOT-23-6",
+            pin_nets={"4": "ENABLE", "5": "VIN_12V"},
+        )
+        for enable_v, expected_code in ((12.0, "PIN_ABS_MAX_EXCEEDED"), (3.3, None)):
+            with self.subTest(enable_v=enable_v):
+                planned, risks, dividers, handled = [], [], [], set()
+                agent._plan_chip_swap(
+                    session_id="test",
+                    components=[regulator],
+                    decision={"rail_voltages": {"ENABLE": enable_v, "VIN_12V": 12.0}},
+                    req=parse_chip_swap_arg("U1:C89358:vref=0.6,vout=3.3"),
+                    planned=planned, risks=risks, divider_logs=dividers, handled_designators=handled,
+                )
+                self.assertEqual(handled, {"U1"})
+                if expected_code:
+                    self.assertEqual(planned, [])
+                    self.assertEqual(dividers, [])
+                    risk, = risks
+                    self.assertEqual((risk.designator, risk.code, risk.severity), ("U1", expected_code, "HIGH"))
+                    for detail in ("EN", "4", "ENABLE", "12 V", "6 V"):
+                        self.assertIn(detail, risk.message)
+                else:
+                    self.assertEqual([risk.code for risk in risks], ["DIVIDER_TOPOLOGY_UNVERIFIED"])
+                    self.assertEqual(planned, [])
+                    self.assertEqual(dividers, [])
+
+    def test_known_reference_requires_both_replacement_resistors(self) -> None:
+        bridge = Mock()
+        bridge.get_devices_by_lcsc_ids.return_value = [{
+            "libraryUuid": "system", "name": "MT2492",
+            "otherProperty": {"Supplier Part": "C89358", "Supplier Footprint": "SOT-23-6"},
+        }]
+        agent = EcoRefactorAgent(bridge=bridge, router=Mock())
+        resistor_candidate = {
+            "libraryUuid": "system", "name": "basic resistor",
+            "otherProperty": {"Supplier Part": "C123", "JLCPCB Part Class": "Basic Part"},
+        }
+        parts = [
+            ComponentNode("u1", "U1", "Sch", "P1", supplier_part="C49375221",
+                          footprint="SOT-23-6", pin_nets={"3": "FB", "4": "ENABLE", "5": "VIN"}),
+            ComponentNode("r1", "R1", "Sch", "P1", footprint="0603", pin_nets={"1": "OUT", "2": "FB"}),
+            ComponentNode("r2", "R2", "Sch", "P1", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
+        ]
+        decision = {
+            "rail_voltages": {"ENABLE": 3.3, "VIN": 12.0, "GND": 0.0},
+            "feedback_dividers": [{
+                "regulator_designator": "U1", "fb_net": "FB", "vout_net": "OUT", "target_vout_v": 3.3,
+                "r_top_designator": "R1", "r_bot_designator": "R2",
+            }],
+        }
+        agent._find_verified_basic_resistor = Mock()
+        for lower_candidate in (resistor_candidate, None):
+            with self.subTest(both_available=lower_candidate is not None):
+                agent._find_verified_basic_resistor.side_effect = [resistor_candidate, lower_candidate]
+                planned, risks, dividers = [], [], []
+                agent._plan_chip_swap(
+                    session_id="test", components=parts, decision=decision, req=parse_chip_swap_arg("U1:C89358"),
+                    planned=planned, risks=risks, divider_logs=dividers, handled_designators=set(),
+                )
+                if lower_candidate is None:
+                    self.assertEqual([risk.code for risk in risks], ["DIVIDER_PART_UNAVAILABLE"])
+                    self.assertEqual(planned, [])
+                    self.assertEqual(dividers, [])
+                else:
+                    self.assertEqual(risks, [])
+                    self.assertEqual([action.designator for action in planned], ["U1", "R1", "R2"])
+                    self.assertAlmostEqual(dividers[0]["new_vref_v"], 0.6)
 
     def test_vendor_inference_and_swap_arg_parser(self) -> None:
         self.assertEqual(infer_vendor_from_model_name("grok-3-mini"), "xAI")

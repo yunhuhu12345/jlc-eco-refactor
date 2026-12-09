@@ -1,69 +1,44 @@
-"""自动构建 3 个 100% 原创、版权纯净的 `.eprj3` 标准验收测试工程 (`build_demo_projects.py`).
-
-生成的工程直接存入 `D:/jlc-eco-refactor/examples/`（并在生成后自动清理客户端默认工作区中的临时副本，不占 C 盘空间）：
-1. `case1_multirail_costdown`：含 24V / 5V / 3.3V 三供电轨、未显式标注耐压的扩展库阻容控制板；
-2. `case2_dcdc_chip_swap`：含 `MP1470` (SOT-23-6, Vref=0.8V) 12V->3.3V 降压电源板，用于验证平替国产 `MT2492` (`C89358`, SOT-23-6, Vref=0.6V) 时主芯片+外围反馈分压电阻联动重算；
-3. `case3_guardrail_intercept`：含 24V 高压轨 0402 大容量电容 `22uF`（无同封装高耐压基础库）及 SOT-23-6 芯片（配合异封装 SOIC-8 `MP1584EN` `C454188` 替换请求），验证安全护栏拦截与零破坏保护。
-"""
+"""在本地目录生成原创嘉立创 .eprj3 验收样例，保留仓库中的评审基准工程。"""
 
 from __future__ import annotations
 
+import argparse
+from datetime import datetime
+import json
 from pathlib import Path
-import shutil
 import sys
+from uuid import uuid4
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from jlc_eco_refactor.cli_bridge import LcedaCliBridge  # noqa: E402
+from jlc_eco_refactor.cli_bridge import LcedaCliBridge, LCSC_SYS_LIB_UUID  # noqa: E402
 
 JS_BUILDER = r"""
-const { projectName, description, parts, pinNets } = __CLI__.args;
-const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('slp_' + Math.random(), ms, r));
-
-// 创建带时间戳的临时物理名以避免旧缓存冲突，导出时重命名为标准目录名
-const tempProjName = projectName + '-tmp-' + Date.now();
-const projectId = await eda.dmt_Project.createProject(
-  tempProjName,
-  tempProjName,
-  undefined,
-  undefined,
-  description,
-  undefined,
-  EDMT_ProjectFileFormat.EPRJ3
-);
-if (!projectId) throw new Error('创建工程失败: ' + projectName);
-await eda.dmt_Project.waitForReady();
-await eda.dmt_Project.openProject(projectId);
-
-// 半离线模式 openProject 后默认 Board1 异步初始化，轮询等待其出现，切勿重复 createBoard
-let proj = null;
-let board = null;
-for (let i = 0; i < 20; i++) {
+const { parts, pinNets, strictPins, systemLibrary } = __CLI__.args;
+const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
+let proj;
+let board;
+for (let i = 0; i < 40; i++) {
   await eda.dmt_Project.waitForReady();
   proj = await eda.dmt_Project.getCurrentProjectInfo();
-  board = (proj?.data || []).find(d => d.itemType === 'Board' && d.schematic?.page?.length);
+  board = proj?.data?.find(d => d.itemType === 'Board' && d.schematic?.page?.length && d.pcb?.uuid);
   if (board) break;
   await sleep(250);
 }
-if (!board) {
-  await eda.dmt_Board.createBoard();
-  await sleep(500);
-  await eda.dmt_Project.waitForReady();
-  proj = await eda.dmt_Project.getCurrentProjectInfo();
-  board = (proj?.data || []).find(d => d.itemType === 'Board' && d.schematic?.page?.length);
-}
+if (!board) throw new Error('无法加载 D 盘种子工程中的原理图与 PCB');
+const projectId = proj.uuid;
 const sch = board.schematic;
 const page = sch.page[0];
 const pcb = board.pcb;
 
 // 批量查询所需立创 C 编号器件
 const lcscList = [...new Set(parts.map(p => p.lcsc))];
-const devItems = await eda.lib_Device.getByLcscIds(lcscList);
+const devItems = await eda.lib_Device.getByLcscIds(lcscList, systemLibrary);
 const devByLcsc = {};
 for (const d of (devItems || [])) {
   const sp = d.otherProperty?.['Supplier Part'];
-  if (sp) devByLcsc[sp.toUpperCase()] = d;
+  if (sp && d.libraryUuid === systemLibrary) devByLcsc[sp.toUpperCase()] = d;
 }
 
 const primByDes = {};
@@ -96,15 +71,19 @@ for (const [des, netMap] of Object.entries(pinNets)) {
     pageName: page.name,
     primitiveId
   });
-  if (!geomRes || !geomRes.ok) continue;
+  if (!geomRes || !geomRes.ok) throw new Error('读取器件引脚失败: ' + des);
   const pins = geomRes.value || [];
+  const unusedKeys = new Set(Object.keys(netMap));
 
   for (const pin of pins) {
     const keyNum = String(pin.pinNumber ?? pin.number ?? '');
     const keyName = String(pin.pinName ?? pin.name ?? '');
-    const targetNet = netMap[keyNum] || netMap[keyName];
+    const mapKey = Object.hasOwn(netMap, keyNum) ? keyNum : keyName;
+    const targetNet = netMap[mapKey];
+    if (strictPins && !targetNet) throw new Error('缺少引脚定义: ' + des + '.' + keyNum + ' ' + keyName);
+    unusedKeys.delete(mapKey);
     if (targetNet === '__NC__') {
-      await eda.sch_SourcePin.setNoConnect({
+      const nc = await eda.sch_SourcePin.setNoConnect({
         projectId,
         schematicName: sch.name,
         pageName: page.name,
@@ -112,6 +91,7 @@ for (const [des, netMap] of Object.entries(pinNets)) {
         pinNumber: keyNum,
         noConnect: true
       });
+      if (!nc?.ok) throw new Error('设置空脚失败: ' + des + '.' + keyNum);
       continue;
     }
     if (!targetNet) continue;
@@ -136,9 +116,13 @@ for (const [des, netMap] of Object.entries(pinNets)) {
       throw new Error('创建引出导线失败 ' + des + '.' + keyNum + ': ' + JSON.stringify(wRes));
     }
   }
+  if (strictPins && unusedKeys.size) {
+    throw new Error('器件不存在给定脚号: ' + des + ' ' + Array.from(unusedKeys).join(', '));
+  }
 }
 
-await eda.sch_SourceDocument.waitForPersistReady({ projectId });
+const persisted = await eda.sch_SourceDocument.waitForPersistReady({ projectId });
+if (!persisted?.ok) throw new Error('原理图源数据写入失败');
 
 // 打开原理图与 PCB 同步导入封装并保存落盘
 const sTab = await eda.dmt_EditorControl.openDocument(page.uuid);
@@ -155,12 +139,7 @@ if (pcb && pcb.uuid) {
 
 await eda.sch_SourceDocument.waitForPersistReady({ projectId });
 
-return {
-  projectId,
-  projectName,
-  tempProjName,
-  workspaceRoot: proj.teamUuid
-};
+return {placed: Object.keys(primByDes).length};
 """
 
 
@@ -185,27 +164,31 @@ DEMO_SPECS = [
     },
     {
         "projectName": "case2_dcdc_chip_swap",
-        "description": "正常场景2：MP1470 (SOT-23-6, Vref=0.8V) 12V转3.3V降压电源板（平替国产 MT2492 Vref=0.6V 联动重算分压验证）",
+        "description": "MSEUP3458VIR1 12 V 转 3.3 V，按物理脚号兼容 MT2492 与分压联动平替",
+        "strictPins": True,
         "parts": [
-            {"designator": "U1", "lcsc": "C558426", "x": 420, "y": 460},   # TPMP1470GJ-Z (SOT-23-6, Vref=0.8V)
-            {"designator": "R1", "lcsc": "C325735", "x": 720, "y": 540},   # 33k 0603 Extended Part (上分压 VOUT_3V3 -> FB)
-            {"designator": "R2", "lcsc": "C2073738", "x": 720, "y": 340},  # 10k 0603 Extended Part (下分压 FB -> GND)
-            {"designator": "C1", "lcsc": "C466768", "x": 160, "y": 460},   # 100nF 0603 Extended Part (12V 输入高频去耦)
-            {"designator": "C2", "lcsc": "C3015156", "x": 920, "y": 460},  # 1uF 0603 Extended Part (3.3V 输出滤波)
+            {"designator": "U1", "lcsc": "C49375221", "x": 520, "y": 515},  # MSEUP3458VIR1, 0.8 V FB
+            {"designator": "R1", "lcsc": "C25967", "x": 980, "y": 535},  # 31.6 kΩ, 1%
+            {"designator": "R2", "lcsc": "C2073738", "x": 980, "y": 365},  # 10 kΩ
+            {"designator": "R3", "lcsc": "C22967", "x": 165, "y": 380},  # 27 kΩ, EN divider
+            {"designator": "R4", "lcsc": "C25804", "x": 165, "y": 220},  # 10 kΩ, EN divider
+            {"designator": "C1", "lcsc": "C466768", "x": 170, "y": 580},  # 100 nF VIN bypass
+            {"designator": "C2", "lcsc": "C13585", "x": 170, "y": 745},  # 10 µF, 50 V VIN bulk
+            {"designator": "C3", "lcsc": "C12891", "x": 980, "y": 710},  # 22 µF, 25 V output
+            {"designator": "C4", "lcsc": "C14663", "x": 520, "y": 700},  # 100 nF between BS and SW
+            {"designator": "L1", "lcsc": "C207840", "x": 760, "y": 515},  # 4.7 µH
         ],
         "pinNets": {
-            "U1": {
-                "1": "SW_BST",
-                "2": "GND",
-                "3": "DCDC_FB",
-                "4": "VIN_12V",
-                "5": "VIN_12V",
-                "6": "DCDC_SW",
-            },
+            "U1": {"1": "SW_BST", "2": "GND", "3": "DCDC_FB", "4": "EN_3V3", "5": "VIN_12V", "6": "DCDC_SW"},
             "R1": {"1": "VOUT_3V3", "2": "DCDC_FB"},
             "R2": {"1": "DCDC_FB", "2": "GND"},
+            "R3": {"1": "VIN_12V", "2": "EN_3V3"},
+            "R4": {"1": "EN_3V3", "2": "GND"},
             "C1": {"1": "VIN_12V", "2": "GND"},
-            "C2": {"1": "VOUT_3V3", "2": "GND"},
+            "C2": {"1": "VIN_12V", "2": "GND"},
+            "C3": {"1": "VOUT_3V3", "2": "GND"},
+            "C4": {"1": "SW_BST", "2": "DCDC_SW"},
+            "L1": {"1": "DCDC_SW", "2": "VOUT_3V3"},
         },
     },
     {
@@ -232,84 +215,99 @@ DEMO_SPECS = [
 ]
 
 
+def write_blank_document(
+    path: Path,
+    doc_type: str,
+    doc_uuid: str,
+    client: str,
+    timestamp: int,
+    metadata: dict[str, object],
+) -> None:
+    """写入 V3 源文件的文档头和 META，由 EDA 初始化其余内容。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = {
+        "docType": doc_type, "client": client, "uuid": doc_uuid,
+        "updateTime": timestamp, "version": str(timestamp), "editVersion": "4.1.126", "user": {},
+    }
+    records = (
+        ({"type": "DOCHEAD", "ticket": 1}, header),
+        ({"type": "META", "ticket": 2, "id": "META"}, metadata),
+    )
+    source = "".join(
+        f"{json.dumps(outer, ensure_ascii=False)}||{json.dumps(inner, ensure_ascii=False)}|\n"
+        for outer, inner in records
+    )
+    path.write_text(source, encoding="utf-8")
+
+
+def create_blank_project(project: Path, description: str) -> None:
+    """创建含一页原理图和一张 PCB 的全新目录工程。"""
+    project.mkdir(parents=True)
+    board, schematic, page, pcb, client = (uuid4().hex[:16] for _ in range(5))
+    now = datetime.now()
+    timestamp = int(now.timestamp() * 1000)
+    date = now.strftime("%Y-%m-%d %H:%M:%S")
+    version = {"version": str(timestamp), "updateTime": timestamp, "source": ""}
+    # 使用仓库内原创基准的工程设置。文档、图元和工作区从空白创建。
+    template = REPO_ROOT / "examples/case2_dcdc_chip_swap/case2_dcdc_chip_swap.eprj3"
+    manifest = json.loads(template.read_text(encoding="utf-8"))
+    manifest.update(
+        name=project.name, content=description, created_at=date, updated_at=date, default_sheet=page,
+    )
+    manifest["config"]["defaultSheet"] = page
+    manifest["profile"].update(
+        boards={board: {"uuid": board, "title": "Board1", "zIndex": 1}},
+        schematics={schematic: {"uuid": schematic, "name": "Schematic1", "board": board, **version}},
+        sheets={page: {"uuid": page, "title": "P1", "schematic_uuid": schematic, "zIndex": 1, **version}},
+        pcbs={pcb: {"uuid": pcb, "title": "PCB1", "board": board, "parent_uuid": "", **version}},
+        panels={},
+    )
+    (project / f"{project.name}.eprj3").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8",
+    )
+    write_blank_document(
+        project / "sch/Schematic1/Schematic1.ecfg", "SCH", schematic, client, timestamp,
+        {"title": "Schematic1", "source": "", "board": board, "zIndex": None},
+    )
+    write_blank_document(
+        project / "sch/Schematic1/P1.esch2", "SCH_PAGE", page, client, timestamp,
+        {"title": "P1", "schematic": schematic, "source": "", "zIndex": 1},
+    )
+    write_blank_document(
+        project / "pcb/PCB1.epcb2", "PCB", pcb, client, timestamp,
+        {"title": "PCB1", "parent": "", "source": "", "board": board, "zIndex": None},
+    )
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    choices = {spec["projectName"]: spec for spec in DEMO_SPECS}
+    parser.add_argument("--case", choices=choices, required=True)
+    parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / ".jlc_backups/generated_examples")
+    args = parser.parse_args()
+    spec = choices[args.case]
+    project = (args.out_dir / args.case).resolve()
+    if project.exists():
+        parser.error(f"工程目录已存在，请选择空的新目录：{project}")
+
     bridge = LcedaCliBridge()
     bridge.doctor()
     bridge.ensure_half_offline_mode()
-
-    sessions = bridge.list_sessions()
-    alive = [s for s in sessions if s.get("status") == "alive"]
-    created_temp_sess = False
-    if alive:
-        session_id = str(alive[0]["sessionId"])
-    else:
-        res = bridge.run_cli_json(["open", "--headless", "true"])
-        session_id = str((res.get("value") or {}).get("sessionId"))
-        created_temp_sess = True
-
-    examples_dir = REPO_ROOT / "examples"
-    examples_dir.mkdir(parents=True, exist_ok=True)
-
-    created_temp_names: list[str] = ["case1_multirail_costdown"]
+    create_blank_project(project, spec["description"])
+    session_id, created = bridge.open_project_session(project)
     try:
-        for spec in DEMO_SPECS:
-            name = spec["projectName"]
-            print(f"[build] 正在构建原创 .eprj3 测试工程: {name} ...")
-            out = bridge.invoke_js(session_id, JS_BUILDER, call_args=spec, timeout_ms=120000)
-            ws_root = Path(str(out["workspaceRoot"]))
-            tmp_name = str(out["tempProjName"])
-            created_temp_names.append(tmp_name)
-            src_dir = ws_root / tmp_name
-            dst_dir = examples_dir / name
-            if dst_dir.exists():
-                shutil.rmtree(dst_dir)
-            shutil.copytree(src_dir, dst_dir)
-
-            # 将 .eprj3 索引文件重命名并修正内部 name 字段为规范工程名
-            old_manifest = dst_dir / f"{tmp_name}.eprj3"
-            new_manifest = dst_dir / f"{name}.eprj3"
-            if old_manifest.exists():
-                import json
-
-                m_data = json.loads(old_manifest.read_text(encoding="utf-8"))
-                m_data["name"] = name
-                old_manifest.unlink()
-                new_manifest.write_text(json.dumps(m_data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-            # 校验拷贝到 D 盘 examples 下的 .eprj3 源文件完整性
-            fmt = bridge.validate_eprj3_sources(dst_dir)
-            print(f"  -> 已落盘至 {dst_dir.as_posix()} (校验 {len(fmt)} 个源文件 0 Error)")
-
-        # 清理客户端默认工作区（C盘 Documents）中刚生成的临时副本，释放 C 盘空间
-        cleanup_js = """
-const names = new Set(__CLI__.args.names);
-const allUuids = await eda.dmt_Project.getAllProjectsUuid();
-const removed = [];
-for (const u of (allUuids || [])) {
-  const info = await eda.dmt_Project.getProjectInfo(u);
-  if (info && names.has(info.friendlyName)) {
-    try {
-      await eda.dmt_Project.deleteProject(u);
-      removed.push(info.friendlyName);
-    } catch (e) {}
-  }
-}
-return removed;
-"""
-        bridge.invoke_js(
-            session_id,
-            cleanup_js,
-            call_args={"names": created_temp_names},
+        result = bridge.invoke_js(
+            session_id, JS_BUILDER,
+            call_args={**spec, "systemLibrary": LCSC_SYS_LIB_UUID},
+            timeout_ms=120000,
         )
-        for t_name in created_temp_names:
-            c_copy = Path("C:/Users/Lenovo/Documents/LCEDA-Pro/projects") / t_name
-            if c_copy.exists():
-                shutil.rmtree(c_copy, ignore_errors=True)
-
-        print("[done] 3 个原创 .eprj3 测试工程构建并校验完毕！")
+        if result["placed"] != len(spec["parts"]):
+            raise RuntimeError("构建的器件数与清单不一致")
+        reports = bridge.validate_eprj3_sources(project)
+        print(f"已构建 {project.as_posix()}，{len(reports)} 个源文件通过格式校验。")
         return 0
     finally:
-        if created_temp_sess:
+        if created:
             bridge.close_session(session_id, destroy=True)
 
 
