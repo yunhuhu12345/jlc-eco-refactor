@@ -464,6 +464,37 @@ return (items || []).map(it => ({
         js = """
 const { projectId, replacements, syncPcb } = __CLI__.args;
 const applied = [];
+const pcbPlacementChecks = [];
+const replacementDesignators = new Set(replacements.map(r => r.designator));
+
+const readPlacement = component => ({
+  x: component.getState_X(),
+  y: component.getState_Y(),
+  rotation: component.getState_Rotation(),
+  layer: component.getState_Layer()
+});
+const samePlacement = (before, after) =>
+  before.layer === after.layer &&
+  Math.abs(before.x - after.x) <= 1e-6 &&
+  Math.abs(before.y - after.y) <= 1e-6 &&
+  Math.abs(before.rotation - after.rotation) <= 1e-6;
+
+async function readReplacedPcbComponents() {
+  const byDesignator = new Map();
+  const components = await eda.pcb_PrimitiveComponent.getAll();
+  if (!Array.isArray(components)) throw new Error('读取 PCB 器件列表失败');
+  for (const component of components) {
+    const designator = component.getState_Designator();
+    if (!replacementDesignators.has(designator)) continue;
+    if (byDesignator.has(designator)) throw new Error('PCB 位号重复: ' + designator);
+    const placement = readPlacement(component);
+    if (!Object.values(placement).every(Number.isFinite)) {
+      throw new Error('无法读取 PCB 器件位置: ' + designator);
+    }
+    byDesignator.set(designator, { id: component.getState_PrimitiveId(), placement });
+  }
+  return byDesignator;
+}
 
 for (const r of replacements) {
   let finalPrimId = r.primitiveId;
@@ -618,8 +649,36 @@ for (const item of (proj.data || [])) {
     const pTab = await eda.dmt_EditorControl.openDocument(item.pcb.uuid);
     if (pTab) await eda.dmt_EditorControl.waitForDocumentReady(pTab);
     if (syncPcb) {
-      pcbImported = await eda.pcb_Document.importChanges(undefined, true);
+      const before = await readReplacedPcbComponents();
+      const imported = await eda.pcb_Document.importChanges(undefined, true);
+      pcbImported = pcbImported || Boolean(imported);
+      const afterImport = await readReplacedPcbComponents();
+      const restored = new Set();
+
+      for (const [designator, old] of before) {
+        const changed = afterImport.get(designator);
+        if (!changed) throw new Error('PCB 同步后找不到器件: ' + designator);
+        if (!samePlacement(old.placement, changed.placement)) {
+          await eda.pcb_PrimitiveComponent.modify(changed.id, old.placement);
+          restored.add(designator);
+        }
+      }
+
       await eda.pcb_Document.save();
+      const afterSave = await readReplacedPcbComponents();
+      for (const [designator, old] of before) {
+        const saved = afterSave.get(designator);
+        if (!saved || !samePlacement(old.placement, saved.placement)) {
+          throw new Error('保存后 PCB 器件位置或层未恢复: ' + designator);
+        }
+        pcbPlacementChecks.push({
+          board: item.pcb.name || item.pcb.uuid,
+          designator,
+          before: old.placement,
+          after: saved.placement,
+          restored: restored.has(designator)
+        });
+      }
     }
     const pDrc = await eda.pcb_Drc.checkDetailed();
     if (pDrc && Array.isArray(pDrc.violations)) {
@@ -633,6 +692,7 @@ await eda.sch_SourceDocument.waitForPersistReady({ projectId });
 return {
   applied,
   pcbImported,
+  pcbPlacementChecks,
   schErrors,
   pcbViolations
 };
@@ -650,6 +710,7 @@ return {
         return {
             "applied": raw.get("applied") or [],
             "pcbImported": bool(raw.get("pcbImported")),
+            "pcb_placement_checks": raw.get("pcbPlacementChecks") or [],
             "drc": _summarize_drc(raw.get("schErrors") or [], raw.get("pcbViolations") or []),
         }
 

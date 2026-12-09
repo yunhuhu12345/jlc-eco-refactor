@@ -102,6 +102,7 @@ class RefactorReport:
     before_drc: DrcSnapshot | None = None
     after_drc: DrcSnapshot | None = None
     format_validation: list[dict[str, Any]] = field(default_factory=list)
+    pcb_placement_checks: list[dict[str, Any]] = field(default_factory=list)
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -250,6 +251,7 @@ class EcoRefactorAgent:
 
             after_drc = before_drc
             fmt_reports: list[dict[str, Any]] = []
+            pcb_placement_checks: list[dict[str, Any]] = []
 
             if not dry_run and planned:
                 replace_payload = [
@@ -272,6 +274,7 @@ class EcoRefactorAgent:
                         sync_pcb=bool(model.pcb_files),
                     )
                     after_drc = exec_res["drc"]
+                    pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
                     fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
 
                     # 零恶化硬门禁：若原理图 Error 或 PCB DRC 违规数增加，自动触发快照回滚
@@ -327,6 +330,7 @@ class EcoRefactorAgent:
                 before_drc=before_drc,
                 after_drc=after_drc,
                 format_validation=fmt_reports,
+                pcb_placement_checks=pcb_placement_checks if not rolled_back else [],
             )
         finally:
             if created_by_cli:
@@ -793,6 +797,25 @@ def render_markdown_report(report: RefactorReport) -> str:
                 f"- **PCB DRC 违规项数**：重构前 `{report.before_drc.pcb_violation_count}` $\\rightarrow$ 重构后 `{report.after_drc.pcb_violation_count}`",
             ]
         )
+
+    if report.pcb_placement_checks:
+        lines.extend(
+            [
+                "",
+                "## 6. PCB 器件原位核验",
+                "",
+                "| PCB | 位号 | 保存后 X / Y (mil) | 旋转 (°) | 层 ID | 原位检查 |",
+                "| :--- | :--- | :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for check in report.pcb_placement_checks:
+            placement = check["after"]
+            action = "恢复后回读一致" if check["restored"] else "原位回读一致"
+            lines.append(
+                f"| `{check['board']}` | `{check['designator']}` | "
+                f"`{placement['x']}` / `{placement['y']}` | `{placement['rotation']}` | "
+                f"`{placement['layer']}` | {action} |"
+            )
 
     return "\n".join(lines) + "\n"
 

@@ -27,5 +27,6 @@
 - [ ] **M7b：执行宿主模型（Gemini/Claude/GPT）+ 多通道中转站（国产 6+ 厂商）横向实测**
   - 生成完整 `benchmarks/COMPATIBILITY_MATRIX.md` 实测验证矩阵。
   - 2026-12-09 完成 Codex / OpenAI `gpt-6.2-sol` 宿主直驱 Case 2 软件闭环实测。回读确认芯片及 4 个无源器件写入，理论输出 3.32 V（误差 0.6061%），格式错误 0，ERC 0 → 0，同一组 PCB DRC 未连通项 12 → 12。已记录 MT2492 EN 超限及 U1、R2 的 PCB 坐标与 Unique ID 变化。见 [实测报告](./benchmarks/report_openai_case2.md)与[审计日志](./benchmarks/logs/20261209_184131_OpenAI_gpt-6.2-sol.json)。
+  - 修复 PCB 同步后的位置漂移。以位号记录原 X/Y、旋转和层，导入后恢复并保存回读，失败即回滚。V4.1.126 Case 2 副本实测 5 个器件落盘位置一致，U1 和底层 90° 的 R2 从导入漂移中恢复。
 - [ ] **M8：支持用户自然语言交互模式 / Web 或 TUI 可视化报告增强 & 录制 3 分钟演示视频**
   - 增加更多国产芯片平替知识卡（常用 LDO / RS485 / MCU 外围检查），打磨社区易用性与提交演示视频。
