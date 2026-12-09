@@ -1,0 +1,47 @@
+{
+  "timestamp": "2026-12-09T16:11:56.742366+00:00",
+  "mode": "agent_host_direct",
+  "host": "DeepSeek Harness",
+  "vendor": "MiniMax",
+  "model_requested": "MiniMax-M4",
+  "model_returned": "MiniMax-M4",
+  "latency_ms": 0.0,
+  "project": "case4_industrial_power_mcu",
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "PWR_IN": 24.0,
+      "PWR_PROT": 24.0,
+      "MID_RAIL": 5.0,
+      "SYS_VDD": 3.3,
+      "BUCK_FB": 0.8,
+      "OVP_SENSE": 1.0909,
+      "IN_LIMIT": 1.19,
+      "MCU_UPDI": 3.3,
+      "SW_NODE": 24.0,
+      "BOOTSTRAP": 5.0,
+      "COMP_NODE": 0.8,
+      "COMP_RC": 0.8,
+      "FREQ_SET": 1.0
+    },
+    "feedback_dividers": [
+      {
+        "regulator_designator": "U1",
+        "vout_net": "MID_RAIL",
+        "fb_net": "BUCK_FB",
+        "target_vout_v": 5.0,
+        "r_top_designator": "R4",
+        "r_bot_designator": "R5"
+      },
+      {
+        "regulator_designator": "U4",
+        "vout_net": "PWR_IN",
+        "fb_net": "OVP_SENSE",
+        "target_vout_v": 24.0,
+        "r_top_designator": "R1",
+        "r_bot_designator": "R2"
+      }
+    ],
+    "component_count": 20
+  }
+}
