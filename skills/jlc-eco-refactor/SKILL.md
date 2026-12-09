@@ -19,6 +19,21 @@ python -m jlc_eco_refactor.cli doctor
 
 ## 核心工作流
 
+### 0. 免外部 API Key 模式（Agent 宿主直驱推荐！）
+
+在 **Google Antigravity / Claude Code / Codex / Trae / 嘉立创 Agent** 等宿主中，无需配置外部 `.env` API Key，宿主模型可直接充当推理大脑：
+
+```bash
+# 第 1 步：提取精简拓扑摘要 JSON
+python -m jlc_eco_refactor.cli inspect <path/to/project.eprj3> --out digest.json
+
+# 第 2 步：宿主大模型阅读 digest.json，推理各电源轨电压、器件角色与反馈分压网络，写入 decision.json
+# （decision.json 包含 host / vendor / model / rail_voltages / component_roles / feedback_dividers）
+
+# 第 3 步：由确定性电气引擎与嘉立创 Source API 执行安全校验、替换写回与无头 DRC 闭环
+python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --decision-file decision.json --report-out report.md
+```
+
 ### 1. 仅预览拓扑电压推理与基础库降本方案（Dry-Run）
 
 在不改动原工程的前提下，输出全板各电源轨电压推理、耐压安全降额核验及预计节省的 SMT 换料费：

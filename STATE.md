@@ -22,7 +22,9 @@
 
 ## 下一步增强计划（持续迭代阶段）
 
-- [ ] **M7：接入 `.env` 中转网关批量跑通 10 家全球模型厂商同一任务实测**
-  - 运行 `python scripts/run_benchmark.py` 生成 10 家模型厂商实测通过日志与 `benchmarks/COMPATIBILITY_MATRIX.md`（吃满兼容性加分与低成本模型加分）。
+- [x] **M7a：Agent 宿主直驱模式与多通道独立模型配置**
+  - 新增 `jlc-eco inspect` + `jlc-eco refactor --decision-file`（支持 Antigravity / Claude Code 等宿主免外部 API Key 直驱推理并自动归档实测证据）以及 `models.local.json` 多中转站独立 `base_url`/`api_key` 支持。
+- [ ] **M7b：执行宿主模型（Gemini/Claude/GPT）+ 多通道中转站（国产 6+ 厂商）横向实测**
+  - 生成完整 `benchmarks/COMPATIBILITY_MATRIX.md` 实测验证矩阵。
 - [ ] **M8：支持用户自然语言交互模式 / Web 或 TUI 可视化报告增强 & 录制 3 分钟演示视频**
   - 增加更多国产芯片平替知识卡（常用 LDO / RS485 / MCU 外围检查），打磨社区易用性与提交演示视频。

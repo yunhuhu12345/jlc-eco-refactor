@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +37,7 @@ from jlc_eco_refactor.eprj3_parser import (
     load_eprj3_project,
     merge_cli_topology_into_model,
 )
-from jlc_eco_refactor.llm_router import LlmRouter
+from jlc_eco_refactor.llm_router import LlmRouter, normalize_topology_decision
 
 
 @dataclass
@@ -135,6 +137,29 @@ class EcoRefactorAgent:
         self.bridge = bridge or LcedaCliBridge()
         self.router = router or LlmRouter()
 
+    def inspect_only(
+        self,
+        project_path: str | Path,
+        *,
+        headless: bool = True,
+    ) -> dict[str, Any]:
+        """仅提取 `.eprj3` 极简拓扑摘要 JSON（供 Google Antigravity / Claude Code 等 Agent 宿主直接阅读推理）."""
+        self.bridge.doctor()
+        self.bridge.ensure_half_offline_mode()
+        model = load_eprj3_project(project_path)
+        session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
+        try:
+            live_info = self.bridge.inspect_full_project(session_id)
+            merge_cli_topology_into_model(
+                model,
+                cli_components=live_info["components"],
+                netlist_connections=live_info["nets"],
+            )
+            return build_llm_topology_digest(model)
+        finally:
+            if created_by_cli:
+                self.bridge.close_session(session_id, destroy=True)
+
     def run(
         self,
         project_path: str | Path,
@@ -142,6 +167,7 @@ class EcoRefactorAgent:
         chip_swaps: list[ChipSwapRequest] | None = None,
         dry_run: bool = False,
         use_offline_heuristic: bool = False,
+        decision_file: str | Path | None = None,
         headless: bool = True,
     ) -> RefactorReport:
         self.bridge.doctor()
@@ -168,11 +194,31 @@ class EcoRefactorAgent:
             swap_desc = ", ".join(
                 f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])
             )
-            decision, llm_audit = self.router.analyze_topology(
-                digest,
-                extra_instruction=swap_desc,
-                use_offline_heuristic=use_offline_heuristic,
-            )
+            if decision_file is not None:
+                raw_dec = json.loads(Path(decision_file).read_text(encoding="utf-8"))
+                decision = normalize_topology_decision(raw_dec, digest)
+                llm_audit = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "mode": "agent_host_direct",
+                    "host": str(raw_dec.get("host") or "AgentHost"),
+                    "vendor": str(raw_dec.get("vendor") or self.router.config.vendor_label),
+                    "model_requested": str(raw_dec.get("model") or self.router.config.model),
+                    "model_returned": str(raw_dec.get("model") or self.router.config.model),
+                    "latency_ms": float(raw_dec.get("latency_ms") or 0.0),
+                    "project": digest.get("project"),
+                    "decision_summary": {
+                        "rail_voltages": decision.get("rail_voltages"),
+                        "feedback_dividers": decision.get("feedback_dividers"),
+                        "component_count": len(decision.get("component_roles") or {}),
+                    },
+                }
+                self.router._save_audit_log(llm_audit)
+            else:
+                decision, llm_audit = self.router.analyze_topology(
+                    digest,
+                    extra_instruction=swap_desc,
+                    use_offline_heuristic=use_offline_heuristic,
+                )
 
             planned: list[PlannedAction] = []
             risks: list[InterceptedRisk] = []

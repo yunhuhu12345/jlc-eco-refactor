@@ -1,0 +1,46 @@
+{
+  "models": [
+    {
+      "vendor": "DeepSeek",
+      "model": "deepseek-chat",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key": "sk-your-deepseek-or-relay-key"
+    },
+    {
+      "vendor": "MiniMax",
+      "model": "MiniMax-Text-01",
+      "base_url": "https://api.minimax.chat/v1",
+      "api_key": "sk-your-minimax-or-relay-key"
+    },
+    {
+      "vendor": "Qwen",
+      "model": "qwen-plus",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api_key": "sk-your-bailian-or-relay-key"
+    },
+    {
+      "vendor": "GLM",
+      "model": "glm-4-flash",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "api_key": "your-free-zhipu-key"
+    },
+    {
+      "vendor": "Kimi",
+      "model": "moonshot-v1-32k",
+      "base_url": "https://api.moonshot.cn/v1",
+      "api_key": "sk-your-kimi-or-relay-key"
+    },
+    {
+      "vendor": "Doubao",
+      "model": "doubao-pro-32k",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "api_key": "your-doubao-or-relay-key"
+    },
+    {
+      "vendor": "xAI",
+      "model": "grok-3-mini",
+      "base_url": "https://api.x.ai/v1",
+      "api_key": "sk-your-xai-or-relay-key"
+    }
+  ]
+}

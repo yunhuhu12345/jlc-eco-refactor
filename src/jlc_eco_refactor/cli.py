@@ -27,7 +27,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_val = sub.add_parser("validate", help="调用 lceda-pro format validate 校验 .eprj3 工程源文件")
     p_val.add_argument("project", help="目标 .eprj3 工程目录或索引文件路径")
 
-    # 3. refactor: 执行拓扑感知降本与芯片平替重构
+    # 3. inspect: 提取极简电路拓扑 JSON（供 Agent 宿主免外部 API Key 直驱推理）
+    p_ins = sub.add_parser("inspect", help="提取 .eprj3 精简拓扑摘要 JSON 供 Agent 宿主模型直接推理")
+    p_ins.add_argument("project", help="目标 .eprj3 工程目录或索引文件路径")
+    p_ins.add_argument("--out", default=None, help="将拓扑摘要 JSON 保存至指定文件")
+
+    # 4. refactor: 执行拓扑感知降本与芯片平替重构
     p_ref = sub.add_parser("refactor", help="对目标 .eprj3 工程执行拓扑感知基础库降本与芯片平替闭环重构")
     p_ref.add_argument("project", help="目标 .eprj3 工程目录或索引文件路径")
     p_ref.add_argument(
@@ -37,6 +42,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="芯片国产平替指令（可多次传入），格式如 U1:C123456:vref=0.6 或 U1:C123456:vref=0.6,vout=3.3",
     )
     p_ref.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告，不修改 .eprj3 工程文件")
+    p_ref.add_argument(
+        "--decision-file",
+        default=None,
+        help="Agent 宿主直驱模式：直接传入由宿主模型（如 Antigravity 内置 Gemini/Claude/GPT）生成的拓扑决策 JSON 文件",
+    )
     p_ref.add_argument("--model", default=None, help="覆盖 .env 中的模型名称（如 deepseek-chat, glm-4-flash, grok-3-mini）")
     p_ref.add_argument("--base-url", default=None, help="覆盖 .env 中的 LLM_BASE_URL（支持统一中转站或各厂官方地址）")
     p_ref.add_argument("--api-key", default=None, help="覆盖 .env 中的 LLM_API_KEY")
@@ -69,6 +79,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": True, "files": reports}, ensure_ascii=False, indent=2))
         return 0
 
+    if args.command == "inspect":
+        agent = EcoRefactorAgent(bridge=bridge, router=LlmRouter())
+        digest = agent.inspect_only(args.project)
+        text = json.dumps(digest, ensure_ascii=False, indent=2)
+        if args.out:
+            out_p = Path(args.out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(text, encoding="utf-8")
+        print(text)
+        return 0
+
     if args.command == "refactor":
         swaps = [parse_chip_swap_arg(s) for s in args.swap_chip]
         router = _build_router_from_args(args)
@@ -78,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             chip_swaps=swaps,
             dry_run=bool(args.dry_run),
             use_offline_heuristic=bool(args.offline_heuristic),
+            decision_file=args.decision_file,
         )
         md = render_markdown_report(report)
         if args.report_out:

@@ -10,6 +10,9 @@ build/
 # Environment & secrets (NEVER commit API keys or private relay URLs)
 .env
 .env.local
+models.local.json
+*.digest.json
+*.decision.json
 
 # Temporary backups & runtime workspaces
 .jlc_backups/

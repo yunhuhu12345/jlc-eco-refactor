@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -33,6 +35,33 @@ def parse_models_spec(spec_str: str) -> list[tuple[str, str]]:
     return pairs
 
 
+def load_model_entries(models_config_path: str | None, models_arg: str | None) -> list[LlmConfig]:
+    """支持多通道独立配置 (`models.local.json`) 与单网关 `.env` 两种配置源."""
+    cfg_path = Path(models_config_path) if models_config_path else (REPO_ROOT / "models.local.json")
+    if cfg_path.is_file():
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        entries: list[LlmConfig] = []
+        for item in data.get("models") or []:
+            key = str(item.get("api_key") or os.environ.get("LLM_API_KEY") or "").strip()
+            url = str(item.get("base_url") or os.environ.get("LLM_BASE_URL") or "").strip().rstrip("/")
+            model = str(item.get("model") or "").strip()
+            vendor = str(item.get("vendor") or "Custom").strip()
+            if model and key and url and not key.startswith("sk-your-"):
+                entries.append(LlmConfig(base_url=url, api_key=key, model=model, vendor_label=vendor))
+        if entries:
+            return entries
+
+    models_raw = models_arg or os.environ.get("BENCHMARK_MODELS", "")
+    base_url = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
+    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    if not api_key or not base_url:
+        return []
+    return [
+        LlmConfig(base_url=base_url, api_key=api_key, model=m, vendor_label=v)
+        for v, m in parse_models_spec(models_raw)
+    ]
+
+
 def main() -> int:
     load_dotenv_file(REPO_ROOT / ".env")
     ap = argparse.ArgumentParser(description="批量运行多模型厂商同一任务兼容性实测并生成验证矩阵")
@@ -47,24 +76,20 @@ def main() -> int:
         help="统一测试任务指令",
     )
     ap.add_argument(
+        "--models-config",
+        default=None,
+        help="多通道独立模型配置 JSON 路径（默认自动读取项目根目录下 models.local.json，支持不同厂商各自独立的 base_url 与 api_key）",
+    )
+    ap.add_argument(
         "--models",
         default=None,
-        help="厂商=模型列表（默认读取 .env 中的 BENCHMARK_MODELS）",
+        help="单网关模式厂商=模型列表（默认读取 .env 中的 BENCHMARK_MODELS）",
     )
     args = ap.parse_args()
 
-    import os
-
-    models_raw = args.models or os.environ.get("BENCHMARK_MODELS", "")
-    pairs = parse_models_spec(models_raw)
-    if not pairs:
-        print("未指定 BENCHMARK_MODELS，请在 .env 或 --models 参数中传入 `厂商=模型ID` 列表。")
-        return 1
-
-    base_url = os.environ.get("LLM_BASE_URL", "").strip()
-    api_key = os.environ.get("LLM_API_KEY", "").strip()
-    if not api_key:
-        print("未配置 LLM_API_KEY，无法执行在线多厂商实测。")
+    configs = load_model_entries(args.models_config, args.models)
+    if not configs:
+        print("未检测到有效模型配置。请复制 models.example.json 为 models.local.json（支持各厂商独立中转站地址与 Key）或配置 .env。")
         return 1
 
     bridge = LcedaCliBridge()
@@ -75,14 +100,15 @@ def main() -> int:
     rows: list[dict[str, str]] = []
     swap_reqs = [parse_chip_swap_arg(args.swap_chip)] if args.swap_chip else []
 
-    for vendor, model_id in pairs:
+    for cfg in configs:
+        vendor = cfg.vendor_label
+        model_id = cfg.model
         print(f"\n[benchmark] 正在实测厂商: {vendor} | 模型: {model_id} ...")
         work_copy = sandbox_root / f"{src_proj.name}_{vendor}"
         if work_copy.exists():
             shutil.rmtree(work_copy)
         shutil.copytree(src_proj, work_copy)
 
-        cfg = LlmConfig(base_url=base_url, api_key=api_key, model=model_id, vendor_label=vendor)
         router = LlmRouter(config=cfg)
         agent = EcoRefactorAgent(bridge=bridge, router=router)
         try:
