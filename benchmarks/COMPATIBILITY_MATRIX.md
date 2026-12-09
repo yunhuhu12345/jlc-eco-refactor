@@ -11,13 +11,14 @@
   2. 安全将 `R2` (`10kΩ` $\rightarrow$ `C25804`)、`C2` (`100nF` $\rightarrow$ `C14663`)、`C6` (`1uF` $\rightarrow$ `C15849`) 替换为嘉立创基础库（预计单次 SMT 节省换料费 **¥60.00**），并由安全护栏拦截 `C1` 与 `C4`；
   3. `lceda-pro format validate --lenient true` Error = `0`，原理图 `ERC` `0 → 0`，`PCB DRC` 同一组 `57 → 57`（新增 `0` 项），全部替换器件 PCB 坐标原位无偏移。
 
-## 已通过实测厂商汇总（当前进度：3 / 10）
+## 已通过实测厂商汇总（当前进度：4 / 10）
 
 | # | 模型厂商 | 模型名称及版本 | 接入方式 | 电压轨推理 | 基础库写入 / 节省 | 格式 & DRC 核验 | 实测报告与审计证据 |
 | :---: | :--- | :--- | :--- | :---: | :---: | :---: | :--- |
 | 1 | **OpenAI** | `gpt-6.2-sol` | Agent 宿主直驱 (`Codex`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_openai_case4.md) · [日志](./logs/20261209_191428_OpenAI_gpt-6.2-sol.json) |
 | 2 | **Anthropic** | `Claude Sonnet 5.5` | Agent 宿主直驱 (`Google Antigravity`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 写入件原位 ✅ | [报告](./report_claude_case4.md) · [日志](./logs/20261209_192625_Anthropic_Claude_Sonnet_5.5.json) |
 | 3 | **Google** | `Gemini 4 Neon` | Agent 宿主直驱 (`Google Antigravity`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_gemini_case4.md) · [日志](./logs/20261209_212655_Google_Gemini_4_Neon.json) |
+| 4 | **xAI** | `grok-4.7` | Agent 宿主直驱 (`DeepSeek Harness`) | `24V / 5V / 3.3V` ✅ | 3 件 / ¥60 | Error=0, 新增DRC=0, 20/20原位 ✅ | [报告](./report_xai_case4.md) · [日志](./logs/20261209_214606_xAI_grok-4.7.json) |
 
 ## 待续测厂商（通过 `models.local.json` 一键批量跑通）
 
@@ -27,7 +28,7 @@
 - [ ] `智谱 AI (GLM)`
 - [ ] `月之暗面 (Kimi)`
 - [ ] `字节跳动 (豆包 Doubao)`
-- [ ] `xAI (Grok)`
+- [x] `xAI (Grok)` — 已由 DeepSeek Harness 宿主直驱 `grok-4.7` 完成，见上表
 
 ## 统一复现命令
 
