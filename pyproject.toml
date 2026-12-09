@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jlc-eco-refactor"
+version = "0.1.0"
+description = "拓扑感知基础库降本与芯片平替智能体 (嘉立创EDA AI生态热身赛参赛作品)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "yunhuhu12345", email = "1762068738@qq.com" }
+]
+dependencies = []
+
+[project.scripts]
+jlc-eco = "jlc_eco_refactor.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

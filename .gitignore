@@ -1,0 +1,21 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Environment & secrets (NEVER commit API keys or private relay URLs)
+.env
+.env.local
+
+# Temporary backups & runtime workspaces
+.jlc_backups/
+tmp_workspace/
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

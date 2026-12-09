@@ -1,0 +1,21 @@
+# STATE.md — 开发里程碑与实时接力状态看板
+
+- **项目名称**：拓扑感知基础库降本与芯片平替智能体（`jlc-eco-refactor`）
+- **参赛赛道**：AI Agent 赛道（`#嘉立创EDA AI生态热身赛`）
+- **立项状态**：2026-12-09 17:34 官方审核已通过
+- **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
+
+## 里程碑进度
+
+- [x] **M1：工程骨架、架构契约与 GitHub 仓库初始化**
+  - 完成 `pyproject.toml`、`SPEC.md`、`STATE.md`、`.env.example`、基础 `README.md` 与首次 Commit 推送。
+- [ ] **M2：`.eprj3` V3 日志流解析器与事务快照回滚护栏 (`eprj3_parser.py`)**
+  - 实现 `<outer>||<inner>|` 最终一致性折叠解析、器件属性提取、目录级原子备份与回滚 + 单元测试。
+- [ ] **M3：确定性电气工程计算引擎 (`electrical_solver.py`)**
+  - 实现阻容值单位解析、电源轨耐压降额计算、DCDC/LDO 跨 $V_{\text{ref}}$ 的 E24/E96 基础库分压电阻精确求解、SMT 换料费节省核算 + 单元测试。
+- [ ] **M4：嘉立创 EDA CLI 与 Source API 桥接层 (`cli_bridge.py`)**
+  - 封装 `doctor`、`open --headless`、系统库基础库检索、网表提取、`sch_SourcePrimitiveComponent.replace` 原位替换、`format validate` 与无头 `ERC/DRC` 前后对比。
+- [ ] **M5：多模型热插拔路由层、主控重构 Agent 与标准 `SKILL.md`**
+  - 实现 OpenAI 兼容网关/10 厂商路由、JSON 容错提取、实测日志自动归档、`jlc-eco` CLI 与 `skills/jlc-eco-refactor/SKILL.md`。
+- [ ] **M6：3 个原创 `.eprj3` 验收工程生成与端到端实测闭环**
+  - 生成正常场景 1（24V/5V/3.3V 多轨基础库降本）、正常场景 2（DCDC 芯片跨 $V_{\text{ref}}$ 国产平替联动改分压）、异常场景 3（高压耐压不足与异封装拦截回滚），跑通端到端实测并完善 `README.md` 目标验收表。
