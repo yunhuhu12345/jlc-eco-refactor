@@ -1,0 +1,33 @@
+{
+  "timestamp": "2026-12-09T13:26:55.264730+00:00",
+  "mode": "agent_host_direct",
+  "host": "Google Antigravity",
+  "vendor": "Google",
+  "model_requested": "Gemini 4 Neon",
+  "model_returned": "Gemini 4 Neon",
+  "latency_ms": 0.0,
+  "project": "case4_industrial_power_mcu",
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "PWR_IN": 24.0,
+      "PWR_PROT": 24.0,
+      "OVP_SENSE": 1.2,
+      "MID_RAIL": 5.0,
+      "BUCK_FB": 0.8,
+      "SYS_VDD": 3.3,
+      "MCU_UPDI": 3.3
+    },
+    "feedback_dividers": [
+      {
+        "regulator_designator": "U1",
+        "vout_net": "MID_RAIL",
+        "fb_net": "BUCK_FB",
+        "target_vout_v": 5.0,
+        "r_top_designator": "R4",
+        "r_bot_designator": "R5"
+      }
+    ],
+    "component_count": 20
+  }
+}
