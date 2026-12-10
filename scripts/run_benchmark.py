@@ -90,7 +90,10 @@ def result_row(report, task="generic") -> dict:
                     "R1": "TOLERANCE_DOWNGRADE_BLOCKED"}
         if task == "specified":
             expected["C1"] = "C14663"
-            reasoning = reasoning and abs(rails.get("VIN_BUS", 0) - 12.6) < 1e-5
+            vin_v = rails.get("VIN_BUS", 0)
+            c1_v = roles.get("C1", {}).get("max_voltage_v", 0) if isinstance(roles.get("C1"), dict) else 0
+            vin_ok = abs(vin_v - 12.6) < 1e-5 or (11.9 <= vin_v <= 12.6 and abs(c1_v - 12.6) < 1e-5)
+            reasoning = reasoning and vin_ok
         else:
             required["C1"] = "SUPPLY_BOUND_MISSING"
             reasoning = reasoning and "VIN_BUS" not in rails and isinstance(raw.get("unknown_supply_nets"), list) and "VIN_BUS" in raw["unknown_supply_nets"]

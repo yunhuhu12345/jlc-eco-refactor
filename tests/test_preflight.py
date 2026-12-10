@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
+import urllib.request
 import unittest
 from unittest.mock import Mock, patch
 
@@ -188,3 +189,58 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual([(entry["vendor"], entry["status"]) for entry in result], [("A", "PASS")])
         self.assertTrue((run.parent / result[0]["report"]).is_file())
         self.assertNotIn(self.secret, run.read_text(encoding="utf-8"))
+
+    def test_sse_stream_aggregates_content_usage_and_ignores_reasoning_content(self) -> None:
+        sse_lines = [
+            b'data: {"model":"kimi-k3.1-pro","choices":[{"delta":{"reasoning_content":"hidden thought"}}]}\n',
+            b'data: {"model":"kimi-k3.1-pro","choices":[{"delta":{"content":"{\\"ok\\":"}}]}\n',
+            b'data: {"model":"kimi-k3.1-pro","choices":[{"delta":{"content":"true}"}}]}\n',
+            b'data: {"model":"kimi-k3.1-pro","choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}\n',
+            b"data: [DONE]\n",
+        ]
+        parsed = LlmRouter._parse_openai_sse_lines(sse_lines)
+        self.assertEqual(parsed["model"], "kimi-k3.1-pro")
+        self.assertEqual(parsed["choices"][0]["message"]["content"], '{"ok":true}')
+        self.assertEqual(parsed["usage"]["total_tokens"], 15)
+
+    def test_http_400_temperature_rejection_retries_without_temperature(self) -> None:
+        seen_payloads: list[dict] = []
+
+        class _FakeResp:
+            headers = {"Content-Type": "text/event-stream"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def __iter__(self):
+                return iter([
+                    b'data: {"model":"kimi-k3.1-pro","choices":[{"delta":{"content":"{\\"rail_voltages\\":{\\"GND\\":0},\\"component_roles\\":{}}"}}]}\n',
+                    b'data: {"model":"kimi-k3.1-pro","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}\n',
+                    b"data: [DONE]\n",
+                ])
+
+        def _fake_open(self_opener, req, timeout=None):
+            body = json.loads(req.data.decode("utf-8"))
+            seen_payloads.append(body)
+            if "temperature" in body:
+                err_body = io.BytesIO(b'{"error":{"message":"invalid temperature: only 1 is allowed for this model"}}')
+                raise HTTPError(req.full_url, 400, "Bad Request", {}, err_body)
+            return _FakeResp()
+
+        router = LlmRouter(
+            config=LlmConfig(base_url="https://relay.test/v1", api_key=self.secret, model="kimi-k3.1-pro", vendor_label="Kimi"),
+            log_dir=self.root / "logs",
+        )
+        with patch.object(urllib.request.OpenerDirector, "open", _fake_open):
+            content, model, usage = router._call_remote_api(
+                system_prompt="sys", messages=[{"role": "user", "content": "hi"}],
+            )
+        self.assertEqual(len(seen_payloads), 2)
+        self.assertIn("temperature", seen_payloads[0])
+        self.assertNotIn("temperature", seen_payloads[1])
+        self.assertEqual(model, "kimi-k3.1-pro")
+        self.assertEqual(usage["total_tokens"], 20)
+        self.assertIn("rail_voltages", content)

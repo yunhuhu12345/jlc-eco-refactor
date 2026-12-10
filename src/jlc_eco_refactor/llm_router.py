@@ -181,7 +181,7 @@ class LlmConfig:
     api_key: str = field(repr=False)
     model: str
     vendor_label: str = "Custom"
-    timeout_sec: int = 90
+    timeout_sec: int = 240
     max_retries: int = 2
 
 
@@ -455,17 +455,73 @@ class LlmRouter:
             self._save_audit_log(audit)
         return decision, audit
 
+    @staticmethod
+    def _parse_openai_sse_lines(raw_lines) -> dict[str, Any]:
+        """将 OpenAI 兼容 SSE 流式分片聚合为标准响应字典（避免 Cloudflare 100s 非流式 524 超时）."""
+        parts: list[str] = []
+        model = ""
+        usage: dict[str, Any] = {}
+        total_bytes = 0
+        seen_chunk = False
+        for raw_line in raw_lines:
+            if isinstance(raw_line, bytes):
+                total_bytes += len(raw_line)
+                if total_bytes > 8_000_000:
+                    raise ModelRequestError("模型接口返回的数据过大")
+                line = raw_line.decode("utf-8", errors="replace").strip()
+            else:
+                line = str(raw_line).strip()
+            if not line or line.startswith(":") or not line.startswith("data:"):
+                continue
+            data_str = line[5:].strip()
+            if not data_str or data_str == "[DONE]":
+                if data_str == "[DONE]":
+                    break
+                continue
+            chunk = json.loads(data_str)
+            if not isinstance(chunk, dict):
+                continue
+            if chunk.get("error"):
+                raise ModelRequestError("网关未返回有效模型响应，请检查模型、鉴权与额度")
+            seen_chunk = True
+            if isinstance(chunk.get("model"), str) and chunk["model"].strip():
+                model = chunk["model"].strip()
+            if isinstance(chunk.get("usage"), dict) and chunk["usage"]:
+                usage = chunk["usage"]
+            choices = chunk.get("choices")
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                delta = choices[0].get("delta") or choices[0].get("message") or {}
+                if isinstance(delta, dict):
+                    piece = delta.get("content")
+                    if isinstance(piece, str):
+                        parts.append(piece)
+                    elif isinstance(piece, list):
+                        for block in piece:
+                            if (
+                                isinstance(block, dict)
+                                and block.get("type") in {"text", "output_text"}
+                                and isinstance(block.get("text"), str)
+                            ):
+                                parts.append(block["text"])
+        if not seen_chunk:
+            raise ModelRequestError("模型流式接口未返回有效分片，请检查网关协议")
+        return {
+            "model": model,
+            "usage": usage,
+            "choices": [{"message": {"content": "".join(parts)}}],
+        }
+
     def _call_remote_api(
         self,
         *,
         system_prompt: str,
         messages: list[dict[str, str]],
     ) -> tuple[str, str, dict[str, Any]]:
-        """自动适配 OpenAI 兼容 `/chat/completions` 与 Anthropic 原生 `/messages`."""
+        """自动适配 OpenAI 兼容 `/chat/completions`（含 SSE 流式防 524 超时）与 Anthropic 原生 `/messages`."""
         url, is_native_anthropic = model_endpoint(self.config.base_url)
 
         if is_native_anthropic:
-            payload = {
+            payload: dict[str, Any] = {
                 "model": self.config.model,
                 "max_tokens": 4096,
                 "temperature": 0.1,
@@ -482,6 +538,8 @@ class LlmRouter:
             payload = {
                 "model": self.config.model,
                 "temperature": 0.1,
+                "stream": True,
+                "stream_options": {"include_usage": True},
                 "messages": [{"role": "system", "content": system_prompt}, *messages],
             }
             headers = {
@@ -490,35 +548,71 @@ class LlmRouter:
                 "User-Agent": "jlc-eco-refactor/0.4",
             }
 
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers=headers,
-            method="POST",
-        )
-        try:
-            with urllib.request.build_opener(_NoRedirect()).open(req, timeout=self.config.timeout_sec) as resp:
-                body = resp.read(8_000_001)
-                if len(body) > 8_000_000:
-                    raise ModelRequestError("模型接口返回的数据过大")
-                resp_data = json.loads(body.decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            hint = {
-                400: "检查请求格式与模型 ID",
-                401: "检查 API Key",
-                403: "检查 Key 权限与地区限制",
-                404: "检查 base_url 的 API 路径与模型 ID",
-                408: "请求超时",
-                429: "检查限流、余额与并发配置",
-            }.get(exc.code, "检查中转站状态")
-            if 300 <= exc.code < 400:
-                hint = "请直接配置最终 API 地址，认证请求不跟随重定向"
-            exc.close()
-            raise ModelRequestError(f"模型接口 HTTP {exc.code}，{hint}") from None
-        except (OSError, http.client.HTTPException):
-            raise ModelRequestError("无法连接模型接口或请求超时，请检查地址、网络与服务状态") from None
-        except (ValueError, RecursionError):
-            raise ModelRequestError("模型接口返回的内容不是有效 JSON，请检查网关协议") from None
+        def _build_req() -> urllib.request.Request:
+            return urllib.request.Request(
+                url,
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+
+        req = _build_req()
+        dropped_params: set[str] = set()
+        while True:
+            try:
+                with urllib.request.build_opener(_NoRedirect()).open(req, timeout=self.config.timeout_sec) as resp:
+                    content_type = (resp.headers.get("Content-Type") or "").lower() if resp.headers else ""
+                    if not is_native_anthropic and "text/event-stream" in content_type:
+                        resp_data = self._parse_openai_sse_lines(resp)
+                    else:
+                        body = resp.read(8_000_001)
+                        if len(body) > 8_000_000:
+                            raise ModelRequestError("模型接口返回的数据过大")
+                        stripped = body.lstrip()
+                        if not is_native_anthropic and stripped.startswith(b"data:"):
+                            resp_data = self._parse_openai_sse_lines(stripped.splitlines())
+                        else:
+                            resp_data = json.loads(body.decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                err_snippet = ""
+                try:
+                    err_snippet = exc.read(4096).decode("utf-8", errors="replace")
+                except OSError:
+                    err_snippet = ""
+                exc.close()
+                err_low = err_snippet.lower()
+                if exc.code == 400 and "temperature" in payload and "temperature" not in dropped_params and "temperature" in err_low:
+                    dropped_params.add("temperature")
+                    payload.pop("temperature", None)
+                    req = _build_req()
+                    continue
+                if exc.code == 400 and "stream_options" in payload and "stream_options" not in dropped_params and "stream_options" in err_low:
+                    dropped_params.add("stream_options")
+                    payload.pop("stream_options", None)
+                    req = _build_req()
+                    continue
+                if exc.code == 400 and payload.get("stream") is True and "stream" not in dropped_params and "stream" in err_low:
+                    dropped_params.add("stream")
+                    payload["stream"] = False
+                    payload.pop("stream_options", None)
+                    req = _build_req()
+                    continue
+                hint = {
+                    400: "检查请求格式与模型 ID",
+                    401: "检查 API Key",
+                    403: "检查 Key 权限与地区限制",
+                    404: "检查 base_url 的 API 路径与模型 ID",
+                    408: "请求超时",
+                    429: "检查限流、余额与并发配置",
+                }.get(exc.code, "检查中转站状态")
+                if 300 <= exc.code < 400:
+                    hint = "请直接配置最终 API 地址，认证请求不跟随重定向"
+                raise ModelRequestError(f"模型接口 HTTP {exc.code}，{hint}") from None
+            except (OSError, http.client.HTTPException):
+                raise ModelRequestError("无法连接模型接口或请求超时，请检查地址、网络与服务状态") from None
+            except (ValueError, RecursionError):
+                raise ModelRequestError("模型接口返回的内容不是有效 JSON，请检查网关协议") from None
 
         if not isinstance(resp_data, dict) or resp_data.get("error"):
             raise ModelRequestError("网关未返回有效模型响应，请检查模型、鉴权与额度") from None
