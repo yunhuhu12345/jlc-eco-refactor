@@ -157,9 +157,15 @@ def _ask_mentions(question: str, digest: dict[str, Any]) -> tuple[set[str], set[
 
 def execution_scope(question, digest):
     references, _ = _ask_mentions(question, digest)
-    if re.search(r"只看|只查|只检查|仅检查|仅评估|只评估|仅预览|不写入|不要修改|inspect.only|dry.run", question, re.I):
+    if re.search(r"(?:只|仅|只需|仅需)(?:看|查|检查|核查|评估|分析|审计|预览)|(?:不|不要|禁止)(?:写入|修改|改动|替换)|inspect.only|dry.run", question, re.I):
         return "inspect_only", references
     if references and (re.search(r"只|仅|only", question, re.I) or not re.search(r"全板|整板|这块板", question)):
+        match = re.search(r"(?:只|仅|only)(?:替换|更换|处理|修改|换)?\s*((?:[A-Za-z]+\d+[A-Za-z]?(?:\s*[,，、和及与]\s*(?=[A-Za-z]+\d)|\s*))+)", question)
+        if match:
+            requested = set(re.findall(r"[A-Z]+\d+[A-Z]?", match[1].upper()))
+            if not requested <= references:
+                raise ValueError("目标位号不在工程中")
+            references = requested
         return "target_designators", references
     if re.search(r"(?:仅|只)(?:替换|处理|更换)", question):
         raise ValueError("未识别到限定的目标位号")
@@ -254,13 +260,14 @@ class EcoRefactorAgent:
         plan_file: str | Path | None = None,
         dry_run: bool = False,
         headless: bool = True,
+        rail_limits: dict[str, float] | None = None,
     ) -> RefactorReport:
         """Plan a natural-language request and run it through the same transaction."""
         if not question.strip():
             raise ValueError("ask 需要非空的自然语言需求")
         return self.run(
             project_path, question=question, plan_file=plan_file, datasheet=datasheet,
-            fetch_datasheet=fetch_datasheet, dry_run=dry_run, headless=headless,
+            fetch_datasheet=fetch_datasheet, dry_run=dry_run, headless=headless, rail_limits=rail_limits,
         )
 
     def run(
@@ -276,6 +283,7 @@ class EcoRefactorAgent:
         datasheet: str | Path | None = None,
         fetch_datasheet: bool = False,
         headless: bool = True,
+        rail_limits: dict[str, float] | None = None,
     ) -> RefactorReport:
         if datasheet is not None and len({s.target_lcsc_id.upper() for s in chip_swaps or []}) > 1:
             raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
@@ -333,6 +341,20 @@ class EcoRefactorAgent:
                     extra_instruction=swap_desc,
                     use_offline_heuristic=use_offline_heuristic,
                 )
+
+            limits = rail_limits or {}
+            if any(net not in model.nets or not 0 < voltage < 1000 for net, voltage in limits.items()):
+                raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
+            external = {net for net, endpoints in model.nets.items()
+                        if any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
+                        or re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)}
+            missing = {net for net in external if net not in limits and infer_net_voltage_from_name(net) is None}
+            decision["unverified_external_nets"] = missing
+            rails = decision.setdefault("rail_voltages", {})
+            for net in missing:
+                rails.pop(net, None)
+            for net, voltage in limits.items():
+                rails[net] = max(voltage, infer_net_voltage_from_name(net) or 0)
 
             planned: list[PlannedAction] = []
             risks: list[InterceptedRisk] = []
@@ -620,7 +642,7 @@ class EcoRefactorAgent:
         manual_pkg = _normalize_ic_package(facts.package) if facts else ""
 
         # 异封装安全拦截门禁：绝不强行写入破坏现有 PCB 走线
-        if (old_pkg and new_pkg and old_pkg != new_pkg) or (manual_pkg and new_pkg and manual_pkg != new_pkg):
+        if (not old_pkg or not new_pkg or old_pkg != new_pkg) or (manual_pkg and new_pkg and manual_pkg != new_pkg):
             handled_designators.add(ic.designator.upper())
             risks.append(
                 InterceptedRisk(
@@ -686,6 +708,17 @@ class EcoRefactorAgent:
                 )
             if violations:
                 return
+            for number, pin in target_pins.items() if facts is not None else enumerate(target_chip.pin_functions, 1):
+                if pin not in ("VIN", "EN"):
+                    continue
+                net = pin_nets.get(str(number)) or pin_nets.get(pin)
+                rated = any(limit.name == pin and
+                            (limit.absolute_max_v is not None or limit.operating_max_v is not None)
+                            for limit in target_chip.pin_limits)
+                if not rated or net not in rail_voltages:
+                    risks.append(InterceptedRisk(ic.designator, "PIN_LIMIT_MISSING", "HIGH",
+                                                 f"{pin} 缺少可信额定值或网络供电上界。", "补充手册及供电规格。"))
+                    return
             if facts is not None:
                 vin_number = next((n for n, name in target_pins.items() if name == "VIN"), "")
                 vin_net = pin_nets.get(vin_number) or pin_nets.get("VIN")
@@ -705,7 +738,7 @@ class EcoRefactorAgent:
                     return
             else:
                 target_pins = {str(n): name for n, name in enumerate(target_chip.pin_functions, 1)}
-            if source_pins and source_pins != target_pins:
+            if not source_pins or source_pins != target_pins:
                 risks.append(
                     InterceptedRisk(
                         designator=ic.designator,
@@ -740,18 +773,10 @@ class EcoRefactorAgent:
             align_pcb_pads=facts is not None,
         )
 
-        if facts and facts.vref_v is not None and req.new_vref_v is not None and abs(facts.vref_v - req.new_vref_v) > 1e-6:
-            risks.append(InterceptedRisk(
-                ic.designator, "DATASHEET_VREF_CONFLICT", "HIGH",
-                f"请求 Vref {req.new_vref_v:g} V 与手册 Vref {facts.vref_v:g} V 不一致。",
-                "核实反馈基准，或省略手工 Vref 以采用手册值。",
-            ))
-            return
-        vref_v = req.new_vref_v
-        if vref_v is None and target_chip is not None:
-            vref_v = target_chip.vref_v
-        if vref_v is None and req.target_vout_v is None:
-            planned.append(chip_action)
+        vref_v = target_chip.vref_v if target_chip else None
+        if vref_v is None:
+            risks.append(InterceptedRisk(ic.designator, "VREF_MISSING", "HIGH",
+                                         "缺少可信反馈基准或固定输出规格。", "请补充可核验的芯片资料。"))
             return
         if (
             source_chip and source_chip.vref_v == vref_v
@@ -867,7 +892,7 @@ class EcoRefactorAgent:
                     old_voltage=resistor.voltage_rating,
                     new_supplier_part=str(properties.get("Supplier Part") or ""),
                     new_part_class=str(properties.get("JLCPCB Part Class") or "Basic Part"),
-                    new_value=str(properties.get("Value") or new_label),
+                    new_value=str(properties.get("Value") or ""),
                     new_voltage=str(properties.get("Voltage Rating") or ""),
                     new_library_uuid=str(candidate["libraryUuid"]),
                     new_device_name=str(candidate["name"]),
@@ -880,13 +905,22 @@ class EcoRefactorAgent:
                     pin_nets=dict(resistor.pin_nets),
                 )
             )
+        top_r, bottom_r = (parse_resistance_ohms(a.new_value) for a in actions)
+        if not top_r or not bottom_r:
+            actual = None
+        else:
+            actual = vref_v * (1 + top_r / bottom_r)
+        if actual is None or abs(actual / float(output_v) - 1) >= 0.01:
+            risks.append(InterceptedRisk(ic.designator, "DIVIDER_OUTPUT_UNVERIFIED", "HIGH",
+                                         "实际选中阻值无法证明输出误差小于 1%。", "核对上下臂真实阻值。"))
+            return None
         return actions, {
             "regulator": ic.designator,
             "new_chip_lcsc": req.target_lcsc_id,
             "new_vref_v": vref_v,
             "target_vout_v": sol.v_target,
-            "actual_vout_v": sol.v_actual,
-            "error_pct": sol.error_pct,
+            "actual_vout_v": actual,
+            "error_pct": abs(actual / float(output_v) - 1) * 100,
             "r_top_designator": top.designator,
             "r_top_new": sol.r_top_label,
             "r_bot_designator": bottom.designator,
@@ -964,6 +998,12 @@ class EcoRefactorAgent:
                             recommendation="保留原料，或人工核对同封装、同介质及相同精度等级的替代料。",
                         )
                     )
+                    continue
+                missing = set(comp.pin_nets.values()) & set(decision.get("unverified_external_nets", ()))
+                if missing or not comp.pin_nets:
+                    risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
+                                                 f"缺少供电上界或连接证据：{', '.join(sorted(missing))}。",
+                                                 "用 --rail-max NET=V 提供工作电压上界。"))
                     continue
                 if cand is None:
                     risks.append(
@@ -1316,6 +1356,6 @@ def _normalize_ic_package(raw_pkg: str) -> str:
         "LQFP-64",
     ):
         compact = std.replace("-", "")
-        if std in u or compact in u.replace("-", ""):
+        if re.search(r"(?<![A-Z0-9])" + compact + r"(?![0-9])", u.replace("-", "")):
             return std
     return u

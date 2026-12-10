@@ -182,11 +182,13 @@ def parse_resistance_ohms(raw: str) -> float | None:
     s = raw.strip().replace("Ω", "").replace("ohm", "").replace("OHM", "").replace(" ", "")
     if not s:
         return None
+    if re.fullmatch(r"[Rr][0-9]+", s):
+        return float("0." + s[1:])
     # 处理 4k7 / 2R2 / 1M5 内嵌小数点格式
     m_embed = re.fullmatch(r"(\d+)([rRkKmM])(\d+)", s)
     if m_embed:
         int_part, prefix, frac_part = m_embed.groups()
-        mult = 1e6 if prefix == "M" else (1e3 if prefix in ("k", "K") else 1.0)
+        mult = _UNIT_MULTIPLIERS[prefix if prefix in ("m", "M") else prefix.lower()]
         return float(f"{int_part}.{frac_part}") * mult
 
     m = re.fullmatch(r"(\d+(?:\.\d+)?)([rRkKmMG]?)", s)
@@ -406,7 +408,7 @@ def verify_candidate_safety(
         if exp_r == 0.0:
             if cand_r != 0.0:
                 return SafetyCheckResult(False, f"0欧姆跨接电阻不匹配: 候选为 {candidate_props.get('Value')}")
-        elif abs(cand_r - exp_r) / exp_r > 0.02:
+        elif not math.isclose(cand_r, exp_r, rel_tol=1e-9, abs_tol=0):
             return SafetyCheckResult(
                 False,
                 f"阻值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
@@ -436,7 +438,7 @@ def solve_feedback_divider(
     r_bot_min: float = 3_300.0,
     r_bot_max: float = 100_000.0,
     preferred_r_bot: float = 10_000.0,
-    max_error_pct: float = 1.5,
+    max_error_pct: float = 1.0,
 ) -> DividerSolution:
     """求解满足 `V_out = V_ref_new * (1 + R_top / R_bot)` 的最优嘉立创基础库分压电阻对."""
     if v_ref_new <= 0 or v_target <= v_ref_new:
@@ -457,7 +459,7 @@ def solve_feedback_divider(
         for r_top, top_pref in standard_values:
             v_actual = v_ref_new * (1.0 + r_top / r_bot)
             err_pct = abs(v_actual - v_target) / v_target * 100.0
-            if err_pct > max_error_pct:
+            if err_pct >= max_error_pct:
                 continue
             # 综合评分：误差绝对主导，其次偏好常用 E12 基础库阻值，且使下分压电阻接近推荐静态电流阻抗量级
             pref_penalty = (0.0 if top_pref else 0.06) + (0.0 if bot_pref else 0.06)

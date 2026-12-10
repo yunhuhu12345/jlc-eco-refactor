@@ -596,7 +596,7 @@ def infer_net_voltage_from_name(net_name: str) -> float | None:
     u = net_name.strip().upper()
     if u in ("GND", "AGND", "PGND", "DGND", "VSS", "0V"):
         return 0.0
-    if "VBUS" in u or "USB_5V" in u:
+    if "USB_5V" in u:
         return 5.0
     # 匹配 3V3 / 1V8 / 12V0 等内嵌格式
     m_v_mid = re.search(r"(?:^|[^0-9])(\d{1,2})V(\d)(?:[^0-9]|$)", u)

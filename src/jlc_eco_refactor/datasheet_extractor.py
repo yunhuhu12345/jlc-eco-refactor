@@ -23,7 +23,7 @@ _RANGE_HYPHEN = re.compile(rf"({_NUMBER})\s*V?\s*-\s*({_NUMBER})\s*V\b", re.I)
 _ABS = re.compile(r"\babs(?:olute)?\.?\s+max(?:imum)?(?: ratings)?\b|绝对最大", re.I)
 _OPERATING = re.compile(r"recommended operating|operating conditions|推荐工作", re.I)
 _OTHER_SECTION = re.compile(r"^(?:electrical characteristics|pin (?:descriptions?|configuration)|typical application)", re.I)
-_PACKAGE = re.compile(r"\b(?:SOT|TSOT|SOIC|SOP|SSOP|TSSOP|DFN|QFN|WSON|MSOP|TO)[- ]?\d+(?:[- ]\d+)?\b", re.I)
+_PACKAGE = re.compile(r"\b(?:SOT|TSOT|SOIC|ESOP|SOP|SSOP|TSSOP|DFN|QFN|WSON|MSOP|TO)[- ]?\d+(?:[- ]\d+)?\b", re.I)
 _PIN_ROW = re.compile(r"^(?:pin\s*)?(\d{1,3})\s*(?:[|:.,)]\s*|\s+)([A-Z][A-Z0-9_+#/-]{0,15})(?=\W|$)", re.I)
 _LIMIT_LABEL = re.compile(
     r"^\s*(?:pin\s+)?(?:(\d{1,3})\s*[|:.,)]?\s+)?"

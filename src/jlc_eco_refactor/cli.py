@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--plan-file", type=Path, help="宿主生成的执行计划 JSON")
 
     for action in (p_ref, p_ask):
+        action.add_argument("--rail-max", action="append", default=[], metavar="NET=V", help="可信外部供电上界，可重复")
         action.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告")
         action.add_argument("--datasheet", type=Path, help="目标芯片的本地 PDF、文本或 Markdown 手册")
         action.add_argument("--fetch-datasheet", action="store_true", help="允许读取立创系统库给出的公开 PDF 直链")
@@ -106,17 +107,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("refactor", "ask"):
         agent = EcoRefactorAgent(bridge=bridge, router=_build_router_from_args(args))
         try:
+            limits = {net: float(value) for net, value in (s.split("=", 1) for s in args.rail_max)}
             if args.command == "ask":
                 report = agent.ask(
                     args.project, args.question, plan_file=args.plan_file, dry_run=args.dry_run,
-                    datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet,
+                    datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet, rail_limits=limits,
                 )
             else:
                 report = agent.run(
                     args.project,
                     chip_swaps=[parse_chip_swap_arg(spec) for spec in args.swap_chip],
                     dry_run=args.dry_run, use_offline_heuristic=args.offline_heuristic,
-                    decision_file=args.decision_file, datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet,
+                    decision_file=args.decision_file, datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet, rail_limits=limits,
                 )
         except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
             print(agent.router.redact(str(exc)), file=sys.stderr)
