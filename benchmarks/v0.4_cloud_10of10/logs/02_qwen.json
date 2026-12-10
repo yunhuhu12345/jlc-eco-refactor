@@ -1,0 +1,123 @@
+{
+  "timestamp": "2026-12-10T10:00:26.391946+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "Qwen",
+  "model_requested": "qwen4-max",
+  "model_returned": "qwen4-max",
+  "latency_ms": 32746.44,
+  "project": "case6_4layer_multisheet_board",
+  "usage": {
+    "prompt_tokens": 2666,
+    "completion_tokens": 2762,
+    "total_tokens": 5428
+  },
+  "prompt_tokens": 2666,
+  "completion_tokens": 2762,
+  "total_tokens": 5428,
+  "estimated_cost_cny": null,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "qwen4-max",
+      "prompt_tokens": 2666,
+      "completion_tokens": 2762,
+      "total_tokens": 5428,
+      "estimated_cost_cny": null
+    }
+  ],
+  "validation_errors": [],
+  "model_fields": {
+    "rail_voltages": {
+      "VIN_BUS": 12.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "CTRL": 3.3,
+      "GND": 0.0
+    },
+    "component_roles": {
+      "C1": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "100nF 直接跨接 VIN_BUS-GND，紧贴 U1 输入的高频去耦；按 12V+5% 取 12.6V，25V 额定降额约 50%，可用。"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "10uF/1206/50V 位于 VIN_BUS-GND，为 12V 输入的体电容兼低阻储能，抑制线缆电感引起的输入跌落。"
+      },
+      "C2": {
+        "role": "decoupling",
+        "max_voltage_v": 5.0,
+        "reason": "1uF 接 VCC_5V-GND，为 L78M05 输出/AMS1117 输入提供本地去耦，稳态仅承受 5V。"
+      },
+      "C3": {
+        "role": "signal_coupling",
+        "max_voltage_v": 3.3,
+        "reason": "150pF C0G ±5% 接 CTRL-GND，与 R1 上拉构成 RC 滤波/边沿整形，属精密信号链路，稳态最高 3.3V。"
+      },
+      "C4": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.3,
+        "reason": "22uF 钽电容接 SYS_3V3-GND，是 AMS1117 输出的体储能/环路稳定电容，最高工作电压 3.3V。"
+      },
+      "C5": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "1uF 陶瓷接 SYS_3V3-GND，与 C4 并联做高频去耦，仅承受 3.3V。"
+      },
+      "R1": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "10kΩ ±0.05% 薄膜精密电阻，从 SYS_3V3 上拉 CTRL；CTRL 被外部拉低时全压 3.3V 落在其两端。"
+      },
+      "R2": {
+        "role": "general_passive",
+        "max_voltage_v": 3.3,
+        "reason": "220Ω 从 SYS_3V3 到 GND，约 15mA/50mW 的预负载(泄放)电阻，用于满足 AMS1117 最小负载并给轨放电，非反馈分压。"
+      }
+    },
+    "feedback_dividers": [],
+    "run_basic_costdown": true,
+    "chip_swaps": [],
+    "explanation_zh": "一、电压推理：VIN_BUS 由 J1.1 外部输入，按用户给定 12V ±5%，标称 12.0V、校核上限 12.6V；U1 为 L78M05ABDT-TR 固定 5V 稳压器（1=IN、3=OUT、4=GND），故 VCC_5V=5.0V；U2 为 AMS1117-3.3 固定版本（3=IN 接 VCC_5V，2/4=OUT 接 SYS_3V3，1=GND），故 SYS_3V3=3.3V；CTRL 仅由 R1 上拉到 SYS_3V3 并经 J2.3 引出，无独立源，最高 3.3V；GND=0.0V。\n二、反馈网络：两颗电源芯片均为固定输出、GND 引脚直接接地，板上不存在 VOUT-FB-GND 分压支路。R1/R2 虽为电阻，但 R1 是 CTRL 上拉、R2 是 3.3V 轨预负载，二者不构成同一分压对，故 feedback_dividers 留空，避免误判为可调输出而错误改压。\n三、无源角色与耐压：C1、C6 为 12V 输入侧滤波/储能，按 12.6V 校核（C1 25V、C6 50V 均满足，C1 降额约 50% 为可接受下限）；C2 为 5V 去耦；C4 为 3.3V 钽体电容、C5 为 3.3V 高频去耦；C3 为 CTRL 信号 RC 滤波；R1 精密上拉、R2 预负载（3.3V/220Ω≈15mA，约 50mW，0603 额定 100mW 内）。\n四、拟执行的工程动作（计划，尚未写入工程）：按用户要求开启全板基础库降本（run_basic_costdown=true），候选为扩展库无源 C1(100nF/25V)、C5(1uF/16V)、C4(22uF 钽) 及连接器 J1/J2 的基础库同规格替换；C2、C6、R2 已是基础库，无需动作。明确保护精密料：R1（TNPU 薄膜 ±0.05%）与 C3（C0G ±5%）不纳入基础库替换，以免破坏 CTRL 的 RC 时间常数与上拉精度。未提出电源芯片平替需求，且 library_context 未提供任何候选料手册，故 chip_swaps 留空，不做臆测替换。\n五、需安全核验的事项：1) C1 若换基础库料，额定耐压不得低于 25V 且需 X7R/X5R 以上介质，并核算 12.6V 直流偏置下的容值衰减；2) C4 钽电容在 3.3V 轨的耐压降额（16V 件降额充分）与 ESR 需与 AMS1117 环路稳定性匹配，若改陶瓷需复核最小 ESR/瞬态与直流偏置容值损失；3) C5 替换需保持 ≥16V、X5R/X7R；4) U1 在 12.6V→5V 压差下的功耗与 DPAK 散热需按实际负载电流复核；5) R2 预负载功耗与 AMS1117 最小负载要求需一并确认；6) 连接器替换须核对 2.54mm 间距、4P 引脚定义与载流/耐压。以上均为待执行计划与核验清单，实际替换结果以确定性引擎回写为准。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {},
+    "component_roles": {
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "VIN_BUS": 12.0,
+      "CTRL": 3.3
+    },
+    "feedback_dividers": [],
+    "component_count": 12,
+    "run_basic_costdown": true,
+    "chip_swaps": []
+  }
+}

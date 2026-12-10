@@ -27,7 +27,7 @@
 | **2. 嘉立创 SMT 基础库安全降本替换** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：强制执行电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额门禁与分压电阻 $\le 1\%$ 精度门禁，匹配 `Basic Part` 并按唯一扩展库 SKU 估算节省换料费。 | `examples/case1_multirail_costdown` ([实测报告](./benchmarks/report_case1.md)) | 已实测 |
 | **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | Case 2 新版生成配方（[原样例历史报告](./benchmarks/report_openai_case2.md)） | 已实测 |
 | **4. 异常拦截、事务快照与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + 异封装拦截 (`PACKAGE_INCOMPATIBLE`) + 高压无合规基础库拦截 (`DERATING_UNAVAILABLE`) + `lceda-pro format validate` + 无头 `ERC / PCB DRC` 零恶化校验 + 芯片引脚额定值与 PCB 原位回读。 | `examples/case3_guardrail_intercept` ([实测报告](./benchmarks/report_case3.md)) | 已实测 |
-| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装及一键多厂商横向评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [历史兼容矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) · [Case 6 宿主审计](./benchmarks/demo_report_case6_4layer.html) | 历史 6/10，统一云端重测待跑 |
+| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装、原生 SSE 流式防 524 路由与一键多厂商评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [v0.4 10/10 全云端矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) | **10 / 10 全云端实测通过** |
 
 ---
 
@@ -153,6 +153,23 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 `examples/case6_4layer_multisheet_board` 使用 12 件立创系统库器件。Power 和 Control 两页通过 NetPort 共享 `SYS_3V3`，通过 NetFlag 接地。PCB 用 Top / Inner1 GND / Inner2 3.3 V / Bottom 四层叠层，外层 45° 走线，内层实心覆铜。
 
 v0.4 在 Case 6 副本明确给定 VIN_BUS = 12 V ±5%（`--rail-max VIN_BUS=12.6`），跨页回读确认 C1 → C14663、C5 → C15849，整板消除两个扩展 SKU，预计省 ¥40。C3 保留 C0G，C4 保留钽电容，R1 保留 ±0.05% 精度，主动少省 ¥20。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。未提供输入规格时暂缓 C1。 [当前 HTML](./benchmarks/demo_report_case6_4layer.html) · [v0.2 历史专项报告](./benchmarks/report_openai_case6_4layer.md)
+
+### 10 / 10 全球模型厂商同版本（`v0.4`）真云端 API 全通过实测榜
+
+全部 10 家立项申报厂商均在同一 `v0.4` 代码基线与同一 `Case 6` 双页四层板上完成 **真云端 API 推理 + 实际写入回读 + `ERC / PCB DRC / 飞线 0→0`** 闭环（[完整 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史 6/10 归档](./benchmarks/COMPATIBILITY_MATRIX.md)）：
+
+| 排名(速度) | 厂商 | 网关实回模型 | 真实耗时 | 真实 Token | 参考成本 | 闭环结果 (`C1/C5` 省 ¥40 + 护栏 `C3/C4/R1`) | 证据 |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | **Anthropic** | `claude-opus-5.5` | `31.5 s` | `9,595` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/01_anthropic.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/01_anthropic.json) |
+| 2 | **阿里云 Qwen** | `qwen4-max` | `32.7 s` | `5,428` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/02_qwen.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/02_qwen.json) |
+| 3 | **OpenAI** | `gpt-6.2-sol` | `40.0 s` | `7,295` | `¥0.128` | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/03_openai.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/03_openai.json) |
+| 4 | **DeepSeek** | `deepseek-v4.1-flash` | `41.5 s` | `8,927` | **`¥0.062`** | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/04_deepseek.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/04_deepseek.json) |
+| 5 | **xAI (Grok)** | `grok-4.7-build` | `60.7 s` | `14,593` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/05_xai.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/05_xai.json) |
+| 6 | **MiniMax** | `MiniMax-M4` | `144.6 s` | `13,490` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/06_minimax.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/06_minimax.json) |
+| 7 | **字节跳动 Doubao** | `doubao-seed-evolving-latest-version` | `147.3 s` | `10,088` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/07_doubao.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/07_doubao.json) |
+| 8 | **月之暗面 Kimi** | `kimi-k3.1-pro` | `188.8 s` | `10,278` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/08_kimi.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/08_kimi.json) |
+| 9 | **Google** | `gemini-4-neon` | `200.3 s` | **`4,153`** | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/09_google.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/09_google.json) |
+| 10 | **智谱 AI (GLM)** | `glm-5.4` | `301.6 s` | `22,444` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/10_glm.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/10_glm.json) |
 
 
 ## 五、 云端中转站联调与回归测试

@@ -1,0 +1,121 @@
+{
+  "timestamp": "2026-12-10T09:01:58.883477+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "xAI",
+  "model_requested": "grok-4.7",
+  "model_returned": "grok-4.7-build",
+  "latency_ms": 60672.93,
+  "project": "case6_4layer_multisheet_board",
+  "usage": {
+    "prompt_tokens": 6938,
+    "completion_tokens": 7655,
+    "total_tokens": 14593
+  },
+  "prompt_tokens": 6938,
+  "completion_tokens": 7655,
+  "total_tokens": 14593,
+  "estimated_cost_cny": null,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "grok-4.7-build",
+      "prompt_tokens": 6938,
+      "completion_tokens": 7655,
+      "total_tokens": 14593,
+      "estimated_cost_cny": null
+    }
+  ],
+  "validation_errors": [],
+  "model_fields": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_BUS": 12.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3
+    },
+    "component_roles": {
+      "C1": {
+        "role": "decoupling",
+        "max_voltage_v": 12.6,
+        "reason": "VIN_BUS对地100nF高频旁路；12V±5%最高12.6V"
+      },
+      "C2": {
+        "role": "decoupling",
+        "max_voltage_v": 5.2,
+        "reason": "VCC_5V对地1uF，兼作L78M05输出稳定性旁路；AB档全温区输出上限按约5.2V校核"
+      },
+      "C3": {
+        "role": "general_passive",
+        "max_voltage_v": 3.4,
+        "reason": "CTRL对地150pF C0G并联滤波，非串联耦合；精密料须保留"
+      },
+      "C4": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.4,
+        "reason": "AMS1117-3.3输出端22uF钽电容储能；3.3V轨保守最高约3.4V"
+      },
+      "C5": {
+        "role": "decoupling",
+        "max_voltage_v": 3.4,
+        "reason": "SYS_3V3对地1uF高频去耦"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "VIN_BUS输入10uF大容量滤波，最高工作电压12.6V"
+      },
+      "R1": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.4,
+        "reason": "SYS_3V3至CTRL的10kΩ上拉；±0.05%薄膜精密电阻，禁止降本替换"
+      },
+      "R2": {
+        "role": "general_passive",
+        "max_voltage_v": 3.4,
+        "reason": "SYS_3V3对地220Ω约15mA假负载，用于满足1117最小负载，非采样也非反馈"
+      }
+    },
+    "feedback_dividers": [],
+    "run_basic_costdown": true,
+    "chip_swaps": [],
+    "explanation_zh": "VIN_BUS按外部12V±5%取标称12.0V，器件应力按最高12.6V校核。U1为L78M05AB固定5V（1脚输入VIN_BUS、3脚输出VCC_5V、4脚GND），VCC_5V标称5.0V；25°C上限常见为5.1V，全温区按约5.2V校核C2，确切上限须以手册为准。U2为AMS1117-3.3固定输出（3脚输入VCC_5V，2/4脚输出SYS_3V3，1脚GND），SYS_3V3标称3.3V，输出侧无源按约3.4V保守校核。两芯片均无FB/ADJ；R1接到CTRL而非反馈点，R2只是对地负载，故反馈分压为空。CTRL为上拉信号网，不是供电轨。C6为高压输入滤波，C1为输入高频去耦，C2/C5为去耦，C4为3.3V大容量输出电容，R1为上拉，C3为CTRL对地滤波，R2为最小负载。已按全板基础库降本置位，但库上下文没有可核对的替代LCSC，且U1/U2、C2、C6、R2已是Basic，因此chip_swaps留空，本结果不是已写入的换料。精密料必须保护、不得替换：R1（±0.05%）与C3（C0G、±5%）。扩展料中仅C1、C5可作基础库候选：C1耐压必须保持≥25V（12.6V下16V余量不足且MLCC偏压掉容严重），C5耐压不宜低于16V。C4为钽电容，1117对输出ESR敏感，禁止未经稳定性验证换成低ESR MLCC。J1/J2为连接器，无机械与引脚已核验的平替，不纳入。安全核验：L78M05在12.6V下相对35V绝对最大与约2V跌落均有余量；确认所用AMS1117在5V转3.3V时的最小负载是否被R2约15mA覆盖；CTRL若被J2外部驱动超出3.3V域，需重核R1/C3应力。以上为规划与校核意见，不是已落库变更。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {},
+    "component_roles": {
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "VIN_BUS": 12.0
+    },
+    "feedback_dividers": [],
+    "component_count": 12,
+    "run_basic_costdown": true,
+    "chip_swaps": []
+  }
+}

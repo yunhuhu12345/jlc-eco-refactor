@@ -1,0 +1,132 @@
+{
+  "timestamp": "2026-12-10T08:56:05.368222+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "GLM",
+  "model_requested": "glm-5.4",
+  "model_returned": "glm-5.4",
+  "latency_ms": 301596.08,
+  "project": "case6_4layer_multisheet_board",
+  "usage": {
+    "prompt_tokens": 2313,
+    "completion_tokens": 7347,
+    "total_tokens": 9660
+  },
+  "prompt_tokens": 4598,
+  "completion_tokens": 17846,
+  "total_tokens": 22444,
+  "estimated_cost_cny": null,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "glm-5.4",
+      "prompt_tokens": 2285,
+      "completion_tokens": 10499,
+      "total_tokens": 12784,
+      "estimated_cost_cny": null
+    },
+    {
+      "model": "glm-5.4",
+      "prompt_tokens": 2313,
+      "completion_tokens": 7347,
+      "total_tokens": 9660,
+      "estimated_cost_cny": null
+    }
+  ],
+  "validation_errors": [
+    "芯片写入需要明确目标位号与 C 编号"
+  ],
+  "model_fields": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_BUS": 12.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "CTRL": 3.3
+    },
+    "component_roles": {
+      "C1": {
+        "role": "decoupling",
+        "max_voltage_v": 12.6,
+        "reason": "U1(L78M05)输入端100nF高频去耦，承受VIN_BUS最高12.6V(12V+5%)，25V额定满足"
+      },
+      "C2": {
+        "role": "decoupling",
+        "max_voltage_v": 5.0,
+        "reason": "VCC_5V轨1uF去耦，兼作U1输出旁路与U2(AMS1117)输入旁路"
+      },
+      "C3": {
+        "role": "signal_coupling",
+        "max_voltage_v": 3.3,
+        "reason": "CTRL信号对地150pF C0G，与R1构成RC低通滤波/延时，节点电平0~3.3V"
+      },
+      "C4": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3输出22uF钽电容储能，其ESR参与AMS1117环路稳定性"
+      },
+      "C5": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3输出1uF高频去耦"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "外部VIN_BUS输入bulk滤波电容，最高承受12.6V，50V额定裕量充足"
+      },
+      "R1": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "10kΩ上拉电阻将CTRL拉至SYS_3V3，CTRL为低时两端压差最大3.3V；±0.05%精密薄膜料"
+      },
+      "R2": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3对地220Ω泄放/假负载电阻，两端稳态3.3V"
+      }
+    },
+    "feedback_dividers": [],
+    "run_basic_costdown": true,
+    "chip_swaps": [],
+    "explanation_zh": "电压推理：VIN_BUS为外部12V±5%输入，最高工作电压按12.6V校核；U1为固定输出型L78M05ABDT-TR(5V线性稳压)，故VCC_5V=5.0V；U2为固定输出型AMS1117-3.3，由VCC_5V供电，故SYS_3V3=3.3V；CTRL经R1上拉至SYS_3V3，静态高电平为3.3V。两颗电源芯片均为固定输出、无FB引脚网络：R1是上拉电阻、R2是泄放/假负载电阻，二者无公共中点接到任何反馈脚，故板上不存在反馈分压网络，feedback_dividers为空。电压校核（按12.6V最高值）：C1额定25V、C6额定50V均满足输入轨耐压；C4钽电容16V用在3.3V轨满足约50%降额惯例；U1需按(12.6-5)V×最大负载电流核算DPAK封装功耗与散热裕量。降本规划（仅为候选计划，尚未写入工程）：U1、U2本身已是基础库料(Basic Part)，无法可靠确定更低价且引脚/封装完全兼容的替代C编号，因此chip_swaps留空；无源扩展库候选平替包括：C5可平替为基础库1uF/50V X7R 0603（与C2同款C15849，耐压升档安全），C1可平替为基础库100nF/50V X7R 0603（如C14663，需核验12.6V直流偏压下的容值衰减），C3需选同规格C0G/150pF/±5%基础料后再替换，C4为AMS1117输出钽电容，其ESR参与环路稳定，不建议改为低ESR MLCC，若替换须做稳定性核验；J1/J2为结构连接件，保留不动。精密料保护：R1为±0.05%薄膜精密电阻，明确排除在降本替换范围之外，维持原规格。执行前需安全核验：U1压差散热、C1直流偏压容降、AMS1117输出电容ESR稳定性，以及所有平替料的封装、耐压与容差一致性；以上动作均未实际写入，需逐项核验后再执行。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {},
+    "component_roles": {
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "VIN_BUS": 12.0,
+      "CTRL": 3.3
+    },
+    "feedback_dividers": [],
+    "component_count": 12,
+    "run_basic_costdown": true,
+    "chip_swaps": []
+  }
+}

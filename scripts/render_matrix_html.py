@@ -59,7 +59,7 @@ def _rows(summary: str) -> list[ArchiveRow]:
     return rows
 
 
-def _safe_path(value: str, suffix: str) -> PurePosixPath | None:
+def _safe_path(value: str, suffix: str | tuple[str, ...]) -> PurePosixPath | None:
     """Only archived relative file paths can be rendered as links."""
     try:
         raw = unquote(value)
@@ -67,9 +67,10 @@ def _safe_path(value: str, suffix: str) -> PurePosixPath | None:
         path = PurePosixPath(url.path)
     except ValueError:
         return None
+    allowed = (suffix,) if isinstance(suffix, str) else suffix
     if (not raw or "\\" in raw or any(ord(c) < 32 for c in raw) or ":" in raw or "%" in raw
             or url.netloc or url.query or url.fragment or path.is_absolute()
-            or ".." in path.parts or path.suffix.lower() != suffix):
+            or ".." in path.parts or path.suffix.lower() not in allowed):
         return None
     return path
 
@@ -173,7 +174,11 @@ def _cloud_results(directory: Path, output_dir: Path) -> str:
 
 
 def render_matrix_html(
-    matrix_path: Path, logs_dir: Path, output_dir: Path | None = None, cloud_dir: Path | None = None,
+    matrix_path: Path,
+    logs_dir: Path,
+    output_dir: Path | None = None,
+    cloud_dir: Path | None = None,
+    include_cloud_runs: bool = True,
 ) -> str:
     """Render the Markdown archive and enrich its rows using their exact linked log."""
     matrix_path = matrix_path.resolve()
@@ -195,7 +200,7 @@ def render_matrix_html(
     rows: list[tuple[str, ...]] = []
     with_log = 0
     for row in archive:
-        local_report = _archive_file(matrix_path.parent, _safe_path(row.report_path, ".md"))
+        local_report = _archive_file(matrix_path.parent, _safe_path(row.report_path, (".md", ".html")))
         log_reference = _safe_path(row.log_path, ".json")
         log_file = _archive_file(logs_dir, PurePosixPath(log_reference.name)) if log_reference else None
         audit = logs.get(log_reference.name, {}) if log_file else {}
@@ -218,23 +223,29 @@ def render_matrix_html(
         for line in summary.splitlines() if line.startswith(">") and "差异" in line
     )
     links = " · ".join(filter(None, (
-        _link(matrix_path, output_dir, "归档矩阵"),
+        _link(matrix_path, output_dir, "当前矩阵"),
+        _link(_archive_file(matrix_path.parent, PurePosixPath("COMPATIBILITY_MATRIX.md")), output_dir, "v0.1.0 归档")
+        if matrix_path.name != "COMPATIBILITY_MATRIX.md" else "",
         _link(_archive_file(matrix_path.parent, PurePosixPath("demo_report_case5.html")), output_dir, "Case 5 审计"),
         _link(_archive_file(matrix_path.parent, PurePosixPath("demo_report_case6_4layer.html")), output_dir, "Case 6 审计"),
     )))
+    pcb_caption = (
+        '<p class="caption">零 DRC 零飞线全闭环</p>' if pcb == "0 → 0"
+        else ('<p class="caption">基线允许原有未连接项</p>' if pcb_baseline else "")
+    )
     stats = (
         ("已通过厂商", f"{passed} / {total}",
          f'<progress class="progress" max="{text(total)}" value="{text(passed)}" aria-label="厂商验收进度"></progress>'),
         ("归档审计日志", f"{with_log} / {len(archive)}", ""),
         ("待续测厂商", str(total - passed), ""),
-        ("PCB DRC 统一基线", pcb, '<p class="caption">基线允许原有未连接项</p>' if pcb_baseline else ""),
+        ("PCB DRC 统一基线", pcb, pcb_caption),
     )
     cards = "".join(f'<article class="kpi"><h2>{text(label)}</h2><div class="number">{text(value)}</div>{extra}</article>'
                     for label, value, extra in stats)
     waiting = "".join(f'<li class="label">{text(_plain(name))}</li>' for name in pending)
     content = (
         '<header class="hero"><div class="wrap">'
-        '<span class="eyebrow">v1.0.0-beta · 归档实测</span><h1>多模型兼容矩阵</h1>'
+        '<span class="eyebrow">v0.4 · 实测归档</span><h1>多模型兼容矩阵</h1>'
         f'<p class="sub">归档基线 {text(baseline[1] if baseline else None)} · {text(fixture[1] if fixture else None)}</p>'
         f'<p class="sub">{links}</p></div></header>'
         f'<main class="wrap"><section class="grid" aria-label="验证摘要">{cards}</section>'
@@ -243,7 +254,7 @@ def render_matrix_html(
                 rows, classes="matrix")
         + notes + "</section>"
         + (f'<section class="panel"><h2>待续测厂商</h2><ul class="pending">{waiting}</ul></section>' if pending else "")
-        + _cloud_results(cloud_dir or matrix_path.parent / "cloud_runs", output_dir)
+        + (_cloud_results(cloud_dir or matrix_path.parent / "cloud_runs", output_dir) if include_cloud_runs else "")
         + "</main>"
     )
     return html_page("多模型兼容矩阵 · jlc-eco", content)
@@ -252,12 +263,16 @@ def render_matrix_html(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     benchmarks = REPO_ROOT / "benchmarks"
-    parser.add_argument("--matrix", type=Path, default=benchmarks / "COMPATIBILITY_MATRIX.md")
-    parser.add_argument("--logs-dir", type=Path, default=benchmarks / "logs")
+    parser.add_argument("--matrix", type=Path, default=benchmarks / "COMPATIBILITY_MATRIX_v0.4.md")
+    parser.add_argument("--logs-dir", type=Path, default=benchmarks / "v0.4_cloud_10of10" / "logs")
     parser.add_argument("--cloud-dir", type=Path, help="云端批次目录，默认读取归档矩阵旁的 cloud_runs")
+    parser.add_argument("--no-cloud-runs", action="store_true", help="忽略本地未跟踪的 cloud_runs 临时批次")
     parser.add_argument("--output", type=Path, default=benchmarks / "dashboard.html")
     args = parser.parse_args(argv)
-    page = render_matrix_html(args.matrix, args.logs_dir, args.output.parent, args.cloud_dir)
+    page = render_matrix_html(
+        args.matrix, args.logs_dir, args.output.parent, args.cloud_dir,
+        include_cloud_runs=not args.no_cloud_runs,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(page, encoding="utf-8", newline="\n")
     print(args.output.resolve().as_posix())

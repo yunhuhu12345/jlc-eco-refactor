@@ -1,0 +1,121 @@
+{
+  "timestamp": "2026-12-10T09:06:02.167675+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "DeepSeek",
+  "model_requested": "deepseek-v4.1-flash",
+  "model_returned": "deepseek-v4.1-flash",
+  "latency_ms": 41492.5,
+  "project": "case6_4layer_multisheet_board",
+  "usage": {
+    "prompt_tokens": 2353,
+    "completion_tokens": 6574,
+    "total_tokens": 8927
+  },
+  "prompt_tokens": 2353,
+  "completion_tokens": 6574,
+  "total_tokens": 8927,
+  "estimated_cost_cny": 0.061882,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "deepseek-v4.1-flash",
+      "prompt_tokens": 2353,
+      "completion_tokens": 6574,
+      "total_tokens": 8927,
+      "estimated_cost_cny": 0.061882
+    }
+  ],
+  "validation_errors": [],
+  "model_fields": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_BUS": 12.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3
+    },
+    "component_roles": {
+      "C1": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "VIN_BUS 输入端 100nF 高频旁路/滤波；按外部输入最高 12.6V 校核，低于 25V 额定。"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "VIN_BUS 输入端 10uF 储能/滤波；按外部输入最高 12.6V 校核。"
+      },
+      "C2": {
+        "role": "decoupling",
+        "max_voltage_v": 5.0,
+        "reason": "VCC_5V 局部去耦/稳压器输出电容，工作于 5V 轨。"
+      },
+      "C3": {
+        "role": "general_passive",
+        "max_voltage_v": 3.3,
+        "reason": "CTRL 对地 RC 滤波电容，非电源反馈；正常最高 3.3V，属需保护的 C0G 精密滤波料。"
+      },
+      "C4": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3 输出端 22uF 钽电容储能/稳定，工作于 3.3V 轨。"
+      },
+      "C5": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3 局部去耦，工作于 3.3V 轨。"
+      },
+      "R1": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3 至 CTRL 的上拉/滤波电阻；0.05% 为精密料，不应无核验替换。"
+      },
+      "R2": {
+        "role": "general_passive",
+        "max_voltage_v": 3.3,
+        "reason": "SYS_3V3 对地 220Ω 负载/泄放电阻，不是反馈分压中点。"
+      }
+    },
+    "feedback_dividers": [],
+    "run_basic_costdown": true,
+    "chip_swaps": [],
+    "explanation_zh": "VIN_BUS 为外部 12V±5%，按最高 12.6V 校核；U1 L78M05 固定输出 VCC_5V=5.0V，U2 AMS1117-3.3 固定输出 SYS_3V3=3.3V。U1、U2 均为固定输出稳压器且已是 Basic Part，未发现外部 FB 反馈分压网络；R2 直接跨 SYS_3V3-GND，R1 串至 CTRL 并与 C3 构成 RC，不构成 AMS1117/L78M05 反馈分压。全板基础库降本动作已标记，但给定资料没有可确定的基础库等效料 LCSC 编码，故 chip_swaps 留空；需检索 C1、C3、C4、C5、J1、J2 的基础库候选并核验耐压、ESR、介质、精度、机械尺寸。保护精密/关键料：R1 0.05% 精密电阻、C3 C0G±5% 滤波电容、C4 钽电容的 ESR/耐压/浪涌能力，以及连接器额定参数，不能未核验直接替换。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {},
+    "component_roles": {
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "VIN_BUS": 12.0
+    },
+    "feedback_dividers": [],
+    "component_count": 12,
+    "run_basic_costdown": true,
+    "chip_swaps": []
+  }
+}

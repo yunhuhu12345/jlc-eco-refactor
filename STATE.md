@@ -5,13 +5,13 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
-## v0.4 终极封板
+## v0.4 终极封板与 10/10 全员真云端 API 大满贯（2026-12-10）
 
+- **10 / 10 全球模型厂商真云端 API 全通过**：新增 OpenAI 兼容 SSE 流式接收（彻底消除 Cloudflare 100s 非流式 524 超时）与 HTTP 400 `temperature` / `stream_options` 自动剥离重试（兼容 Kimi 等推理模型），66 项单元测试全绿。全部 10 家立项申报厂商（Anthropic `claude-opus-5.5`、阿里云 `qwen4-max`、OpenAI `gpt-6.2-sol`、DeepSeek `deepseek-v4.1-flash`、xAI `grok-4.7-build`、MiniMax `MiniMax-M4`、字节跳动 `doubao-seed-evolving`、月之暗面 `kimi-k3.1-pro`、Google `gemini-4-neon`、智谱 `glm-5.4`）均在统一 `v0.4` 基线与 `Case 6` 双页四层 0-DRC 板上通过真云端 API 推理 + 实际写入回读 + 三道护栏（`C3/C4/R1`）+ `ERC/PCB DRC/飞线 0→0` 闭环，其中 `deepseek-v4.1-flash` 仅耗 `41.5 s` / **¥0.062** 即实现 ¥40 换料费节省。全部 10 份脱敏 HTML 报告与审计 JSON 已归档至 `benchmarks/v0.4_cloud_10of10/`（零 Key 泄露核验通过），详见 [v0.4 10/10 兼容矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) 与 [离线看板](./benchmarks/dashboard.html)。另同步归档了 Google (`Gemini 4 Neon`) 与 Anthropic (`Claude Sonnet 5.5`) 的 `v0.4` Case 6 宿主直驱实测记录。
 - 写入事务逐项对账图页、位号与 C 编号，并核验整板 BOM 差集和受影响引脚网络；既有告警板附加保存前后 PCB 焊盘网络比对。报告按实际核验的写入项计数。三种 ask 范围在执行层校核。
 - 可信芯片资料优先于模型建议。真实上下臂阻值复算须满足误差 <1%，外部供电上界未知时暂缓相关动作。ESOP-8、毫欧和精密电阻标称值纳入回归。
 - Case 6 宿主双题均在半离线 EDA 的独立副本实写。缺少 VIN_BUS 上界时仅 C5 写入（¥20）；给定 12 V ±5% 时回读 C1→C14663、C5→C15849（¥40）。两题均保留 C3/C4/R1，格式 0 Error，ERC / PCB DRC / 飞线均 0→0。 [当前 HTML](./benchmarks/demo_report_case6_4layer.html)
-- 64 项离线单元测试通过，核心依赖列表为空。
-- 云端跑榜记录源码 SHA、工程哈希、任务、原始结构化字段、规则补全与写后证据。Case 6 低信息与已知规格分别评分。本次宿主验收不计入云端十厂商成绩。历史 v0.1.0 矩阵与 v0.2 报告按原版本查阅。
+- 66 项离线单元测试通过，核心依赖列表为空。历史 v0.1.0 矩阵（[COMPATIBILITY_MATRIX.md](./benchmarks/COMPATIBILITY_MATRIX.md)）与 v0.2 报告按原版本保留。
 
 ## v0.3 公测前精修（2026-12-10）
 

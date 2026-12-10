@@ -1,0 +1,2290 @@
+{
+  "version": "v0.4",
+  "project": "case6_4layer_multisheet_board",
+  "task": "specified",
+  "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+  "total_vendors": 10,
+  "passed_vendors": 10,
+  "results": [
+    {
+      "vendor": "Anthropic",
+      "model_requested": "claude-opus-5.5",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T10:33:50.991039+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "Anthropic",
+        "model_requested": "claude-opus-5.5",
+        "model_returned": "claude-opus-5.5",
+        "latency_ms": 31457.4,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 8130,
+          "completion_tokens": 1465,
+          "total_tokens": 9595
+        },
+        "prompt_tokens": 8130,
+        "completion_tokens": 1465,
+        "total_tokens": 9595,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "claude-opus-5.5",
+            "prompt_tokens": 8130,
+            "completion_tokens": 1465,
+            "total_tokens": 9595,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.6,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "CTRL": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "跨接 VIN_BUS 与 GND，位于 U1(L78M05) 输入端，为高频输入滤波电容；按 12 V +5% 取 12.6 V"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "位于 VCC_5V，同时作为 U1 输出电容和 U2(AMS1117) 输入去耦"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "CTRL 对地 150pF C0G 电容，与 R1 构成 RC 滤波/去抖，属于信号定时元件，C0G ±5% 介质需保留"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 上的 22uF 钽电容，是 AMS1117 的输出储能电容，其 ESR 参与环路稳定"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 上的 1uF 高频去耦"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "VIN_BUS 上的 10uF 输入储能/滤波电容，按最高输入 12.6 V 校核"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 到 CTRL 的 10k 上拉，±0.05% 精密薄膜电阻"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 对地 220Ω，约 15 mA 负载，作 AMS1117 最小负载/泄放电阻；U2 为固定输出型，不构成反馈分压"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "推理依据：VIN_BUS 为外部 12 V ±5% 输入，按要求取最高值 12.6 V 校核。U1 为 L78M05 固定 5 V 输出，所以 VCC_5V 取 5.0 V。U2 为 AMS1117-3.3 固定版，pin1 接 GND，pin2/4 为输出，所以 SYS_3V3 取 3.3 V。CTRL 经 R1 上拉到 SYS_3V3，最高 3.3 V。两颗稳压器都是固定输出，板上没有反馈分压网络，R2 是最小负载电阻，不属于分压网络。\n\n候选动作：执行全板基础库降本（run_basic_costdown=true）。用户没有要求芯片平替，chip_swaps 留空。主要可替换对象是 Extended Part C1（100nF/25V X7R）和 C5（1uF/16V X5R）。C1 建议替换为耐压 ≥25 V、优先 50 V 的 0603 X7R 基础料，12.6 V 下余量更充足。C5 换用 ≥10 V 的 X5R/X7R 基础料即可。C2、C6、R2、U1、U2 已是基础料。\n\n需要保护、不应纳入降本的精密/特殊料：R1（±0.05% 精密薄膜，替换为普通 ±1% 会改变精度）；C3（150pF C0G ±5%，不可换成 X7R 等介质）；C4（22uF 钽电容，AMS1117 输出稳定性依赖其 ESR，若换成低 ESR 的 MLCC 可能导致振荡，必须保留或经稳定性验证）。J1、J2 为连接器，不属于无源降本范围。\n\n需安全核验的事项：①替换后的电容在 12.6 V 下需满足耐压降额，并考虑 MLCC 直流偏置导致的容量衰减，特别是 C6（10uF@12.6 V）。②C4 钽电容 16 V 用于 3.3 V，降额充足，但不要替换为更低耐压的钽电容。③J1.3 将 VCC_5V 引到外部，需确认外部不会反灌电压到 U1 输出。④U1 在 12.6 V 输入时压差约 7.6 V，需按实际负载电流核算 DPAK 的热耗散。以上为规划，尚未写入工程。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "01_anthropic.html",
+      "log": "logs/01_anthropic.json",
+      "source_git_sha": "38a9873e687622b839d3cd1abe5cc4f534de1c63",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "Qwen",
+      "model_requested": "qwen4-max",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T10:00:26.391946+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "Qwen",
+        "model_requested": "qwen4-max",
+        "model_returned": "qwen4-max",
+        "latency_ms": 32746.44,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2666,
+          "completion_tokens": 2762,
+          "total_tokens": 5428
+        },
+        "prompt_tokens": 2666,
+        "completion_tokens": 2762,
+        "total_tokens": 5428,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "qwen4-max",
+            "prompt_tokens": 2666,
+            "completion_tokens": 2762,
+            "total_tokens": 5428,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "VIN_BUS": 12.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "CTRL": 3.3,
+            "GND": 0.0
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "100nF 直接跨接 VIN_BUS-GND，紧贴 U1 输入的高频去耦；按 12V+5% 取 12.6V，25V 额定降额约 50%，可用。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "10uF/1206/50V 位于 VIN_BUS-GND，为 12V 输入的体电容兼低阻储能，抑制线缆电感引起的输入跌落。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "1uF 接 VCC_5V-GND，为 L78M05 输出/AMS1117 输入提供本地去耦，稳态仅承受 5V。"
+            },
+            "C3": {
+              "role": "signal_coupling",
+              "max_voltage_v": 3.3,
+              "reason": "150pF C0G ±5% 接 CTRL-GND，与 R1 上拉构成 RC 滤波/边沿整形，属精密信号链路，稳态最高 3.3V。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "22uF 钽电容接 SYS_3V3-GND，是 AMS1117 输出的体储能/环路稳定电容，最高工作电压 3.3V。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "1uF 陶瓷接 SYS_3V3-GND，与 C4 并联做高频去耦，仅承受 3.3V。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "10kΩ ±0.05% 薄膜精密电阻，从 SYS_3V3 上拉 CTRL；CTRL 被外部拉低时全压 3.3V 落在其两端。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "220Ω 从 SYS_3V3 到 GND，约 15mA/50mW 的预负载(泄放)电阻，用于满足 AMS1117 最小负载并给轨放电，非反馈分压。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "一、电压推理：VIN_BUS 由 J1.1 外部输入，按用户给定 12V ±5%，标称 12.0V、校核上限 12.6V；U1 为 L78M05ABDT-TR 固定 5V 稳压器（1=IN、3=OUT、4=GND），故 VCC_5V=5.0V；U2 为 AMS1117-3.3 固定版本（3=IN 接 VCC_5V，2/4=OUT 接 SYS_3V3，1=GND），故 SYS_3V3=3.3V；CTRL 仅由 R1 上拉到 SYS_3V3 并经 J2.3 引出，无独立源，最高 3.3V；GND=0.0V。\n二、反馈网络：两颗电源芯片均为固定输出、GND 引脚直接接地，板上不存在 VOUT-FB-GND 分压支路。R1/R2 虽为电阻，但 R1 是 CTRL 上拉、R2 是 3.3V 轨预负载，二者不构成同一分压对，故 feedback_dividers 留空，避免误判为可调输出而错误改压。\n三、无源角色与耐压：C1、C6 为 12V 输入侧滤波/储能，按 12.6V 校核（C1 25V、C6 50V 均满足，C1 降额约 50% 为可接受下限）；C2 为 5V 去耦；C4 为 3.3V 钽体电容、C5 为 3.3V 高频去耦；C3 为 CTRL 信号 RC 滤波；R1 精密上拉、R2 预负载（3.3V/220Ω≈15mA，约 50mW，0603 额定 100mW 内）。\n四、拟执行的工程动作（计划，尚未写入工程）：按用户要求开启全板基础库降本（run_basic_costdown=true），候选为扩展库无源 C1(100nF/25V)、C5(1uF/16V)、C4(22uF 钽) 及连接器 J1/J2 的基础库同规格替换；C2、C6、R2 已是基础库，无需动作。明确保护精密料：R1（TNPU 薄膜 ±0.05%）与 C3（C0G ±5%）不纳入基础库替换，以免破坏 CTRL 的 RC 时间常数与上拉精度。未提出电源芯片平替需求，且 library_context 未提供任何候选料手册，故 chip_swaps 留空，不做臆测替换。\n五、需安全核验的事项：1) C1 若换基础库料，额定耐压不得低于 25V 且需 X7R/X5R 以上介质，并核算 12.6V 直流偏置下的容值衰减；2) C4 钽电容在 3.3V 轨的耐压降额（16V 件降额充分）与 ESR 需与 AMS1117 环路稳定性匹配，若改陶瓷需复核最小 ESR/瞬态与直流偏置容值损失；3) C5 替换需保持 ≥16V、X5R/X7R；4) U1 在 12.6V→5V 压差下的功耗与 DPAK 散热需按实际负载电流复核；5) R2 预负载功耗与 AMS1117 最小负载要求需一并确认；6) 连接器替换须核对 2.54mm 间距、4P 引脚定义与载流/耐压。以上均为待执行计划与核验清单，实际替换结果以确定性引擎回写为准。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "02_qwen.html",
+      "log": "logs/02_qwen.json",
+      "source_git_sha": "26668ad96623607979b398d452797fbc687f4e2d",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "OpenAI",
+      "model_requested": "gpt-6.2-sol",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T10:32:24.419039+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "OpenAI",
+        "model_requested": "gpt-6.2-sol",
+        "model_returned": "gpt-6.2-sol",
+        "latency_ms": 39957.62,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2372,
+          "completion_tokens": 1210,
+          "total_tokens": 3582
+        },
+        "prompt_tokens": 4682,
+        "completion_tokens": 2613,
+        "total_tokens": 7295,
+        "estimated_cost_cny": 0.127778,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2310,
+            "completion_tokens": 1403,
+            "total_tokens": 3713,
+            "estimated_cost_cny": 0.06714
+          },
+          {
+            "model": "gpt-6.2-sol",
+            "prompt_tokens": 2372,
+            "completion_tokens": 1210,
+            "total_tokens": 3582,
+            "estimated_cost_cny": 0.060638
+          }
+        ],
+        "validation_errors": [
+          "芯片写入需要明确目标位号与 C 编号；用户未指定芯片平替目标时请将 chip_swaps 设为 []（基础库降本仅需 run_basic_costdown=true）"
+        ],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.6,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "跨接 VIN_BUS 与 GND，为 U1 输入端提供高频旁路；按 12.0 × 1.05 = 12.6 V 校核。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "跨接 VCC_5V 与 GND，为 U1 输出和 U2 输入共用的 5 V 电源轨提供旁路。"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "从 CTRL 并接到地，与 R1 构成上拉状态下的 RC 滤波网络，不是串联耦合电容；3.3 V 按板内上拉且无外部过压估算。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "22 µF 钽电容跨接 U2 输出与地，提供输出储能；有效容量及 ESR 关系到稳压器稳定性。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "1 µF 陶瓷电容并接在 SYS_3V3 与 GND 之间，与 C4 并联提供高频旁路。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "10 µF 电容跨接 VIN_BUS 与 GND，提供输入侧储能和滤波；按 12.6 V 校核。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "将 CTRL 上拉至 SYS_3V3；CTRL 被拉低至地时，电阻两端约为 3.3 V。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "直接跨接 SYS_3V3 与 GND，构成约 15 mA、49.5 mW 的常接负载，不是采样或反馈电阻。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "VIN_BUS 标称 12.0 V，按 +5% 上限 12.6 V 校核；C1 的 25 V 和 C6 的 50 V 额定值均高于该稳态上限，但仍需核验热插拔尖峰及直流偏压下的有效容量。U1 和 U2 分别为固定 5.0 V 和 3.3 V 稳压器，网表无外部反馈分压。5.0 V 和 3.3 V 为标称校核值，量产核验需计入稳压器输出容差和瞬态；CTRL 引出至 J2，若外部驱动超出 0–3.3 V，应重新校核 C3 和 R1。计划运行全板基础库降本，锁定精密料 R1（±0.05%）和 C3（C0G、±5%）；C4 在确认 U2 的输出容量、ESR、极性及浪涌要求前保留。优先评估 C1 的同封装、同介质且额定电压不低于 25 V 的基础库候选，以及 C5 与现有基础库 C2（C15849）的合料可行性，核实尺寸、有效容量、温度特性和供货后再决定。未指定芯片替换目标，不规划芯片写入；以上为计划，尚未修改工程。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "03_openai.html",
+      "log": "logs/03_openai.json",
+      "source_git_sha": "38a9873e687622b839d3cd1abe5cc4f534de1c63",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "DeepSeek",
+      "model_requested": "deepseek-v4.1-flash",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T09:06:02.167675+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "DeepSeek",
+        "model_requested": "deepseek-v4.1-flash",
+        "model_returned": "deepseek-v4.1-flash",
+        "latency_ms": 41492.5,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2353,
+          "completion_tokens": 6574,
+          "total_tokens": 8927
+        },
+        "prompt_tokens": 2353,
+        "completion_tokens": 6574,
+        "total_tokens": 8927,
+        "estimated_cost_cny": 0.061882,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "deepseek-v4.1-flash",
+            "prompt_tokens": 2353,
+            "completion_tokens": 6574,
+            "total_tokens": 8927,
+            "estimated_cost_cny": 0.061882
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "VIN_BUS 输入端 100nF 高频旁路/滤波；按外部输入最高 12.6V 校核，低于 25V 额定。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "VIN_BUS 输入端 10uF 储能/滤波；按外部输入最高 12.6V 校核。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "VCC_5V 局部去耦/稳压器输出电容，工作于 5V 轨。"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "CTRL 对地 RC 滤波电容，非电源反馈；正常最高 3.3V，属需保护的 C0G 精密滤波料。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 输出端 22uF 钽电容储能/稳定，工作于 3.3V 轨。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 局部去耦，工作于 3.3V 轨。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 至 CTRL 的上拉/滤波电阻；0.05% 为精密料，不应无核验替换。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3 对地 220Ω 负载/泄放电阻，不是反馈分压中点。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "VIN_BUS 为外部 12V±5%，按最高 12.6V 校核；U1 L78M05 固定输出 VCC_5V=5.0V，U2 AMS1117-3.3 固定输出 SYS_3V3=3.3V。U1、U2 均为固定输出稳压器且已是 Basic Part，未发现外部 FB 反馈分压网络；R2 直接跨 SYS_3V3-GND，R1 串至 CTRL 并与 C3 构成 RC，不构成 AMS1117/L78M05 反馈分压。全板基础库降本动作已标记，但给定资料没有可确定的基础库等效料 LCSC 编码，故 chip_swaps 留空；需检索 C1、C3、C4、C5、J1、J2 的基础库候选并核验耐压、ESR、介质、精度、机械尺寸。保护精密/关键料：R1 0.05% 精密电阻、C3 C0G±5% 滤波电容、C4 钽电容的 ESR/耐压/浪涌能力，以及连接器额定参数，不能未核验直接替换。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "04_deepseek.html",
+      "log": "logs/04_deepseek.json",
+      "source_git_sha": "b564971e0ce89e19ae99ab279efc33e0a85ad3ae",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "xAI",
+      "model_requested": "grok-4.7",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.4,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.4V (要求耐压 >= 6.4V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T09:01:58.883477+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "xAI",
+        "model_requested": "grok-4.7",
+        "model_returned": "grok-4.7-build",
+        "latency_ms": 60672.93,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 6938,
+          "completion_tokens": 7655,
+          "total_tokens": 14593
+        },
+        "prompt_tokens": 6938,
+        "completion_tokens": 7655,
+        "total_tokens": 14593,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "grok-4.7-build",
+            "prompt_tokens": 6938,
+            "completion_tokens": 7655,
+            "total_tokens": 14593,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "decoupling",
+              "max_voltage_v": 12.6,
+              "reason": "VIN_BUS对地100nF高频旁路；12V±5%最高12.6V"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.2,
+              "reason": "VCC_5V对地1uF，兼作L78M05输出稳定性旁路；AB档全温区输出上限按约5.2V校核"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.4,
+              "reason": "CTRL对地150pF C0G并联滤波，非串联耦合；精密料须保留"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.4,
+              "reason": "AMS1117-3.3输出端22uF钽电容储能；3.3V轨保守最高约3.4V"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.4,
+              "reason": "SYS_3V3对地1uF高频去耦"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "VIN_BUS输入10uF大容量滤波，最高工作电压12.6V"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.4,
+              "reason": "SYS_3V3至CTRL的10kΩ上拉；±0.05%薄膜精密电阻，禁止降本替换"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.4,
+              "reason": "SYS_3V3对地220Ω约15mA假负载，用于满足1117最小负载，非采样也非反馈"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "VIN_BUS按外部12V±5%取标称12.0V，器件应力按最高12.6V校核。U1为L78M05AB固定5V（1脚输入VIN_BUS、3脚输出VCC_5V、4脚GND），VCC_5V标称5.0V；25°C上限常见为5.1V，全温区按约5.2V校核C2，确切上限须以手册为准。U2为AMS1117-3.3固定输出（3脚输入VCC_5V，2/4脚输出SYS_3V3，1脚GND），SYS_3V3标称3.3V，输出侧无源按约3.4V保守校核。两芯片均无FB/ADJ；R1接到CTRL而非反馈点，R2只是对地负载，故反馈分压为空。CTRL为上拉信号网，不是供电轨。C6为高压输入滤波，C1为输入高频去耦，C2/C5为去耦，C4为3.3V大容量输出电容，R1为上拉，C3为CTRL对地滤波，R2为最小负载。已按全板基础库降本置位，但库上下文没有可核对的替代LCSC，且U1/U2、C2、C6、R2已是Basic，因此chip_swaps留空，本结果不是已写入的换料。精密料必须保护、不得替换：R1（±0.05%）与C3（C0G、±5%）。扩展料中仅C1、C5可作基础库候选：C1耐压必须保持≥25V（12.6V下16V余量不足且MLCC偏压掉容严重），C5耐压不宜低于16V。C4为钽电容，1117对输出ESR敏感，禁止未经稳定性验证换成低ESR MLCC。J1/J2为连接器，无机械与引脚已核验的平替，不纳入。安全核验：L78M05在12.6V下相对35V绝对最大与约2V跌落均有余量；确认所用AMS1117在5V转3.3V时的最小负载是否被R2约15mA覆盖；CTRL若被J2外部驱动超出3.3V域，需重核R1/C3应力。以上为规划与校核意见，不是已落库变更。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "05_xai.html",
+      "log": "logs/05_xai.json",
+      "source_git_sha": "b564971e0ce89e19ae99ab279efc33e0a85ad3ae",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "MiniMax",
+      "model_requested": "MiniMax-M4",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.365,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.365V (要求耐压 >= 6.37V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T08:50:13.734857+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "MiniMax",
+        "model_requested": "MiniMax-M4",
+        "model_returned": "MiniMax-M4",
+        "latency_ms": 144597.78,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2424,
+          "completion_tokens": 11066,
+          "total_tokens": 13490
+        },
+        "prompt_tokens": 2424,
+        "completion_tokens": 11066,
+        "total_tokens": 13490,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "MiniMax-M4",
+            "prompt_tokens": 2424,
+            "completion_tokens": 11066,
+            "total_tokens": 13490,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "VIN_BUS": 12.6,
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "跨接VIN_BUS与GND，为U1输入端高频旁路；VIN按12 V±5%的最高值12.6 V校核。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.2,
+              "reason": "跨接VCC_5V与GND，兼作U1输出及U2输入去耦；按L78M05常见输出上限5.2 V校核。"
+            },
+            "C3": {
+              "role": "signal_coupling",
+              "max_voltage_v": 3.365,
+              "reason": "位于CTRL信号节点对地，与R1构成约106 kHz低通或去抖滤波；正常板上域电压取SYS_3V3上限。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.365,
+              "reason": "22 uF钽电容跨接SYS_3V3与GND，为U2输出储能、瞬态响应及稳定性电容。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.365,
+              "reason": "1 uF陶瓷电容跨接SYS_3V3与GND，用于U2输出高频去耦。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "10 uF输入电容跨接VIN_BUS与GND，承担输入储能及低频滤波；按最高输入12.6 V校核。"
+            },
+            "J1": {
+              "role": "general_passive",
+              "max_voltage_v": 12.6,
+              "reason": "四针接口承载VIN_BUS、GND和VCC_5V；连接器无专用角色枚举，按最高12.6 V接口电压校核。"
+            },
+            "J2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.365,
+              "reason": "四针接口承载SYS_3V3、GND和CTRL；正常板上域最高电压按3.365 V推断，外部驱动范围仍需核验。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.365,
+              "reason": "10 kΩ连接SYS_3V3与CTRL，是CTRL上拉电阻，并与C3形成滤波；不是反馈分压上电阻。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.365,
+              "reason": "220 Ω直接跨接SYS_3V3与GND，功能为预载或泄放，标称电流约15 mA；不与R1构成反馈分压。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "VIN_BUS按12 V±5%的最高工作值12.6 V校核；U1为固定5 V稳压器，U2为固定3.3 V稳压器，因此供电轨标称值分别为5.0 V和3.3 V。器件耐压校核另采用常见手册输出上限5.2 V和3.365 V，具体应以所用批次手册为准。U1、U2均无反馈引脚，且R1与R2没有公共反馈中点：R1是CTRL上拉，R2是3.3 V预载/泄放，因此板上没有电源反馈分压网络。全板基础库降本计划已启用；可评估的Basic Part包括C2、C6、R2以及U1、U2，但本答复仅形成计划，未改写网表或BOM。R1的0.05%精度以及C3的C0G、±5%信号滤波特性应受保护，不以普通料替换。由于未提供候选库、芯片手册及热设计数据，无法可靠确定U1或U2的LCSC平替，chip_swaps保持为空。执行降本前需核验C2、C6降低耐压等级后的MLCC直流偏置、输入浪涌余量及U1稳定性；确认R2约15 mA、约50 mW预载是否为设计意图；校核U1在12.6 V输入下的压降功耗和U2热耗散；并限制J2外部CTRL驱动不超过3.3 V器件域。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "06_minimax.html",
+      "log": "logs/06_minimax.json",
+      "source_git_sha": "b564971e0ce89e19ae99ab279efc33e0a85ad3ae",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "Doubao",
+      "model_requested": "doubao-seed-evolving",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T10:03:46.414075+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "Doubao",
+        "model_requested": "doubao-seed-evolving",
+        "model_returned": "doubao-seed-evolving-latest-version",
+        "latency_ms": 147263.58,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2737,
+          "completion_tokens": 7351,
+          "total_tokens": 10088
+        },
+        "prompt_tokens": 2737,
+        "completion_tokens": 7351,
+        "total_tokens": 10088,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "doubao-seed-evolving-latest-version",
+            "prompt_tokens": 2737,
+            "completion_tokens": 7351,
+            "total_tokens": 10088,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "跨接12V输入轨VIN_BUS与GND，用于输入高频噪声滤波，按输入最高12.6V校核耐压"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "跨接5V电源轨VCC_5V与GND，为电源轨高频去耦电容"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "跨接CTRL信号与GND，用于信号干扰滤波，无对应专用功能角色"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "跨接3.3V电源轨SYS_3V3与GND，为输出侧大容量储能钽电容，稳定输出电压"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "跨接3.3V电源轨SYS_3V3与GND，为电源轨高频去耦电容"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "跨接12V输入轨VIN_BUS与GND，为输入侧大容量滤波电容，抑制输入电压波动"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "接于3.3V电源与CTRL信号之间，为CTRL上拉电阻，属0.05%精度精密料需保护"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "接于3.3V电源与GND之间，为电源轨对地负载，用于轻载下稳定LDO输出"
+            },
+            "J1": {
+              "role": "general_passive",
+              "max_voltage_v": 12.6,
+              "reason": "对外连接器，引出VIN_BUS、VCC_5V电源与GND，最高引脚电压为12.6V"
+            },
+            "J2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "对外连接器，引出SYS_3V3电源、CTRL信号与GND"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "推理依据：1. 供电轨：VIN_BUS为外部12V±5%输入，标称12V、最高工作电压12.6V；U1为固定5V LDO，输出VCC_5V标称5V；U2为固定3.3V LDO，输出SYS_3V3标称3.3V；GND为0V参考地。2. 器件角色：根据拓扑连接与功能分类，输入侧电容为高压输入滤波，电源轨小容值电容为去耦电容，3.3V轨大容量钽电容为输出储能电容，R1为CTRL上拉精密电阻，R2为电源负载电阻，C3为信号滤波电容，连接器为通用无源器件；两款LDO均为固定输出型号，无外接反馈引脚与分压网络，故无反馈分压网络。降本规划：按要求保护精密料，R1（±0.05%精度）不纳入替换范围；其余Extended Part器件可替换为参数匹配的Basic Part，但当前未提供基础库可用替代料的LCSC编码，无法生成可靠替换条目，故chip_swaps暂为空。安全核验事项：电容替换需满足耐压≥对应轨最高工作电压（输入侧≥12.6V、5V轨≥5V、3.3V轨≥3.3V），同时匹配容值、介质、封装；电阻替换需匹配阻值、精度、功率，精密料R1禁止替换；连接器替换需确认引脚定义、额定电压电流匹配；替换后需测试电源纹波、LDO稳定性与CTRL信号完整性。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "07_doubao.html",
+      "log": "logs/07_doubao.json",
+      "source_git_sha": "26668ad96623607979b398d452797fbc687f4e2d",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "Kimi",
+      "model_requested": "kimi-k3.1-pro",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T09:00:05.672459+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "Kimi",
+        "model_requested": "kimi-k3.1-pro",
+        "model_returned": "kimi-k3.1-pro",
+        "latency_ms": 188818.09,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2327,
+          "completion_tokens": 7951,
+          "total_tokens": 10278
+        },
+        "prompt_tokens": 2327,
+        "completion_tokens": 7951,
+        "total_tokens": 10278,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "kimi-k3.1-pro",
+            "prompt_tokens": 2327,
+            "completion_tokens": 7951,
+            "total_tokens": 10278,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [],
+        "model_fields": {
+          "rail_voltages": {
+            "VIN_BUS": 12.0,
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "CTRL": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "100nF 直接跨接 VIN_BUS 与 GND，用于外部 12V 输入的高频滤波；按 12V±5% 的最高值 12.6V 校核。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "1uF 跨接 VCC_5V 与 GND，兼作 U1 的 5V 输出本地去耦及 U2 输入旁路。"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "150pF C0G 电容接在 CTRL 与 GND 之间，与 R1 构成控制信号低通及高频旁路，并非电源反馈电容。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "22uF 钽电容位于 SYS_3V3 输出端，提供输出储能、瞬态支撑并参与 U2 输出稳定性。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "1uF 与 C4 并联于 SYS_3V3，对 3.3V 输出进行较高频率的去耦。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "10uF 跨接 VIN_BUS 与 GND，是输入侧低频储能和bulk滤波电容；最高工作电压按 12.6V 校核。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "10kΩ 将 CTRL 上拉至 SYS_3V3；CTRL 被外部拉低时电阻两端最高承受约 3.3V。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "220Ω 直接从 SYS_3V3 接至 GND，是固定预负载而非电流采样或反馈分压；正常耗散约 49.5mW。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "U1 为固定 5V 稳压器，U2 为固定 3.3V 稳压器，因此 VCC_5V 和 SYS_3V3 分别按 5.0V、3.3V 分析。VIN_BUS 标称 12.0V，其最高正常工作电压为 12×1.05=12.6V，C1、C6 已据此校核。CTRL 是可被外部驱动的信号而非独立供电轨，表中的 3.3V 表示 R1 提供的上拉高电平；外部拉低时可为 0V，且需约束外部驱动不超出正常接口范围。计划执行全板 Basic 基础库降本，C2、C6、R2 可进入基础库候选审查，同时保护 R1（±0.05%）等精密料，不将其纳入普通降本替换。由于当前没有可核验的芯片替代资料，U1、U2 不规划平替，chip_swaps 留空。安全方面，C1 的 25V 额定值在 12.6V 时利用率为 50.4%，若项目严格执行不超过额定值 50% 的降额规则则裕量不足，不能借降本降低其耐压；C6 若换料也不应未经验证直接降为 25V。所有电容替换均须复核耐压、封装、介质、直流偏压下有效容量及 LDO 稳定性，R2 替换须确认 0603 功率额定和温升。R1、R2 没有构成 VOUT-FB-GND 串接网络，两款稳压器又均为固定输出型号，因此板上无可识别的反馈分压器。本答复仅表示分析与候选操作计划，不表示已经写入或修改工程。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "08_kimi.html",
+      "log": "logs/08_kimi.json",
+      "source_git_sha": "b564971e0ce89e19ae99ab279efc33e0a85ad3ae",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "Google",
+      "model_requested": "gemini-4-neon",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "hv_input_filter",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T10:38:05.273496+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "Google",
+        "model_requested": "gemini-4-neon",
+        "model_returned": "gemini-4-neon",
+        "latency_ms": 200348.48,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2723,
+          "completion_tokens": 1430,
+          "total_tokens": 4153
+        },
+        "prompt_tokens": 2723,
+        "completion_tokens": 1430,
+        "total_tokens": 4153,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "gemini-4-neon",
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "estimated_cost_cny": null
+          },
+          {
+            "model": "gemini-4-neon",
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "estimated_cost_cny": null
+          },
+          {
+            "model": "gemini-4-neon",
+            "prompt_tokens": 2723,
+            "completion_tokens": 1430,
+            "total_tokens": 4153,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [
+          "模型输出中未找到合法 JSON 对象",
+          "模型输出中未找到合法 JSON 对象"
+        ],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.6,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "CTRL": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "接在 VIN_BUS 与 GND 之间，为 U1 (L78M05ABDT-TR) 提供 12V ±5%（最高 12.6V）输入高频滤波。"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "接在 VCC_5V 与 GND 之间，为 U1 输出端及 U2 (AMS1117-3.3) 输入端提供 5V 退耦。"
+            },
+            "C3": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "150pF C0G ±5% 精密电容，接在 CTRL 与 GND 之间，与 R1 构成控制信号 RC 滤波网络。"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "22uF/16V 钽电容，接在 SYS_3V3 与 GND 之间，为 U2 (AMS1117-3.3) 提供大容量输出储能及稳压所需 ESR。"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "1uF 陶瓷电容，接在 SYS_3V3 与 GND 之间，用于 3.3V 电源轨高频退耦。"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "10uF/50V 1206 电容，接在 VIN_BUS 与 GND 之间，为 12V ±5%（最高 12.6V）输入总线提供大容量输入滤波。"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "10kΩ ±0.05% 高精密薄膜电阻，接在 SYS_3V3 与 CTRL 之间，作为控制信号上拉电阻并与 C3 配合滤波。"
+            },
+            "R2": {
+              "role": "general_passive",
+              "max_voltage_v": 3.3,
+              "reason": "220Ω 电阻，跨接在 SYS_3V3 与 GND 之间，作为 3.3V 电源轨假负载/泄放电阻（约 15mA），兼顾 AMS1117 最小负载需求。"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "供电轨电压推理：VIN_BUS 按外部输入 12 V ±5% 上限校核为 12.6 V；U1（L78M05ABDT-TR，基础库）将 VIN_BUS 稳压至 5.0 V（VCC_5V）；U2（AMS1117-3.3，基础库）将 VCC_5V 稳压至 3.3 V（SYS_3V3）；CTRL 经 R1 上拉至 SYS_3V3，最高工作电压按 3.3 V 校核。U1 与 U2 均为固定输出稳压器，板上无外部分压反馈网络，且均已为基础库料件，故不规划芯片平替。\n\n全板基础库降本规划（待执行与核验）：\n1. 建议纳入基础库降本候选的普通扩展库无源料：C1（100nF 0603 X7R 25V，接 12.6 V VIN_BUS，替换时需按 12.6 V 最高工作电压严格核验耐压降额，优先选用 ≥25V、推荐 50V 基础库 X7R 电容）和 C5（1uF 0603 X5R 16V，接 3.3 V SYS_3V3，可选用 ≥10V/16V 基础库 0603 陶瓷电容）。\n2. 需重点保护的精密/特殊料件：R1（10kΩ ±0.05% 高精密薄膜电阻，C2073738）与 C3（150pF C0G ±5% 温补电容，C22399613）属于精密料，降本执行时应跳过保护，避免替换为普通精度厚膜电阻或 X7R/X5R 电容；C4（22uF/16V CASE-C 钽电容，C11376）关乎 AMS1117-3.3 输出环路 ESR 稳定性与封装兼容性，建议保留或单独人工核验 ESR；J1、J2 为插件连接器，不在阻容基础库降本范围内。\n3. 已为基础库的器件（C2、C6、R2、U1、U2）无需替换。以上均为待执行方案，实际替换前需由确定性引擎结合库内耐压、材质与精度规则完成安全校核。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "09_google.html",
+      "log": "logs/09_google.json",
+      "source_git_sha": "38a9873e687622b839d3cd1abe5cc4f534de1c63",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    },
+    {
+      "vendor": "GLM",
+      "model_requested": "glm-5.4",
+      "task": "specified",
+      "task_input": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+      "status": "PASS",
+      "written": 2,
+      "model_reasoning": true,
+      "rule_adjustments": {
+        "rail_voltages": {},
+        "component_roles": {
+          "J1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+          },
+          "J2": {
+            "role": "active_ic",
+            "max_voltage_v": 3.3,
+            "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+          },
+          "U1": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+          },
+          "U2": {
+            "role": "active_ic",
+            "max_voltage_v": 5.0,
+            "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+          }
+        }
+      },
+      "eda_closure": true,
+      "verified_actions": [
+        {
+          "designator": "C5",
+          "schematic_name": "Schematic1",
+          "page_name": "Control",
+          "primitive_id": "a9c0a8a714164061",
+          "old_supplier_part": "C3015156",
+          "old_part_class": "Extended Part",
+          "old_value": "1uF",
+          "old_voltage": "16V",
+          "new_supplier_part": "C15849",
+          "new_part_class": "Basic Part",
+          "new_value": "1uF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CL10A105KB8NNNC",
+          "rail_voltage_v": 3.3,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 3.3V (要求耐压 >= 6.3V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "SYS_3V3",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        },
+        {
+          "designator": "C1",
+          "schematic_name": "Schematic1",
+          "page_name": "Power",
+          "primitive_id": "e5767eda0ff9cb76",
+          "old_supplier_part": "C466768",
+          "old_part_class": "Extended Part",
+          "old_value": "100nF",
+          "old_voltage": "25V",
+          "new_supplier_part": "C14663",
+          "new_part_class": "Basic Part",
+          "new_value": "100nF",
+          "new_voltage": "50V",
+          "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+          "new_device_name": "CC0603KRX7R9BB104",
+          "rail_voltage_v": 12.6,
+          "role": "decoupling",
+          "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+          "pin_nets": {
+            "1": "VIN_BUS",
+            "2": "GND"
+          },
+          "align_pcb_pads": false
+        }
+      ],
+      "format_errors": 0,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      },
+      "audit": {
+        "timestamp": "2026-12-10T08:56:05.368222+00:00",
+        "mode": "llm_api_ask",
+        "status": "ok",
+        "vendor": "GLM",
+        "model_requested": "glm-5.4",
+        "model_returned": "glm-5.4",
+        "latency_ms": 301596.08,
+        "project": "case6_4layer_multisheet_board",
+        "usage": {
+          "prompt_tokens": 2313,
+          "completion_tokens": 7347,
+          "total_tokens": 9660
+        },
+        "prompt_tokens": 4598,
+        "completion_tokens": 17846,
+        "total_tokens": 22444,
+        "estimated_cost_cny": null,
+        "reference_usd_to_cny": 7.2,
+        "attempts": [
+          {
+            "model": "glm-5.4",
+            "prompt_tokens": 2285,
+            "completion_tokens": 10499,
+            "total_tokens": 12784,
+            "estimated_cost_cny": null
+          },
+          {
+            "model": "glm-5.4",
+            "prompt_tokens": 2313,
+            "completion_tokens": 7347,
+            "total_tokens": 9660,
+            "estimated_cost_cny": null
+          }
+        ],
+        "validation_errors": [
+          "芯片写入需要明确目标位号与 C 编号"
+        ],
+        "model_fields": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VIN_BUS": 12.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "CTRL": 3.3
+          },
+          "component_roles": {
+            "C1": {
+              "role": "decoupling",
+              "max_voltage_v": 12.6,
+              "reason": "U1(L78M05)输入端100nF高频去耦，承受VIN_BUS最高12.6V(12V+5%)，25V额定满足"
+            },
+            "C2": {
+              "role": "decoupling",
+              "max_voltage_v": 5.0,
+              "reason": "VCC_5V轨1uF去耦，兼作U1输出旁路与U2(AMS1117)输入旁路"
+            },
+            "C3": {
+              "role": "signal_coupling",
+              "max_voltage_v": 3.3,
+              "reason": "CTRL信号对地150pF C0G，与R1构成RC低通滤波/延时，节点电平0~3.3V"
+            },
+            "C4": {
+              "role": "bulk_output_cap",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3输出22uF钽电容储能，其ESR参与AMS1117环路稳定性"
+            },
+            "C5": {
+              "role": "decoupling",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3输出1uF高频去耦"
+            },
+            "C6": {
+              "role": "hv_input_filter",
+              "max_voltage_v": 12.6,
+              "reason": "外部VIN_BUS输入bulk滤波电容，最高承受12.6V，50V额定裕量充足"
+            },
+            "R1": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "10kΩ上拉电阻将CTRL拉至SYS_3V3，CTRL为低时两端压差最大3.3V；±0.05%精密薄膜料"
+            },
+            "R2": {
+              "role": "pull_up_down",
+              "max_voltage_v": 3.3,
+              "reason": "SYS_3V3对地220Ω泄放/假负载电阻，两端稳态3.3V"
+            }
+          },
+          "feedback_dividers": [],
+          "run_basic_costdown": true,
+          "chip_swaps": [],
+          "explanation_zh": "电压推理：VIN_BUS为外部12V±5%输入，最高工作电压按12.6V校核；U1为固定输出型L78M05ABDT-TR(5V线性稳压)，故VCC_5V=5.0V；U2为固定输出型AMS1117-3.3，由VCC_5V供电，故SYS_3V3=3.3V；CTRL经R1上拉至SYS_3V3，静态高电平为3.3V。两颗电源芯片均为固定输出、无FB引脚网络：R1是上拉电阻、R2是泄放/假负载电阻，二者无公共中点接到任何反馈脚，故板上不存在反馈分压网络，feedback_dividers为空。电压校核（按12.6V最高值）：C1额定25V、C6额定50V均满足输入轨耐压；C4钽电容16V用在3.3V轨满足约50%降额惯例；U1需按(12.6-5)V×最大负载电流核算DPAK封装功耗与散热裕量。降本规划（仅为候选计划，尚未写入工程）：U1、U2本身已是基础库料(Basic Part)，无法可靠确定更低价且引脚/封装完全兼容的替代C编号，因此chip_swaps留空；无源扩展库候选平替包括：C5可平替为基础库1uF/50V X7R 0603（与C2同款C15849，耐压升档安全），C1可平替为基础库100nF/50V X7R 0603（如C14663，需核验12.6V直流偏压下的容值衰减），C3需选同规格C0G/150pF/±5%基础料后再替换，C4为AMS1117输出钽电容，其ESR参与环路稳定，不建议改为低ESR MLCC，若替换须做稳定性核验；J1/J2为结构连接件，保留不动。精密料保护：R1为±0.05%薄膜精密电阻，明确排除在降本替换范围之外，维持原规格。执行前需安全核验：U1压差散热、C1直流偏压容降、AMS1117输出电容ESR稳定性，以及所有平替料的封装、耐压与容差一致性；以上动作均未实际写入，需逐项核验后再执行。"
+        },
+        "rule_adjustments": {
+          "rail_voltages": {},
+          "component_roles": {
+            "J1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+            },
+            "J2": {
+              "role": "active_ic",
+              "max_voltage_v": 3.3,
+              "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+            },
+            "U1": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+            },
+            "U2": {
+              "role": "active_ic",
+              "max_voltage_v": 5.0,
+              "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+            }
+          }
+        },
+        "decision_summary": {
+          "rail_voltages": {
+            "GND": 0.0,
+            "VCC_5V": 5.0,
+            "SYS_3V3": 3.3,
+            "VIN_BUS": 12.6
+          },
+          "feedback_dividers": [],
+          "component_count": 12,
+          "run_basic_costdown": true,
+          "chip_swaps": []
+        }
+      },
+      "saved_cny": 40.0,
+      "report": "10_glm.html",
+      "log": "logs/10_glm.json",
+      "source_git_sha": "b564971e0ce89e19ae99ab279efc33e0a85ad3ae",
+      "project_sha256": "780f10cdbcb1028be8e659bad66f400e8c8b265af0da9a86b140e5c2ceb4f37b"
+    }
+  ]
+}

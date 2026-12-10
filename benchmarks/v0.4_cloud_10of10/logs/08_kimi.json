@@ -1,0 +1,123 @@
+{
+  "timestamp": "2026-12-10T09:00:05.672459+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "Kimi",
+  "model_requested": "kimi-k3.1-pro",
+  "model_returned": "kimi-k3.1-pro",
+  "latency_ms": 188818.09,
+  "project": "case6_4layer_multisheet_board",
+  "usage": {
+    "prompt_tokens": 2327,
+    "completion_tokens": 7951,
+    "total_tokens": 10278
+  },
+  "prompt_tokens": 2327,
+  "completion_tokens": 7951,
+  "total_tokens": 10278,
+  "estimated_cost_cny": null,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "kimi-k3.1-pro",
+      "prompt_tokens": 2327,
+      "completion_tokens": 7951,
+      "total_tokens": 10278,
+      "estimated_cost_cny": null
+    }
+  ],
+  "validation_errors": [],
+  "model_fields": {
+    "rail_voltages": {
+      "VIN_BUS": 12.0,
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "CTRL": 3.3
+    },
+    "component_roles": {
+      "C1": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "100nF 直接跨接 VIN_BUS 与 GND，用于外部 12V 输入的高频滤波；按 12V±5% 的最高值 12.6V 校核。"
+      },
+      "C2": {
+        "role": "decoupling",
+        "max_voltage_v": 5.0,
+        "reason": "1uF 跨接 VCC_5V 与 GND，兼作 U1 的 5V 输出本地去耦及 U2 输入旁路。"
+      },
+      "C3": {
+        "role": "general_passive",
+        "max_voltage_v": 3.3,
+        "reason": "150pF C0G 电容接在 CTRL 与 GND 之间，与 R1 构成控制信号低通及高频旁路，并非电源反馈电容。"
+      },
+      "C4": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.3,
+        "reason": "22uF 钽电容位于 SYS_3V3 输出端，提供输出储能、瞬态支撑并参与 U2 输出稳定性。"
+      },
+      "C5": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "1uF 与 C4 并联于 SYS_3V3，对 3.3V 输出进行较高频率的去耦。"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "10uF 跨接 VIN_BUS 与 GND，是输入侧低频储能和bulk滤波电容；最高工作电压按 12.6V 校核。"
+      },
+      "R1": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "10kΩ 将 CTRL 上拉至 SYS_3V3；CTRL 被外部拉低时电阻两端最高承受约 3.3V。"
+      },
+      "R2": {
+        "role": "general_passive",
+        "max_voltage_v": 3.3,
+        "reason": "220Ω 直接从 SYS_3V3 接至 GND，是固定预负载而非电流采样或反馈分压；正常耗散约 49.5mW。"
+      }
+    },
+    "feedback_dividers": [],
+    "run_basic_costdown": true,
+    "chip_swaps": [],
+    "explanation_zh": "U1 为固定 5V 稳压器，U2 为固定 3.3V 稳压器，因此 VCC_5V 和 SYS_3V3 分别按 5.0V、3.3V 分析。VIN_BUS 标称 12.0V，其最高正常工作电压为 12×1.05=12.6V，C1、C6 已据此校核。CTRL 是可被外部驱动的信号而非独立供电轨，表中的 3.3V 表示 R1 提供的上拉高电平；外部拉低时可为 0V，且需约束外部驱动不超出正常接口范围。计划执行全板 Basic 基础库降本，C2、C6、R2 可进入基础库候选审查，同时保护 R1（±0.05%）等精密料，不将其纳入普通降本替换。由于当前没有可核验的芯片替代资料，U1、U2 不规划平替，chip_swaps 留空。安全方面，C1 的 25V 额定值在 12.6V 时利用率为 50.4%，若项目严格执行不超过额定值 50% 的降额规则则裕量不足，不能借降本降低其耐压；C6 若换料也不应未经验证直接降为 25V。所有电容替换均须复核耐压、封装、介质、直流偏压下有效容量及 LDO 稳定性，R2 替换须确认 0603 功率额定和温升。R1、R2 没有构成 VOUT-FB-GND 串接网络，两款稳压器又均为固定输出型号，因此板上无可识别的反馈分压器。本答复仅表示分析与候选操作计划，不表示已经写入或修改工程。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {},
+    "component_roles": {
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND', 'CTRL', 'GND']"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['VIN_BUS', 'GND', 'VCC_5V']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 5.0,
+        "reason": "Connected to nets ['GND', 'SYS_3V3', 'VCC_5V', 'SYS_3V3']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VCC_5V": 5.0,
+      "SYS_3V3": 3.3,
+      "VIN_BUS": 12.0,
+      "CTRL": 3.3
+    },
+    "feedback_dividers": [],
+    "component_count": 12,
+    "run_basic_costdown": true,
+    "chip_swaps": []
+  }
+}
