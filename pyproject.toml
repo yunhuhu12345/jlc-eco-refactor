@@ -14,6 +14,9 @@ authors = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+pdf = ["pypdf>=5.0"]
+
 [project.scripts]
 jlc-eco = "jlc_eco_refactor.cli:main"
 

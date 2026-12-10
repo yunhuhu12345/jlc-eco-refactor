@@ -97,7 +97,7 @@ class SafetyCheckResult:
 class ChipPinLimit:
     number: str
     name: str
-    absolute_max_v: float
+    absolute_max_v: float | None
     operating_max_v: float | None = None
 
 
@@ -161,7 +161,7 @@ def find_chip_pin_overvoltages(
         voltage = rail_voltages.get(net)
         if voltage is None or not math.isfinite(voltage):
             continue
-        if voltage > pin.absolute_max_v:
+        if pin.absolute_max_v is not None and voltage > pin.absolute_max_v:
             violations.append(ChipPinOvervoltage(pin, net, voltage, pin.absolute_max_v, absolute_limit=True))
         elif pin.operating_max_v is not None and voltage > pin.operating_max_v:
             violations.append(ChipPinOvervoltage(pin, net, voltage, pin.operating_max_v, absolute_limit=False))

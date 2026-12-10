@@ -349,6 +349,7 @@ for (const item of (proj.data || [])) {
           if (pGeom && pGeom.ok && Array.isArray(pGeom.value)) {
             pinCoords = pGeom.value.map(p => ({
               pin: String(p.pinNumber ?? p.number ?? p.pinName ?? ''),
+              name: String(p.pinName ?? p.name ?? ''),
               x: Math.round(Number(p.x)),
               y: Math.round(Number(p.y))
             }));
@@ -482,10 +483,30 @@ return (items || []).map(it => ({
   libraryUuid: it.libraryUuid,
   name: it.name,
   description: it.description || '',
+  symbol: it.symbol,
   otherProperty: it.otherProperty || {}
 }));
 """
         return list(self.invoke_js(session_id, js, call_args={"ids": clean_ids, "sysLib": LCSC_SYS_LIB_UUID}) or [])
+
+    def get_device_pin_names(self, session_id: str, device: dict[str, Any]) -> dict[str, str]:
+        """读取精确库条目关联的符号脚号和名称。"""
+        symbol = device.get("symbol") or {}
+        if not symbol.get("uuid") or not symbol.get("libraryUuid"):
+            return {}
+        js = """
+const {uuid, libraryUuid} = __CLI__.args;
+const geometry = await eda.lib_Symbol.getGeometry(uuid, libraryUuid);
+return (geometry?.pins || []).map(pin => [String(pin.pinNumber ?? ''), String(pin.pinName ?? '')]);
+"""
+        pins = self.invoke_js(session_id, js, call_args=symbol) or []
+        result: dict[str, str] = {}
+        for number, name in pins:
+            if number and name:
+                if number in result and result[number] != name:
+                    return {}
+                result[number] = name
+        return result
 
     def execute_replacements_and_sync(
         self,

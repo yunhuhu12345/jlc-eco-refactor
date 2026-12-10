@@ -48,6 +48,7 @@ class ComponentNode:
     unique_id: str = ""
     pin_nets: dict[str, str] = field(default_factory=dict)  # pin_number/name -> net_name
     raw_properties: dict[str, str] = field(default_factory=dict)
+    pin_names: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -354,6 +355,9 @@ def merge_cli_topology_into_model(
                 if not isinstance(pc, dict):
                     continue
                 pin_id = str(pc.get("pin") or "").strip()
+                pin_name = str(pc.get("name") or "").strip()
+                if pin_id and pin_name:
+                    target.pin_names[pin_id] = pin_name
                 pt = (int(pc.get("x", 0)), int(pc.get("y", 0)))
                 net_at_pt = coord_map.get(pt)
                 if pin_id and net_at_pt:

@@ -19,8 +19,11 @@ from pathlib import Path
 from typing import Any
 
 from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge
+from jlc_eco_refactor.datasheet_extractor import DatasheetFacts, extract_datasheet, normalize_pin
 from jlc_eco_refactor.electrical_solver import (
     CHIP_KNOWLEDGE,
+    ChipKnowledge,
+    ChipPinLimit,
     compute_required_capacitor_voltage,
     estimate_smt_fee_savings,
     find_chip_pin_overvoltages,
@@ -107,6 +110,7 @@ class RefactorReport:
     format_validation: list[dict[str, Any]] = field(default_factory=list)
     pcb_placement_checks: list[dict[str, Any]] = field(default_factory=list)
     pcb_rebuilt_pour_count: int = 0
+    datasheet_checks: dict[str, DatasheetFacts] = field(default_factory=dict)
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -173,8 +177,12 @@ class EcoRefactorAgent:
         dry_run: bool = False,
         use_offline_heuristic: bool = False,
         decision_file: str | Path | None = None,
+        datasheet: str | Path | None = None,
+        fetch_datasheet: bool = False,
         headless: bool = True,
     ) -> RefactorReport:
+        if datasheet is not None and len({s.target_lcsc_id.upper() for s in chip_swaps or []}) > 1:
+            raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
         self.bridge.doctor()
         self.bridge.ensure_half_offline_mode()
 
@@ -229,6 +237,7 @@ class EcoRefactorAgent:
             risks: list[InterceptedRisk] = []
             divider_logs: list[dict[str, Any]] = []
             handled_designators: set[str] = set()
+            datasheet_checks: dict[str, DatasheetFacts] = {}
 
             # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
             for req in chip_swaps or []:
@@ -241,6 +250,9 @@ class EcoRefactorAgent:
                     risks=risks,
                     divider_logs=divider_logs,
                     handled_designators=handled_designators,
+                    datasheet=datasheet,
+                    fetch_datasheet=fetch_datasheet,
+                    datasheet_checks=datasheet_checks,
                 )
 
             # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
@@ -340,6 +352,7 @@ class EcoRefactorAgent:
                 format_validation=fmt_reports,
                 pcb_placement_checks=pcb_placement_checks if not rolled_back else [],
                 pcb_rebuilt_pour_count=pcb_rebuilt_pour_count if not rolled_back else 0,
+                datasheet_checks=datasheet_checks,
             )
         finally:
             if created_by_cli:
@@ -358,6 +371,9 @@ class EcoRefactorAgent:
         risks: list[InterceptedRisk],
         divider_logs: list[dict[str, Any]],
         handled_designators: set[str],
+        datasheet: str | Path | None = None,
+        fetch_datasheet: bool = False,
+        datasheet_checks: dict[str, DatasheetFacts] | None = None,
     ) -> None:
         comp_map = {c.designator.upper(): c for c in components}
         ic = comp_map.get(req.designator.upper())
@@ -388,13 +404,21 @@ class EcoRefactorAgent:
 
         target_dev = fetched[0]
         t_props = target_dev.get("otherProperty") or {}
+        target_chip = CHIP_KNOWLEDGE.get(req.target_lcsc_id.upper())
+        source_chip = CHIP_KNOWLEDGE.get(ic.supplier_part.upper())
+        facts = None
+        if target_chip is None:
+            facts = extract_datasheet(datasheet, t_props, fetch_pdf=fetch_datasheet)
+            if datasheet_checks is not None:
+                datasheet_checks[ic.designator] = facts
         old_pkg = _normalize_ic_package(ic.footprint or ic.raw_properties.get("FootprintName", ""))
         new_pkg = _normalize_ic_package(
-            str(t_props.get("Supplier Footprint") or t_props.get("3D Model Title") or "")
+            str(t_props.get("Supplier Footprint") or (facts.package if facts else "") or t_props.get("3D Model Title") or "")
         )
+        manual_pkg = _normalize_ic_package(facts.package) if facts else ""
 
         # 异封装安全拦截门禁：绝不强行写入破坏现有 PCB 走线
-        if old_pkg and new_pkg and old_pkg != new_pkg:
+        if (old_pkg and new_pkg and old_pkg != new_pkg) or (manual_pkg and new_pkg and manual_pkg != new_pkg):
             handled_designators.add(ic.designator.upper())
             risks.append(
                 InterceptedRisk(
@@ -403,7 +427,7 @@ class EcoRefactorAgent:
                     severity="HIGH",
                     message=(
                         f"检测到异封装芯片替换请求: 原芯片 {ic.designator} ({ic.supplier_part}) 封装为 {old_pkg}，"
-                        f"目标芯片 ({req.target_lcsc_id}) 封装为 {new_pkg}。"
+                        f"目标芯片 ({req.target_lcsc_id}) 库封装为 {new_pkg or '未知'}，手册封装为 {manual_pkg or '未提供'}。"
                     ),
                     recommendation=(
                         f"安全护栏已拦截自动覆盖以保护现有 PCB 走线。建议人工确认 {old_pkg} -> {new_pkg} 引脚重映射并预留局部扇出空间。"
@@ -413,12 +437,34 @@ class EcoRefactorAgent:
             return
 
         handled_designators.add(ic.designator.upper())
-        target_chip = CHIP_KNOWLEDGE.get(req.target_lcsc_id.upper())
-        source_chip = CHIP_KNOWLEDGE.get(ic.supplier_part.upper())
+        source_pins = ic.pin_names or {
+            str(n): name for n, name in enumerate(source_chip.pin_functions if source_chip else (), 1)
+        }
+        source_pins = {n: normalize_pin(name) for n, name in source_pins.items()}
+        pin_nets = {normalize_pin(name): net for name, net in ic.pin_nets.items()}
+        for number, name in source_pins.items():
+            if number in pin_nets:
+                pin_nets.setdefault(name, pin_nets[number])
+
+        target_pins: dict[str, str] = {}
+        if facts is not None:
+            if target_dev.get("symbol"):
+                target_pins = {
+                    n: normalize_pin(name)
+                    for n, name in self.bridge.get_device_pin_names(session_id, target_dev).items()
+                }
+            if any(target_pins.get(n, name) != name for n, name in facts.pin_names.items()):
+                risks.append(InterceptedRisk(
+                    ic.designator, "DATASHEET_PINOUT_CONFLICT", "HIGH",
+                    "手册脚号定义与立创系统库符号不一致。", "核实目标芯片型号及修订版的引脚表。",
+                ))
+                return
+            target_pins = target_pins or facts.pin_names
+            target_chip = _dynamic_chip_knowledge(target_dev["name"], facts, target_pins, source_pins)
+
         if target_chip is not None:
-            violations = find_chip_pin_overvoltages(
-                target_chip, ic.pin_nets, decision.get("rail_voltages") or {}
-            )
+            rail_voltages = decision.get("rail_voltages") or {}
+            violations = find_chip_pin_overvoltages(target_chip, pin_nets, rail_voltages)
             for violation in violations:
                 limit_label = "绝对最大额定值" if violation.absolute_limit else "推荐工作上限"
                 risks.append(
@@ -427,7 +473,9 @@ class EcoRefactorAgent:
                         code="PIN_ABS_MAX_EXCEEDED" if violation.absolute_limit else "PIN_OPERATING_MAX_EXCEEDED",
                         severity="HIGH",
                         message=(
-                            f"{target_chip.model} {violation.pin.name}（{violation.pin.number} 脚）接 "
+                            f"{target_chip.model} {violation.pin.name}"
+                            + (f"（{violation.pin.number} 脚）" if violation.pin.number else "")
+                            + f"接 "
                             f"{violation.net}（{violation.voltage_v:g} V），超过"
                             f"{limit_label} {violation.maximum_v:g} V。"
                         ),
@@ -436,13 +484,32 @@ class EcoRefactorAgent:
                 )
             if violations:
                 return
-            if source_chip and source_chip.pin_functions != target_chip.pin_functions:
+            if facts is not None:
+                vin_number = next((n for n, name in target_pins.items() if name == "VIN"), "")
+                vin_net = pin_nets.get(vin_number) or pin_nets.get("VIN")
+                vin = rail_voltages.get(vin_net)
+                if facts.vin_min_v is not None and vin is not None and vin < facts.vin_min_v:
+                    risks.append(InterceptedRisk(
+                        ic.designator, "PIN_OPERATING_MIN_UNDERRUN", "HIGH",
+                        f"{target_chip.model} VIN {vin:g} V 低于推荐输入下限 {facts.vin_min_v:g} V。",
+                        "确认供电范围或选择适用芯片。",
+                    ))
+                    return
+                if not source_pins or not target_pins:
+                    risks.append(InterceptedRisk(
+                        ic.designator, "CHIP_PINOUT_UNVERIFIED", "HIGH",
+                        "缺少原芯片或替代料的完整物理脚号定义。", "提供包含引脚表的本地 --datasheet。",
+                    ))
+                    return
+            else:
+                target_pins = {str(n): name for n, name in enumerate(target_chip.pin_functions, 1)}
+            if source_pins and source_pins != target_pins:
                 risks.append(
                     InterceptedRisk(
                         designator=ic.designator,
                         code="PINOUT_INCOMPATIBLE",
                         severity="HIGH",
-                        message=f"{source_chip.model} 与 {target_chip.model} 的物理脚号功能不同。",
+                        message=f"{ic.manufacturer_part or ic.supplier_part} 与 {target_chip.model} 的物理脚号功能不同。",
                         recommendation="请按两份数据手册重接原理图引脚与 PCB 焊盘，再重新核验。",
                     )
                 )
@@ -465,10 +532,18 @@ class EcoRefactorAgent:
             new_device_name=str(target_dev["name"]),
             rail_voltage_v=0.0,
             role="regulator_chip_swap",
-            reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替",
+            reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替"
+                   + (f"，资料来源 {facts.source}" if facts and facts.source else ""),
             pin_nets=dict(ic.pin_nets),
         )
 
+        if facts and facts.vref_v is not None and req.new_vref_v is not None and abs(facts.vref_v - req.new_vref_v) > 1e-6:
+            risks.append(InterceptedRisk(
+                ic.designator, "DATASHEET_VREF_CONFLICT", "HIGH",
+                f"请求 Vref {req.new_vref_v:g} V 与手册 Vref {facts.vref_v:g} V 不一致。",
+                "核实反馈基准，或省略手工 Vref 以采用手册值。",
+            ))
+            return
         vref_v = req.new_vref_v
         if vref_v is None and target_chip is not None:
             vref_v = target_chip.vref_v
@@ -484,6 +559,7 @@ class EcoRefactorAgent:
 
         divided = self._plan_feedback_swap(
             session_id, ic, req, comp_map, decision, vref_v, risks, handled_designators,
+            target_pins=target_pins,
         )
         if divided is not None:
             divider_actions, divider_log = divided
@@ -500,6 +576,8 @@ class EcoRefactorAgent:
         vref_v: float | None,
         risks: list[InterceptedRisk],
         handled_designators: set[str],
+        *,
+        target_pins: dict[str, str],
     ) -> tuple[list[PlannedAction], dict[str, Any]] | None:
         """核对反馈脚、输出轨与两颗可用分压电阻，再生成联动方案。"""
         divider = next(
@@ -511,17 +589,14 @@ class EcoRefactorAgent:
         bottom = components.get(str(divider.get("r_bot_designator", "")).upper())
         fb_net = divider.get("fb_net")
         output_net = divider.get("vout_net")
-        target_chip = CHIP_KNOWLEDGE.get(req.target_lcsc_id.upper())
-        actual_fb = None
-        if target_chip and "FB" in target_chip.pin_functions:
-            pin = str(target_chip.pin_functions.index("FB") + 1)
-            actual_fb = ic.pin_nets.get(pin) or ic.pin_nets.get("FB")
+        fb_pin = next((n for n, name in target_pins.items() if name == "FB"), "")
+        actual_fb = ic.pin_nets.get(fb_pin) or ic.pin_nets.get("FB")
 
         if (
             vref_v is None or not top or not bottom or top is bottom
             or not fb_net or not output_net or fb_net == output_net
             or fb_net not in ic.pin_nets.values()
-            or (target_chip and actual_fb != fb_net)
+            or (target_pins and actual_fb != fb_net)
             or set(top.pin_nets.values()) != {fb_net, output_net}
             or fb_net not in bottom.pin_nets.values()
             or len(set(bottom.pin_nets.values())) != 2
@@ -839,6 +914,28 @@ class EcoRefactorAgent:
         return None
 
 
+def _dynamic_chip_knowledge(
+    model: str,
+    facts: DatasheetFacts,
+    target_pins: dict[str, str],
+    source_pins: dict[str, str],
+) -> ChipKnowledge:
+    # Source names can locate an overstressed net even before target pinout is verified.
+    names = target_pins or source_pins
+    ratings: dict[tuple[str, str], float] = {}
+    for name, value in facts.pin_abs_max.items():
+        pin = names.get(name, name)
+        number = name if name.isdigit() else next((n for n, label in names.items() if label == pin), "")
+        ratings[number, pin] = min(value, ratings.get((number, pin), value))
+    vin = next((n for n, name in names.items() if name == "VIN"), ""), "VIN"
+    keys = ratings.keys() | ({vin} if facts.vin_max_v is not None else set())
+    limits = tuple(
+        ChipPinLimit(number, name, ratings.get((number, name)), facts.vin_max_v if name == "VIN" else None)
+        for number, name in sorted(keys)
+    )
+    return ChipKnowledge(model, (), limits, facts.vref_v)
+
+
 def render_markdown_report(report: RefactorReport) -> str:
     """生成人类可读的中文《工程降本与平替安全核验报告》."""
     lines: list[str] = [
@@ -859,6 +956,16 @@ def render_markdown_report(report: RefactorReport) -> str:
     for net, v in sorted(report.rail_voltages.items()):
         min_c_v = compute_required_capacitor_voltage(v) if v > 0 else 0.0
         lines.append(f"| `{net}` | `{v:g}V` | `{min_c_v:g}V` |")
+
+    if report.datasheet_checks:
+        lines.extend(["", "### 芯片手册参数", ""])
+        for designator, facts in report.datasheet_checks.items():
+            limits = "、".join(f"{pin} {value:g} V" for pin, value in sorted(facts.pin_abs_max.items())) or "未提取"
+            lines.append(
+                f"- C 编号平替位号 `{designator}` · 来源 {facts.source or '未取得'} · "
+                f"Vref {facts.vref_v if facts.vref_v is not None else '未提取'} · 绝对最大额定值 {limits}"
+            )
+            lines.extend(f"  - {warning}" for warning in facts.warnings)
 
     if report.divider_recalculations:
         lines.extend(

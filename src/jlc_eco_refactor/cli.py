@@ -42,6 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="芯片国产平替指令（可多次传入），格式如 U1:C123456:vref=0.6 或 U1:C123456:vref=0.6,vout=3.3",
     )
     p_ref.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告，不修改 .eprj3 工程文件")
+    p_ref.add_argument("--datasheet", type=Path, help="目标芯片的本地 PDF、文本或 Markdown 手册")
+    p_ref.add_argument("--fetch-datasheet", action="store_true", help="允许读取立创系统库给出的公开 PDF 直链")
     p_ref.add_argument(
         "--decision-file",
         default=None,
@@ -105,6 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=bool(args.dry_run),
             use_offline_heuristic=bool(args.offline_heuristic),
             decision_file=args.decision_file,
+            datasheet=args.datasheet,
+            fetch_datasheet=args.fetch_datasheet,
         )
         md = render_markdown_report(report)
         if args.report_out:
