@@ -178,7 +178,6 @@ class LcedaCliBridge:
             # 默认放在项目所在磁盘（D盘）的 .jlc_backups/tmp_js 下，绝不写 C 盘系统临时目录
             repo_root = Path(__file__).resolve().parents[2]
             self.tmp_dir = repo_root / ".jlc_backups" / "tmp_js"
-        self.tmp_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def _resolve_executable(explicit: str | None) -> str:
@@ -186,9 +185,6 @@ class LcedaCliBridge:
         found = shutil.which(candidate)
         if found:
             return found
-        fallback = Path("D:/lceda-pro/lceda-pro.exe")
-        if fallback.exists():
-            return str(fallback)
         return candidate
 
     def run_cli_json(self, args: list[str], timeout_sec: int = 90) -> dict[str, Any]:
@@ -244,11 +240,13 @@ class LcedaCliBridge:
         """确认客户端处于支持本地 `.eprj3` 同步的半离线或全离线模式."""
         res = self.run_cli_json(["mode", "query"])
         mode = str((res.get("value") or {}).get("mode") or "")
-        if mode == "ONLINE":
+        if mode.upper() == "ONLINE":
             raise LcedaCliError(
                 "当前嘉立创EDA客户端处于 ONLINE（全在线模式），不支持本地 .eprj3 目录读写；"
                 "请在客户端设置中切换为【半离线模式】后重试。"
             )
+        if mode.upper() not in {"OFFLINE", "HALF_OFFLINE"}:
+            raise LcedaCliError("无法确认本地编辑模式，请检查客户端是否已启动并切换半离线模式。")
         return mode
 
     def list_sessions(self) -> list[dict[str, Any]]:
@@ -276,8 +274,8 @@ class LcedaCliBridge:
         ]
         res = self.run_cli_json(args, timeout_sec=120)
         val = res.get("value") or {}
-        session_id = str(val.get("sessionId") or val)
-        if not session_id:
+        session_id = val.get("sessionId") if isinstance(val, dict) else val
+        if not isinstance(session_id, str) or not session_id:
             raise LcedaCliError(f"open 未返回有效 sessionId: {res}")
         return session_id, True
 
@@ -299,6 +297,7 @@ class LcedaCliBridge:
         timeout_ms: int = 60000,
     ) -> Any:
         """通过同盘临时 `--code-file` 在指定会话内执行异步 JS 代码并返回 `value`."""
+        self.tmp_dir.mkdir(parents=True, exist_ok=True)
         script_file = self.tmp_dir / f"invoke_{uuid.uuid4().hex}.js"
         try:
             script_file.write_text(js_body, encoding="utf-8")

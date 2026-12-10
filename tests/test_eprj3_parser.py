@@ -90,11 +90,11 @@ class TestEprj3Parser(unittest.TestCase):
 
     def test_load_project_and_snapshot_rollback(self) -> None:
         # 在项目同盘(D盘)下创建临时测试区，不写 C 盘
-        base_tmp = Path("D:/jlc-eco-refactor/.jlc_backups/unit_test_tmp")
+        base_tmp = Path(__file__).resolve().parents[1] / ".jlc_backups/unit_test_tmp"
         base_tmp.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base_tmp) as tmp_str:
             tmp_root = Path(tmp_str)
-            proj_dir = tmp_root / "demo_board"
+            proj_dir = tmp_root / "项目 Demo Board"
             (proj_dir / "sch" / "Schematic1").mkdir(parents=True)
             manifest = {"name": "demo_board", "format": "folder"}
             (proj_dir / "demo_board.eprj3").write_text(json.dumps(manifest), encoding="utf-8")

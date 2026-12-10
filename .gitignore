@@ -11,11 +11,13 @@ build/
 .env
 .env.local
 models.local.json
+benchmarks/cloud_runs/
 *.digest.json
 *.decision.json
 
 # Temporary backups & runtime workspaces
 .jlc_backups/
+.jlc_restore_*/
 tmp_workspace/
 *.tmp
 

@@ -4,43 +4,61 @@
       "vendor": "DeepSeek",
       "model": "deepseek-flash",
       "base_url": "https://api.deepseek.com/v1",
-      "api_key": "sk-your-deepseek-or-relay-key"
+      "api_key": ""
     },
     {
       "vendor": "MiniMax",
       "model": "MiniMax-Text-01",
       "base_url": "https://api.minimax.chat/v1",
-      "api_key": "sk-your-minimax-or-relay-key"
+      "api_key": ""
     },
     {
       "vendor": "Qwen",
       "model": "qwen-plus",
       "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "api_key": "sk-your-bailian-or-relay-key"
+      "api_key": ""
     },
     {
       "vendor": "GLM",
       "model": "glm-4-flash",
       "base_url": "https://open.bigmodel.cn/api/paas/v4",
-      "api_key": "your-free-zhipu-key"
+      "api_key": ""
     },
     {
       "vendor": "Kimi",
       "model": "moonshot-v1-32k",
       "base_url": "https://api.moonshot.cn/v1",
-      "api_key": "sk-your-kimi-or-relay-key"
+      "api_key": ""
     },
     {
       "vendor": "Doubao",
       "model": "doubao-pro-32k",
       "base_url": "https://ark.cn-beijing.volces.com/api/v3",
-      "api_key": "your-doubao-or-relay-key"
+      "api_key": ""
     },
     {
       "vendor": "xAI",
       "model": "grok-3-mini",
       "base_url": "https://api.x.ai/v1",
-      "api_key": "sk-your-xai-or-relay-key"
+      "api_key": ""
+    },
+    {
+      "vendor": "OpenAI",
+      "model": "gpt-5.4-mini",
+      "base_url": "https://api.openai.com",
+      "api_key": ""
+    },
+    {
+      "vendor": "Anthropic",
+      "model": "claude-sonnet-4-6",
+      "base_url": "https://api.anthropic.com/v1",
+      "api_key": ""
+    },
+    {
+      "vendor": "Google",
+      "model": "gemini-2.5-flash",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key": ""
     }
   ]
 }

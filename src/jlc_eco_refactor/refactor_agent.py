@@ -241,8 +241,7 @@ class EcoRefactorAgent:
 
         model = load_eprj3_project(project_path)
         snapshot = ProjectSnapshot(model.project_dir)
-        if not dry_run:
-            snapshot.create()
+        keep_snapshot = False
 
         session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
         rolled_back = False
@@ -330,6 +329,9 @@ class EcoRefactorAgent:
             pcb_rebuilt_pour_count = 0
 
             if not dry_run and planned:
+                if not created_by_cli:
+                    raise ValueError("工程已在编辑器打开。请关闭该工程或在副本上执行写入，以便失败时安全回滚。")
+                snapshot.create()
                 replace_payload = [
                     {
                         "designator": act.designator,
@@ -367,10 +369,16 @@ class EcoRefactorAgent:
                             f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
                         )
                 except Exception as exc:
+                    keep_snapshot = True
                     if created_by_cli:
                         self.bridge.close_session(session_id, destroy=True)
                         created_by_cli = False
-                    snapshot.rollback()
+                    try:
+                        if not snapshot.rollback():
+                            raise RuntimeError("回滚后的工程校验不一致")
+                    except (OSError, RuntimeError):
+                        raise RuntimeError(f"自动回滚未完成，已保留备份供恢复：{snapshot.snapshot_dir}") from None
+                    keep_snapshot = False
                     rolled_back = True
                     risks.append(
                         InterceptedRisk(
@@ -418,7 +426,7 @@ class EcoRefactorAgent:
         finally:
             if created_by_cli:
                 self.bridge.close_session(session_id, destroy=True)
-            if not dry_run:
+            if not dry_run and not keep_snapshot and snapshot.snapshot_dir is not None:
                 snapshot.cleanup()
 
     def _host_decision(
@@ -1066,13 +1074,25 @@ def _dynamic_chip_knowledge(
 
 def render_markdown_report(report: RefactorReport) -> str:
     """生成人类可读的中文《工程降本与平替安全核验报告》."""
+    if report.dry_run:
+        mode = "Dry-Run 仅预览"
+    elif report.rolled_back:
+        mode = "已触发事务回滚"
+    elif report.planned_actions:
+        mode = "已写入并闭环验证"
+    else:
+        mode = "仅核验，无可写入更改"
+    elapsed = report.llm_audit.get("latency_ms")
+    host = str(report.llm_audit.get("mode") or "").startswith("agent_host")
+    channel = "宿主直驱" if host else "模型推理"
+    duration = f"（耗时 `{elapsed} ms`）" if elapsed is not None and (elapsed or not host) else ""
     lines: list[str] = [
         f"# 工程重构与安全降额核验报告：`{report.project_name}`",
         "",
         f"- **工程路径**：`{report.project_dir}`",
-        f"- **执行模式**：`{'Dry-Run 仅预览' if report.dry_run else ('已触发事务回滚' if report.rolled_back else '已写入并闭环验证')}`",
-        f"- **推理模型**：`{report.llm_audit.get('vendor')} / {report.llm_audit.get('model_returned')}` "
-        f"(耗时 `{report.llm_audit.get('latency_ms')} ms`)",
+        f"- **执行模式**：`{mode}`",
+        f"- **{channel}**：`{report.llm_audit.get('vendor') or '—'} / "
+        f"{report.llm_audit.get('model_returned') or '—'}`{duration}",
         f"- **预计单次 SMT 节省扩展库换料费**：**¥{report.smt_savings.get('estimated_saved_feeder_fee_cny', 0.0):.2f}** "
         f"（消除 `{report.smt_savings.get('eliminated_extended_sku_types', 0)}` 种扩展库物料，共替换 `{report.smt_savings.get('replaced_component_instances', 0)}` 个位号）",
         "",

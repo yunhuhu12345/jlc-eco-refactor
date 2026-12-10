@@ -9,8 +9,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import http.client
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ import time
 from typing import Any
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 VENDOR_DEFAULT_BASE_URLS: dict[str, str] = {
@@ -175,12 +177,78 @@ def summarize_api_usage(
 class LlmConfig:
     """单次模型调用配置."""
 
-    base_url: str
-    api_key: str
+    base_url: str = field(repr=False)
+    api_key: str = field(repr=False)
     model: str
     vendor_label: str = "Custom"
     timeout_sec: int = 90
     max_retries: int = 2
+
+
+def model_endpoint(base_url: str) -> tuple[str, bool]:
+    """Resolve a gateway base or a full endpoint without exposing its contents on error."""
+    try:
+        url = urlsplit(base_url.strip())
+        hostname = url.hostname
+        _ = url.port
+    except ValueError:
+        raise ValueError("模型 base_url 格式无效") from None
+    if (url.scheme not in {"http", "https"} or not hostname or url.username is not None
+            or url.query or url.fragment or any(ch.isspace() for ch in url.netloc + url.path)):
+        raise ValueError("模型 base_url 须为 HTTP(S) 地址，且不能包含凭证、查询参数或片段")
+    path = url.path.rstrip("/")
+    native = path.endswith("/messages") or (hostname == "api.anthropic.com" and not path.endswith("/openai"))
+    suffix = "/messages" if native else "/chat/completions"
+    if not path.endswith(suffix):
+        if not re.search(r"/v[0-9]+(?:[a-z]+[0-9]*)?(?:/|$)", path, re.I):
+            path += "/v1"
+        path += suffix
+    return urlunsplit((url.scheme, url.netloc, path, "", "")), native
+
+
+def usable_api_key(key: str) -> bool:
+    return bool(key) and not key.lower().startswith(("sk-your-", "your-"))
+
+
+def load_model_configs(path: Path) -> list[LlmConfig]:
+    """Validate shared benchmark and doctor configuration. Exceptions contain only field names."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        raise ValueError("无法读取模型配置，请检查文件权限与 UTF-8 JSON 格式") from None
+    items = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not items:
+        raise ValueError("模型配置须包含非空 models 数组")
+    configs = []
+    for idx, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"models 第 {idx} 项须为对象")
+        for name in ("vendor", "model", "base_url", "api_key"):
+            if not isinstance(item.get(name, ""), str):
+                raise ValueError(f"models 第 {idx} 项的 {name} 须为字符串")
+        vendor, model = (item.get(key, "").strip() for key in ("vendor", "model"))
+        if not vendor or not model:
+            raise ValueError(f"models 第 {idx} 项须填写 vendor 与 model")
+        base = (item.get("base_url") or os.environ.get("LLM_BASE_URL", "")).strip()
+        try:
+            model_endpoint(base)
+        except ValueError as exc:
+            raise ValueError(f"models 第 {idx} 项：{exc}") from None
+        key = item.get("api_key", "").strip()
+        if not usable_api_key(key):
+            key = os.environ.get("LLM_API_KEY", "").strip()
+        configs.append(LlmConfig(base_url=base, api_key=key, model=model, vendor_label=vendor))
+    return configs
+
+
+class ModelRequestError(RuntimeError):
+    """A diagnostic safe to report without printing untrusted response bodies."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # urllib can forward authentication headers to the redirected host.
+        return None
 
 
 def load_dotenv_file(dotenv_path: str | Path | None = None) -> dict[str, str]:
@@ -211,16 +279,26 @@ def load_dotenv_file(dotenv_path: str | Path | None = None) -> dict[str, str]:
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
     """从大模型输出中鲁棒提取 JSON 对象（自动剥离 `<think>` 推理块与 ```json 代码围栏）."""
-    cleaned = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL).strip()
-    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL)
-    if fence_match:
-        return json.loads(fence_match.group(1))
-
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start == -1 or end == -1 or end <= start:
-        raise ValueError("模型输出中未找到合法 JSON 对象")
-    return json.loads(cleaned[start : end + 1])
+    cleaned = re.sub(r"<think(?:ing)?\b[^>]*>.*?(?:</think(?:ing)?\s*>|$)", "", raw_text, flags=re.I | re.S)
+    # Some gateways strip the opening tag while preserving the closing tag.
+    cleaned = re.split(r"</think(?:ing)?\s*>", cleaned, flags=re.I)[-1]
+    blocks = re.findall(r"```(?:json)?[ \t]*\r?\n?(.*?)```", cleaned, flags=re.I | re.S)
+    decoder = json.JSONDecoder()
+    first = None
+    for block in (*blocks, cleaned):
+        for start in re.finditer(r"\{", block):
+            try:
+                candidate, _ = decoder.raw_decode(block, start.start())
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(candidate, dict):
+                if {"rail_voltages", "component_roles"} <= candidate.keys():
+                    return candidate
+                if first is None:
+                    first = candidate
+    if first is not None:
+        return first
+    raise ValueError("模型输出中未找到合法 JSON 对象")
 
 
 class LlmRouter:
@@ -302,7 +380,7 @@ class LlmRouter:
         self, topology_digest: dict[str, Any], system_prompt: str, user_prompt: str,
         validator: Callable[[dict[str, Any]], dict[str, Any]], *, mode: str,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        if not self.config.api_key:
+        if not usable_api_key(self.config.api_key):
             raise RuntimeError("未检测到 LLM_API_KEY，请配置官方或中转站 API Key。")
 
         started = time.perf_counter()
@@ -310,8 +388,9 @@ class LlmRouter:
         errors: list[str] = []
         attempts: list[dict[str, Any]] = []
         raw_usages = []
-        returned_model = self.config.model
+        returned_model = self.redact(self.config.model)
         decision = None
+        failure = None
         max_retries = max(0, min(self.config.max_retries, 2))
         try:
             for attempt in range(max_retries + 1):
@@ -319,18 +398,19 @@ class LlmRouter:
                 raw_usages.append(usage)
                 attempts.append({"model": returned_model, **summarize_api_usage(usage, returned_model, round_cost=False)})
                 try:
-                    parsed = validator(extract_json_object(raw))
+                    parsed = validator(self._redact_data(extract_json_object(raw)))
                     decision = normalize_topology_decision(parsed, topology_digest)
                 except (ValueError, TypeError) as exc:
-                    errors.append(str(exc))
+                    error = self.redact(str(exc))
+                    errors.append(error)
                     if attempt == max_retries:
-                        raise ValueError(f"模型结构化输出校验失败（请求 {attempt + 1} 次）：{exc}") from exc
-                    messages.extend([
-                        {"role": "assistant", "content": raw[:8000]},
-                        {"role": "user", "content": f"上一轮校验错误：{exc}。请修正并仅输出完整 JSON 对象。"},
-                    ])
+                        raise ValueError(f"模型结构化输出校验失败（请求 {attempt + 1} 次）：{error}") from None
+                    messages[0]["content"] = f"{user_prompt}\n\n上一轮校验错误：{error}。请修正并仅输出完整 JSON 对象。"
                 else:
                     break
+        except ModelRequestError as exc:
+            failure = str(exc)
+            raise
         finally:
             summed: dict[str, int | float | None] = {}
             for field in ("prompt_tokens", "completion_tokens", "total_tokens", "estimated_cost_cny"):
@@ -345,8 +425,8 @@ class LlmRouter:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "mode": mode,
                 "status": "ok" if decision is not None else "error",
-                "vendor": self.config.vendor_label,
-                "model_requested": self.config.model,
+                "vendor": self.redact(self.config.vendor_label),
+                "model_requested": self.redact(self.config.model),
                 "model_returned": returned_model,
                 "latency_ms": round((time.perf_counter() - started) * 1000, 2),
                 "project": topology_digest.get("project"),
@@ -356,6 +436,8 @@ class LlmRouter:
                 "attempts": attempts,
                 "validation_errors": errors,
             }
+            if failure is not None:
+                audit["error"] = failure
             if decision is not None:
                 audit["decision_summary"] = {
                     "rail_voltages": decision["rail_voltages"],
@@ -373,11 +455,9 @@ class LlmRouter:
         messages: list[dict[str, str]],
     ) -> tuple[str, str, dict[str, Any]]:
         """自动适配 OpenAI 兼容 `/chat/completions` 与 Anthropic 原生 `/messages`."""
-        base = self.config.base_url.rstrip("/")
-        is_native_anthropic = "api.anthropic.com" in base and not base.endswith("/openai")
+        url, is_native_anthropic = model_endpoint(self.config.base_url)
 
         if is_native_anthropic:
-            url = f"{base}/messages" if not base.endswith("/messages") else base
             payload = {
                 "model": self.config.model,
                 "max_tokens": 4096,
@@ -392,7 +472,6 @@ class LlmRouter:
                 "User-Agent": "jlc-eco-refactor/0.1",
             }
         else:
-            url = f"{base}/chat/completions" if not base.endswith("/chat/completions") else base
             payload = {
                 "model": self.config.model,
                 "temperature": 0.1,
@@ -411,32 +490,72 @@ class LlmRouter:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.config.timeout_sec) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
+            with urllib.request.build_opener(_NoRedirect()).open(req, timeout=self.config.timeout_sec) as resp:
+                body = resp.read(8_000_001)
+                if len(body) > 8_000_000:
+                    raise ModelRequestError("模型接口返回的数据过大")
+                resp_data = json.loads(body.decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            err_body = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"调用模型接口失败 (HTTP {exc.code}, model={self.config.model}): {err_body[:400]}"
-            ) from exc
+            hint = {
+                400: "检查请求格式与模型 ID",
+                401: "检查 API Key",
+                403: "检查 Key 权限与地区限制",
+                404: "检查 base_url 的 API 路径与模型 ID",
+                408: "请求超时",
+                429: "检查限流、余额与并发配置",
+            }.get(exc.code, "检查中转站状态")
+            if 300 <= exc.code < 400:
+                hint = "请直接配置最终 API 地址，认证请求不跟随重定向"
+            exc.close()
+            raise ModelRequestError(f"模型接口 HTTP {exc.code}，{hint}") from None
+        except (OSError, http.client.HTTPException):
+            raise ModelRequestError("无法连接模型接口或请求超时，请检查地址、网络与服务状态") from None
+        except (ValueError, RecursionError):
+            raise ModelRequestError("模型接口返回的内容不是有效 JSON，请检查网关协议") from None
+
+        if not isinstance(resp_data, dict) or resp_data.get("error"):
+            raise ModelRequestError("网关未返回有效模型响应，请检查模型、鉴权与额度") from None
+        usage = resp_data.get("usage")
+        token_fields = (
+            "prompt_tokens", "completion_tokens", "total_tokens", "input_tokens", "output_tokens",
+            "cache_creation_input_tokens", "cache_read_input_tokens",
+        )
+        usage = {field: usage[field] for field in token_fields
+                 if isinstance(usage, dict) and _token(usage.get(field)) is not None}
+        returned = self.redact(str(resp_data.get("model") or self.config.model))
 
         if is_native_anthropic:
-            blocks = resp_data.get("content") or []
-            text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict))
-            return text, str(resp_data.get("model") or self.config.model), resp_data.get("usage") or {}
+            content = resp_data.get("content")
+        else:
+            choices = resp_data.get("choices")
+            if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                raise ModelRequestError("模型响应缺少 choices，请核对 OpenAI 兼容接口")
+            message = choices[0].get("message")
+            content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            content = "".join(block["text"] for block in content
+                              if isinstance(block, dict) and block.get("type") in {"text", "output_text"}
+                              and isinstance(block.get("text"), str))
+        return content if isinstance(content, str) else "", returned, usage
 
-        choices = resp_data.get("choices") or []
-        if not choices:
-            raise RuntimeError(f"模型未返回有效 choices: {resp_data}")
-        msg = choices[0].get("message") or {}
-        content = str(msg.get("content") or "")
-        return content, str(resp_data.get("model") or self.config.model), resp_data.get("usage") or {}
+    def redact(self, value: str) -> str:
+        return value.replace(self.config.api_key, "[REDACTED]") if self.config.api_key else value
+
+    def _redact_data(self, value):
+        if isinstance(value, str):
+            return self.redact(value)
+        if isinstance(value, list):
+            return [self._redact_data(item) for item in value]
+        if isinstance(value, dict):
+            return {self.redact(str(key)): self._redact_data(item) for key, item in value.items()}
+        return value
 
     def _save_audit_log(self, record: dict[str, Any]) -> Path:
-        safe_vendor = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(record.get("vendor") or "vendor"))
-        safe_model = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(record.get("model_requested") or "model"))
+        safe_vendor = re.sub(r"[^a-zA-Z0-9_-]+", "_", self.redact(str(record.get("vendor") or "vendor")))[:80]
+        safe_model = re.sub(r"[^a-zA-Z0-9_.-]+", "_", self.redact(str(record.get("model_requested") or "model")))[:80]
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         out_path = self.log_dir / f"{ts}_{safe_vendor}_{safe_model}.json"
-        payload = json.dumps(record, ensure_ascii=False, indent=2)
+        payload = json.dumps(self._redact_data(record), ensure_ascii=False, indent=2)
         try:
             with out_path.open("x", encoding="utf-8") as stream:
                 stream.write(payload)

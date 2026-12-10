@@ -284,14 +284,18 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
 
     cost = audit.get("estimated_cost_cny")
     elapsed = audit.get("latency_ms")
-    if str(audit.get("mode") or "").startswith("agent_host") and elapsed == 0:
+    host_run = str(audit.get("mode") or "").startswith("agent_host")
+    if host_run and elapsed == 0:
         elapsed = None
+    channel = ("宿主直驱" + (f" · {audit['host']}" if audit.get("host") else "")) if host_run else {
+        "llm_api": "云端 API", "llm_api_ask": "云端 API", "offline_heuristic": "离线规则",
+    }.get(audit.get("mode"), audit.get("mode"))
     metadata = (
         ("厂商", text(audit.get("vendor"))), ("返回模型版本", text(model)),
-        ("模型耗时", _metric(elapsed, " ms")), ("执行通道", text(audit.get("host") or audit.get("mode"))),
+        ("模型耗时", _metric(elapsed, " ms")), ("执行通道", text(channel)),
         ("输入 Token", _metric(audit.get("prompt_tokens"))), ("输出 Token", _metric(audit.get("completion_tokens"))),
         ("总 Token", _metric(audit.get("total_tokens"))),
-        ("估算费用", f"¥{text(f'{cost:.6f}')}" if isinstance(cost, (int, float)) else "—"),
+        ("估算费用", f"¥{text(f'{cost:.6f}')}" if not host_run and isinstance(cost, (int, float)) else "—"),
         ("审计时间", text(audit.get("timestamp"))), ("重建覆铜区域", _metric(report.pcb_rebuilt_pour_count)),
     )
     parts.append(_section("模型与审计元数据", '<dl class="meta">' + "".join(

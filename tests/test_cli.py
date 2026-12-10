@@ -16,13 +16,12 @@ class TestCliEncoding(unittest.TestCase):
             for _ in range(2)
         )
         with out, err, patch.object(sys, "stdout", out), patch.object(sys, "stderr", err):
-            def doctor():
+            def doctor(config):
+                print(text)
                 print(text, file=sys.stderr)
-                return {"message": text}
+                return 0
 
-            with patch.object(cli, "load_dotenv_file"), patch.object(cli, "LcedaCliBridge") as bridge:
-                bridge.return_value.doctor.side_effect = doctor
-                bridge.return_value.ensure_half_offline_mode.return_value = "HALF_OFFLINE"
+            with patch.object(cli, "load_dotenv_file"), patch.object(cli, "run_doctor", side_effect=doctor):
                 self.assertEqual(cli.main(["doctor"]), 0)
 
             for stream in (out, err):

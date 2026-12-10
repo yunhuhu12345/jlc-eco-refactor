@@ -6,11 +6,16 @@ import argparse
 from dataclasses import asdict, replace
 import json
 from pathlib import Path
+import os
+import shutil
 import sys
+from subprocess import TimeoutExpired
 
-from jlc_eco_refactor.cli_bridge import LcedaCliBridge
+from jlc_eco_refactor.cli_bridge import LcedaCliBridge, LcedaCliError
 from jlc_eco_refactor.html_report import render_html_report
-from jlc_eco_refactor.llm_router import LlmRouter, infer_vendor_from_model_name, load_dotenv_file
+from jlc_eco_refactor.llm_router import (
+    LlmRouter, infer_vendor_from_model_name, load_dotenv_file, load_model_configs, usable_api_key,
+)
 from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg, render_markdown_report
 
 
@@ -22,7 +27,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     # 1. doctor: 检查嘉立创EDA桥接与半离线模式状态
-    sub.add_parser("doctor", help="检查嘉立创EDA专业版 CLI 桥接连通性与半离线模式状态")
+    doctor = sub.add_parser("doctor", help="检查 Python、嘉立创 EDA 客户端和模型配置")
+    doctor.add_argument("--models-config", type=Path, help="检查指定的 JSON，默认查找 models.local.json")
 
     # 2. validate: 校验 .eprj3 源文件格式完整性
     p_val = sub.add_parser("validate", help="调用 lceda-pro format validate 校验 .eprj3 工程源文件")
@@ -76,13 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv_file()
     parser = build_parser()
     args = parser.parse_args(argv)
-    bridge = LcedaCliBridge()
-
     if args.command == "doctor":
-        doc = bridge.doctor()
-        mode = bridge.ensure_half_offline_mode()
-        print(json.dumps({"ok": True, "doctor": doc, "mode": mode}, ensure_ascii=False, indent=2))
-        return 0
+        return run_doctor(args.models_config)
+
+    bridge = LcedaCliBridge()
 
     if args.command == "validate":
         reports = bridge.validate_eprj3_sources(args.project)
@@ -115,8 +118,9 @@ def main(argv: list[str] | None = None) -> int:
                     dry_run=args.dry_run, use_offline_heuristic=args.offline_heuristic,
                     decision_file=args.decision_file, datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet,
                 )
-        except ValueError as exc:
-            parser.error(str(exc))
+        except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
+            print(agent.router.redact(str(exc)), file=sys.stderr)
+            return 1
         md = render_markdown_report(report)
         if args.report_out:
             out_md = Path(args.report_out)
@@ -134,6 +138,51 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report.rolled_back else 0
 
     return 0
+
+
+def run_doctor(models_config: Path | None) -> int:
+    python_ok = sys.version_info >= (3, 10)
+    bridge = LcedaCliBridge()
+    executable = shutil.which(bridge.executable)
+    edi = {"status": "missing", "hint": "安装 lceda-pro，并加入 PATH 或设置 LCEDA_PRO_BIN"}
+    mode = None
+    if executable:
+        try:
+            info = bridge.doctor()
+        except (OSError, LcedaCliError, TimeoutExpired):
+            edi = {"status": "unavailable", "hint": "启动嘉立创 EDA 专业版并启用半离线模式"}
+        else:
+            try:
+                mode = bridge.ensure_half_offline_mode()
+            except (OSError, LcedaCliError, TimeoutExpired):
+                edi = {"status": "mode_unsupported", "hint": "切换为半离线模式后重试"}
+            else:
+                if info.get("versionMatch") is False:
+                    edi = {"status": "version_mismatch", "hint": "更新 lceda-pro，使它与客户端版本一致"}
+                else:
+                    edi = {"status": "ready"}
+                    if mode.upper() == "OFFLINE":
+                        edi["hint"] = "本地格式校验可用。实时系统库换料请切换为半离线模式"
+    models = {"status": "optional", "hint": "宿主计划无需云端 Key。云端可复制 models.example.json 或使用 .env"}
+    candidates = (Path.cwd() / "models.local.json", Path(__file__).resolve().parents[2] / "models.local.json")
+    config = models_config or next((p for p in candidates if p.is_file()), None)
+    if config is not None:
+        try:
+            entries = load_model_configs(config)
+        except ValueError as exc:
+            models = {"status": "invalid", "hint": str(exc)}
+        else:
+            configured = sum(usable_api_key(e.api_key) for e in entries)
+            models = {"status": "valid", "entries": len(entries), "credentials_configured": configured}
+    elif usable_api_key(os.environ.get("LLM_API_KEY", "").strip()):
+        models = {"status": "environment", "credentials_configured": 1}
+
+    ok = python_ok and edi["status"] == "ready" and models["status"] != "invalid"
+    print(json.dumps({
+        "ok": ok, "python": {"version": ".".join(map(str, sys.version_info[:3])), "required": ">=3.10"},
+        "lceda_pro": executable, "doctor": edi, "mode": mode, "models": models,
+    }, ensure_ascii=False, indent=2))
+    return 0 if ok else 1
 
 
 def _build_router_from_args(args: argparse.Namespace) -> LlmRouter:

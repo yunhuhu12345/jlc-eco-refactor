@@ -93,6 +93,15 @@ class TestHtmlReports(unittest.TestCase):
                        "Extended Part", "0.6061%", *RISK_CODES):
             self.assertIn(phrase, page)
 
+    def test_host_audit_has_explicit_channel_without_fake_zero_cost(self):
+        report = replace(make_report(), llm_audit={
+            "mode": "agent_host_ask", "host": "Codex", "latency_ms": 0, "estimated_cost_cny": 0,
+        })
+        page = render_html_report(report)
+        self.assertIn("宿主直驱 · Codex", page)
+        self.assertNotIn("¥0.000000", page)
+        self.assertNotIn(">0 ms<", page)
+
     def test_dry_run_and_rollback_are_distinct_from_actual_success(self):
         report = make_report()
         preview = render_html_report(replace(report, dry_run=True))

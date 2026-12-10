@@ -121,7 +121,56 @@ def _audit_time(audit: dict) -> str:
     return moment.astimezone(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M UTC+8")
 
 
-def render_matrix_html(matrix_path: Path, logs_dir: Path, output_dir: Path | None = None) -> str:
+def _cloud_results(directory: Path, output_dir: Path) -> str:
+    panels = []
+    for path in sorted(directory.glob("*/run.json"), reverse=True):
+        parent = path.parent.resolve()
+        if not parent.is_relative_to(directory.resolve()) or not path.resolve().is_relative_to(parent):
+            continue
+        try:
+            batch = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(batch, dict) or not isinstance(batch.get("results"), list):
+            continue
+        rows = []
+        for row in batch["results"]:
+            if not isinstance(row, dict):
+                continue
+            audit = row.get("audit") if isinstance(row.get("audit"), dict) else {}
+            gates = row.get("gates") if isinstance(row.get("gates"), dict) else {}
+            errors = row.get("format_errors")
+            checks = [f"格式 Error={errors}"] if type(errors) is int else []
+            for key, label in (("sch_error_count", "ERC"), ("pcb_violation_count", "DRC"),
+                               ("pcb_ratline_count", "飞线")):
+                values = gates.get(key)
+                if isinstance(values, list) and len(values) == 2:
+                    checks.append(f"{label} {values[0]}→{values[1]}")
+            status = {"PASS": "通过", "FAIL": "未通过", "ERROR": "调用失败",
+                      "PREVIEW": "预演", "NO_CHANGES": "无变更"}.get(str(row.get("status")), "—")
+            evidence = "".join(
+                _link(_archive_file(parent, _safe_path(str(row.get(key) or ""), suffix)), output_dir, label)
+                for key, suffix, label in (("report", ".html", "HTML 报告"), ("log", ".json", "审计 JSON"))
+            )
+            duration, tokens, cost = (audit.get(key) for key in ("latency_ms", "total_tokens", "estimated_cost_cny"))
+            readings = [f"{duration} ms" if type(duration) in (int, float) else "—",
+                        f"{tokens} Token" if type(tokens) is int else "—",
+                        f"¥{cost:.6f}" if type(cost) in (int, float) else "—"]
+            rows.append((text(row.get("vendor")), text(audit.get("model_returned") or row.get("model_requested")),
+                         text(" / ".join(readings)), text(row.get("written")),
+                         text((" / ".join(checks)) or row.get("error")), text(status),
+                         f'<div class="evidence">{evidence or "—"}</div>'))
+        when = _audit_time(batch)
+        label = f"{text(batch.get('project'))} · {text(when)}"
+        panels.append(f'<section class="panel"><h2>云端批次 · {label}</h2>'
+                      + table(("厂商", "模型", "耗时 / 用量 / 估算", "写入", "门禁", "结果", "证据"),
+                              rows, classes="matrix") + "</section>")
+    return "".join(panels)
+
+
+def render_matrix_html(
+    matrix_path: Path, logs_dir: Path, output_dir: Path | None = None, cloud_dir: Path | None = None,
+) -> str:
     """Render the Markdown archive and enrich its rows using their exact linked log."""
     matrix_path = matrix_path.resolve()
     logs_dir = logs_dir.resolve()
@@ -164,8 +213,11 @@ def render_matrix_html(matrix_path: Path, logs_dir: Path, output_dir: Path | Non
         f'<p class="note">{text(_plain(line.lstrip("> ")))}</p>'
         for line in summary.splitlines() if line.startswith(">") and "差异" in line
     )
-    demo = _archive_file(output_dir, PurePosixPath("demo_report_case5.html"))
-    links = _link(matrix_path, output_dir, "归档矩阵") + (" · " + _link(demo, output_dir, "Case 5 审计示例") if demo else "")
+    links = " · ".join(filter(None, (
+        _link(matrix_path, output_dir, "归档矩阵"),
+        _link(_archive_file(matrix_path.parent, PurePosixPath("demo_report_case5.html")), output_dir, "Case 5 审计"),
+        _link(_archive_file(matrix_path.parent, PurePosixPath("demo_report_case6_4layer.html")), output_dir, "Case 6 审计"),
+    )))
     stats = (
         ("已通过厂商", f"{passed} / {total}",
          f'<progress class="progress" max="{text(total)}" value="{text(passed)}" aria-label="厂商验收进度"></progress>'),
@@ -187,6 +239,7 @@ def render_matrix_html(matrix_path: Path, logs_dir: Path, output_dir: Path | Non
                 rows, classes="matrix")
         + notes + "</section>"
         + (f'<section class="panel"><h2>待续测厂商</h2><ul class="pending">{waiting}</ul></section>' if pending else "")
+        + _cloud_results(cloud_dir or matrix_path.parent / "cloud_runs", output_dir)
         + "</main>"
     )
     return html_page("多模型兼容矩阵 · jlc-eco", content)
@@ -197,9 +250,10 @@ def main(argv: list[str] | None = None) -> int:
     benchmarks = REPO_ROOT / "benchmarks"
     parser.add_argument("--matrix", type=Path, default=benchmarks / "COMPATIBILITY_MATRIX.md")
     parser.add_argument("--logs-dir", type=Path, default=benchmarks / "logs")
+    parser.add_argument("--cloud-dir", type=Path, help="云端批次目录，默认读取归档矩阵旁的 cloud_runs")
     parser.add_argument("--output", type=Path, default=benchmarks / "dashboard.html")
     args = parser.parse_args(argv)
-    page = render_matrix_html(args.matrix, args.logs_dir, args.output.parent)
+    page = render_matrix_html(args.matrix, args.logs_dir, args.output.parent, args.cloud_dir)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(page, encoding="utf-8", newline="\n")
     print(args.output.resolve().as_posix())

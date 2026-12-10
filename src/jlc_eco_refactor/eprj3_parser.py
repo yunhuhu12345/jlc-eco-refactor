@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+from uuid import uuid4
 from typing import Any
 
 
@@ -476,8 +477,14 @@ class ProjectSnapshot:
         self.backup_root.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         self.before_digest = self.compute_tree_digest(self.project_dir)
-        dest = self.backup_root / f"{self.project_dir.name}_{ts}"
-        shutil.copytree(self.project_dir, dest)
+        dest = self.backup_root / f"{self.project_dir.name}_{ts}_{uuid4().hex[:8]}"
+        try:
+            shutil.copytree(self.project_dir, dest)
+            if self.compute_tree_digest(dest) != self.before_digest:
+                raise RuntimeError("创建快照期间工程内容发生变化，请保存后重试")
+        except (OSError, RuntimeError):
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
         self.snapshot_dir = dest
         return dest
 
@@ -485,11 +492,33 @@ class ProjectSnapshot:
         """将 `.eprj3` 工程目录原子回滚至快照状态，并校验 SHA-256 指纹一致性."""
         if self.snapshot_dir is None or not self.snapshot_dir.exists():
             raise RuntimeError("尚未创建有效快照，无法执行回滚")
-        if self.project_dir.exists():
-            shutil.rmtree(self.project_dir)
-        shutil.copytree(self.snapshot_dir, self.project_dir)
-        restored_digest = self.compute_tree_digest(self.project_dir)
-        return restored_digest == self.before_digest
+        if self.compute_tree_digest(self.snapshot_dir) != self.before_digest:
+            raise RuntimeError("快照校验失败，原工程保留，未执行替换")
+        # Both renames use a staging area beside the project. Keep the verified
+        # backup until the caller has confirmed that recovery succeeded.
+        staging = self.project_dir.parent / f".jlc_restore_{uuid4().hex}"
+        staging.mkdir()
+        restored = staging / "restored"
+        displaced = staging / "displaced"
+        try:
+            shutil.copytree(self.snapshot_dir, restored)
+            if self.compute_tree_digest(restored) != self.before_digest:
+                raise RuntimeError("回滚副本校验失败")
+            if self.project_dir.exists():
+                self.project_dir.rename(displaced)
+            try:
+                restored.rename(self.project_dir)
+            except OSError:
+                if displaced.exists():
+                    displaced.rename(self.project_dir)
+                raise
+            if displaced.exists():
+                shutil.rmtree(displaced)
+            return self.compute_tree_digest(self.project_dir) == self.before_digest
+        finally:
+            # If both renames failed, preserve the original bytes in displaced.
+            if not displaced.exists():
+                shutil.rmtree(staging, ignore_errors=True)
 
     def cleanup(self) -> None:
         """确认重构与 DRC 校验通过后，可按需清理临时快照释放磁盘."""
