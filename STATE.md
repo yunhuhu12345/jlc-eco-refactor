@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 第三方六层板首轮压测（2026-12-10）
+
+- ESP32-S3-PIE 副本实写 R10 C14675 → C25803，预计省 ¥20。格式 0 Error，三页 ERC 0→0，PCB1 DRC 6→5、飞线 0→0，PCB2 字节相同。63 个器件位置、304 个 PCB 焊盘网络、走线、过孔和七片覆铜保持一致。四处局部泪滴由 EDA 同步时重新生成。
+- 全板预演 118.95 → 45.51 秒。复用会话索引、跳过未取得源引脚几何的旧符号、对独立 PCB 分开校核。Windows 目录锁回滚采用逐文件恢复，故障注入后核对全部 8 个文件 SHA-256 一致。
+- 78 项离线单测通过。六层项目按 GPL 3.0 单独存放。 [脱敏报告](./benchmarks/report_6layer_esp32_s3_pie.md)
+
 ## v0.4 终极封板与 10/10 全员真云端 API 大满贯（2026-12-10）
 
 - **10 / 10 全球模型厂商真云端 API 全通过**：新增 OpenAI 兼容 SSE 流式接收（彻底消除 Cloudflare 100s 非流式 524 超时）与 HTTP 400 `temperature` / `stream_options` 自动剥离重试（兼容 Kimi 等推理模型），66 项单元测试全绿。全部 10 家立项申报厂商（Anthropic `claude-opus-5.5`、阿里云 `qwen4-max`、OpenAI `gpt-6.2-sol`、DeepSeek `deepseek-v4.1-flash`、xAI `grok-4.7-build`、MiniMax `MiniMax-M4`、字节跳动 `doubao-seed-evolving`、月之暗面 `kimi-k3.1-pro`、Google `gemini-4-neon`、智谱 `glm-5.4`）均在统一 `v0.4` 基线与 `Case 6` 双页四层 0-DRC 板上通过真云端 API 推理 + 实际写入回读 + 三道护栏（`C3/C4/R1`）+ `ERC/PCB DRC/飞线 0→0` 闭环，其中 `deepseek-v4.1-flash` 仅耗 `41.5 s` / **¥0.062** 即实现 ¥40 换料费节省。全部 10 份脱敏 HTML 报告与审计 JSON 已归档至 `benchmarks/v0.4_cloud_10of10/`（零 Key 泄露核验通过），详见 [v0.4 10/10 兼容矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) 与 [离线看板](./benchmarks/dashboard.html)。另同步归档了 Google (`Gemini 4 Neon`) 与 Anthropic (`Claude Sonnet 5.5`) 的 `v0.4` Case 6 宿主直驱实测记录。

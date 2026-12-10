@@ -154,6 +154,10 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 
 v0.4 在 Case 6 副本明确给定 VIN_BUS = 12 V ±5%（`--rail-max VIN_BUS=12.6`），跨页回读确认 C1 → C14663、C5 → C15849，整板消除两个扩展 SKU，预计省 ¥40。C3 保留 C0G，C4 保留钽电容，R1 保留 ±0.05% 精度，主动少省 ¥20。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。未提供输入规格时暂缓 C1。 [当前 HTML](./benchmarks/demo_report_case6_4layer.html) · [v0.2 历史专项报告](./benchmarks/report_openai_case6_4layer.md)
 
+### 第三方六层板实战
+
+在 GPL 3.0 的 ESP32-S3-PIE 副本上验证三页、两 PCB 文档和 63 件器件。宿主实写 R10，预计省 ¥20。五个源文件零格式错误，三页 ERC 0→0，主板 PCB DRC 6→5、飞线 0→0。使用保留覆铜模式后，七个铜区的填充、走线、过孔、器件位置和焊盘网络一致。EDA 重生了邻近的四处泪滴，详见报告。另在实际写入后注入料号矛盾并验证 8 个文件的 SHA-256 全部恢复。 [六层实测与复现](./benchmarks/report_6layer_esp32_s3_pie.md)
+
 ### 10 / 10 全球模型厂商同版本（`v0.4`）真云端 API 全通过实测榜
 
 全部 10 家立项申报厂商均在同一 `v0.4` 代码基线与同一 `Case 6` 双页四层板上完成 **真云端 API 推理 + 实际写入回读 + `ERC / PCB DRC / 飞线 0→0`** 闭环（[完整 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史 6/10 归档](./benchmarks/COMPATIBILITY_MATRIX.md)）：
