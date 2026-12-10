@@ -126,7 +126,7 @@ class TestCliBridgeHelpers(unittest.TestCase):
 
             with patch.dict(os.environ, {**fake_env, "LCEDA_PRO_BIN": str(legacy_exe)}, clear=True):
                 explicit_env = LcedaCliBridge._resolve_executable(None)
-                self.assertEqual(Path(explicit_env).resolve(), legacy_exe.resolve())
+                self.assertEqual(Path(explicit_env).resolve(), modern_exe.resolve())
 
 
 if __name__ == "__main__":

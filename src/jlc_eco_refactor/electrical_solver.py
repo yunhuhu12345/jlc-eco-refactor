@@ -292,7 +292,17 @@ def _capacitor_dielectric(properties: dict[str, Any]) -> tuple[str | None, str |
     )
 
 
-def _capacitor_tolerance(properties: dict[str, Any]) -> float | None:
+def polarized_capacitor(properties: dict[str, Any], footprint: str = "") -> bool:
+    fields = ("Supplier Footprint", "FootprintName", "Package", "Description",
+              "LCSC Part Name", "Manufacturer Part", "Component Type")
+    text = " ".join([footprint, *(str(properties.get(k) or "") for k in fields)])
+    return bool(re.search(
+        r"tantalum|electrolytic|钽电容|鉭電容|铝电解|鋁電解|(?<![a-z])case[-_ ]?[abcd](?![a-z])",
+        text, re.IGNORECASE,
+    ))
+
+
+def _part_tolerance(properties: dict[str, Any]) -> float | None:
     for field in ("Tolerance", "LCSC Part Name", "Description"):
         tolerance = parse_tolerance_pct(str(properties.get(field) or ""))
         if tolerance is not None:
@@ -317,6 +327,9 @@ def verify_candidate_safety(
 
     cand_pkg = str(candidate_props.get("Supplier Footprint") or "").strip()
     exp_pkg = expected_footprint.strip()
+    if component_kind == "capacitor" and polarized_capacitor(original_props or {}, exp_pkg):
+        return SafetyCheckResult(False, "有极性电容需保留原料并人工核对极性、封装及 ESR。",
+                                 code="POLARIZED_CAP_PROTECTED")
     if exp_pkg and cand_pkg and exp_pkg not in cand_pkg and cand_pkg not in exp_pkg:
         return SafetyCheckResult(False, f"封装不匹配: 期望 {exp_pkg}, 候选为 {cand_pkg}")
 
@@ -368,8 +381,8 @@ def verify_candidate_safety(
                 )
 
             if role in _PRECISION_CAPACITOR_ROLES:
-                original_tol = _capacitor_tolerance(original_props)
-                candidate_tol = _capacitor_tolerance(candidate_props)
+                original_tol = _part_tolerance(original_props)
+                candidate_tol = _part_tolerance(candidate_props)
                 if original_tol is not None and original_tol <= 5 and (candidate_tol is None or candidate_tol > 5):
                     return SafetyCheckResult(
                         False,
@@ -398,6 +411,12 @@ def verify_candidate_safety(
                 False,
                 f"阻值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
             )
+        original_tol = _part_tolerance(original_props or {})
+        if original_tol is not None and original_tol <= 1:
+            candidate_tol = _part_tolerance(candidate_props)
+            if candidate_tol is None or candidate_tol > original_tol:
+                return SafetyCheckResult(False, f"原电阻精度 ±{original_tol:g}%，候选精度未知或更宽。",
+                                         code="TOLERANCE_DOWNGRADE_BLOCKED")
         if role in ("feedback_divider", "current_sense", "precision_ref"):
             tol = parse_tolerance_pct(str(candidate_props.get("Tolerance") or ""))
             if tol is None or tol > 1.0 + 1e-6:

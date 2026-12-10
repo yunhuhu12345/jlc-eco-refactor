@@ -36,6 +36,7 @@ from jlc_eco_refactor.electrical_solver import (
     solve_feedback_divider,
     SafetyCheckResult,
     verify_candidate_safety,
+    polarized_capacitor,
 )
 from jlc_eco_refactor.eprj3_parser import (
     ComponentNode,
@@ -769,19 +770,20 @@ class EcoRefactorAgent:
         actions: list[PlannedAction] = []
         for resistor, new_label in ((top, sol.r_top_label), (bottom, sol.r_bot_label)):
             pkg = _extract_smd_size(resistor.footprint) or "0603"
-            candidate = self._find_verified_basic_resistor(
+            candidate, blocked = self._find_verified_basic_resistor(
                 session_id=session_id,
                 target_value_label=new_label,
                 footprint=pkg,
                 role="feedback_divider",
+                original_props=resistor.raw_properties,
             )
             if candidate is None:
                 risks.append(
                     InterceptedRisk(
                         designator=resistor.designator,
-                        code="DIVIDER_PART_UNAVAILABLE",
+                        code=blocked.code if blocked else "DIVIDER_PART_UNAVAILABLE",
                         severity="HIGH",
-                        message=f"未找到 {new_label} ±1% ({pkg}) 基础库电阻，已拦截联动平替。",
+                        message=blocked.reason if blocked else f"未找到 {new_label} ±1% ({pkg}) 基础库电阻，已拦截联动平替。",
                         recommendation=f"请人工核对 {new_label} ±1% ({pkg}) 电阻和输出电压。",
                     )
                 )
@@ -851,6 +853,13 @@ class EcoRefactorAgent:
             role = str(role_info.get("role") or ("decoupling" if is_cap else "general_passive"))
             pin_v = [rail_voltages[n] for n in comp.pin_nets.values() if n in rail_voltages]
             rail_v = max([float(role_info.get("max_voltage_v") or 0.0), *pin_v, 3.3])
+            if is_cap and polarized_capacitor(comp.raw_properties, comp.footprint):
+                risks.append(InterceptedRisk(
+                    designator=comp.designator, code="POLARIZED_CAP_PROTECTED", severity="HIGH",
+                    message="保留有极性电容，自动更换介质可能改变 ESR 与环路稳定性。",
+                    recommendation="人工核对极性、焊盘、纹波电流及稳压器 ESR 要求。",
+                ))
+                continue
             pkg = _extract_smd_size(comp.footprint)
             if not pkg:
                 continue
@@ -936,13 +945,19 @@ class EcoRefactorAgent:
                 if res_ohm is None:
                     continue
                 val_label = format_resistance_label(res_ohm)
-                cand = self._find_verified_basic_resistor(
+                cand, blocked = self._find_verified_basic_resistor(
                     session_id=session_id,
                     target_value_label=val_label,
                     footprint=pkg,
                     role=role,
+                    original_props=comp.raw_properties,
                 )
                 if cand is None:
+                    if blocked:
+                        risks.append(InterceptedRisk(
+                            designator=comp.designator, code=blocked.code, severity="HIGH",
+                            message=blocked.reason, recommendation="保留原料或选用相同或更高精度的电阻。",
+                        ))
                     continue
                 c_props = cand["otherProperty"]
                 planned.append(
@@ -1024,7 +1039,9 @@ class EcoRefactorAgent:
         target_value_label: str,
         footprint: str,
         role: str,
-    ) -> dict[str, Any] | None:
+        original_props: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, SafetyCheckResult | None]:
+        blocked = None
         queries = [
             f"{target_value_label} {footprint} 1%",
             f"{target_value_label}Ω {footprint}",
@@ -1044,10 +1061,13 @@ class EcoRefactorAgent:
                     expected_footprint=footprint,
                     expected_value_str=target_value_label,
                     candidate_props=props,
+                    original_props=original_props,
                 )
                 if chk.passed:
-                    return item
-        return None
+                    return item, None
+                if chk.code:
+                    blocked = chk
+        return None, blocked
 
 
 def _dynamic_chip_knowledge(

@@ -188,37 +188,53 @@ class LcedaCliBridge:
         except OSError:
             return False
 
-    @classmethod
-    def _resolve_executable(cls, explicit: str | None) -> str:
-        if explicit:
-            return shutil.which(explicit) or explicit
-        env_bin = os.environ.get("LCEDA_PRO_BIN", "").strip()
-        if env_bin:
-            return shutil.which(env_bin) or env_bin
+    @staticmethod
+    def _windows_install_dirs():
+        if os.name != "nt":
+            return
+        import winreg
 
-        candidates: list[str] = []
-        seen: set[str] = set()
-        for entry in os.environ.get("PATH", "").split(os.pathsep):
-            entry = entry.strip().strip('"')
-            if not entry:
-                continue
+        for hive, key in (
+            (winreg.HKEY_CURRENT_USER, "Environment"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        ):
             try:
-                found = shutil.which("lceda-pro", path=entry)
+                with winreg.OpenKey(hive, key) as handle:
+                    value, _ = winreg.QueryValueEx(handle, "Path")
+                yield from os.path.expandvars(value).split(";")
             except OSError:
                 continue
-            if not found:
-                continue
-            key = os.path.normcase(os.path.abspath(found))
-            if key not in seen:
-                seen.add(key)
-                candidates.append(found)
+        yield r"D:\lceda-pro"
+        yield r"C:\lceda-pro"
+        yield r"C:\Program Files\lceda-pro"
+        if local := os.environ.get("LOCALAPPDATA"):
+            yield os.path.join(local, "Programs", "lceda-pro")
 
-        for cand in candidates:
-            if cls._has_cli_docs(cand):
-                return cand
-        if candidates:
-            return candidates[0]
-        return shutil.which("lceda-pro") or "lceda-pro"
+    @classmethod
+    def _resolve_executable(cls, explicit: str | None) -> str:
+        from itertools import chain
+
+        fallback = None
+        for hint in (explicit, os.environ.get("LCEDA_PRO_BIN")):
+            if hint and (found := shutil.which(hint.strip().strip('"'))):
+                if cls._has_cli_docs(found):
+                    return found
+                fallback = fallback or found
+
+        seen = set()
+        for entry in chain(os.get_exec_path(), cls._windows_install_dirs()):
+            directory = entry.strip().strip('"')
+            key = os.path.normcase(directory)
+            if not directory or key in seen:
+                continue
+            seen.add(key)
+            # Use an absolute path so Windows cannot prepend the current directory.
+            found = shutil.which(os.path.join(directory, "lceda-pro"))
+            if found:
+                if cls._has_cli_docs(found):
+                    return found
+                fallback = fallback or found
+        return fallback or explicit or os.environ.get("LCEDA_PRO_BIN") or "lceda-pro"
 
     @staticmethod
     def _build_subprocess_env(base_env: dict[str, str] | None = None) -> dict[str, str]:

@@ -123,10 +123,10 @@ class TestDatasheetExtractor(unittest.TestCase):
             ComponentNode("r1", "R1", "Sch", "P1", footprint="0603", pin_nets={"1": "VOUT_3V3", "2": "FB"}),
             ComponentNode("r2", "R2", "Sch", "P1", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
         ]
-        agent._find_verified_basic_resistor = Mock(return_value={
+        agent._find_verified_basic_resistor = Mock(return_value=({
             "libraryUuid": "system", "name": "basic resistor",
             "otherProperty": {"Supplier Part": "C123", "JLCPCB Part Class": "Basic Part"},
-        })
+        }, None))
         for en_voltage in (12.0, 3.3):
             with self.subTest(en_voltage=en_voltage):
                 actions, risks, dividers = [], [], []

@@ -116,7 +116,7 @@ class TestLlmAndAgent(unittest.TestCase):
         agent._find_verified_basic_resistor = Mock()
         for lower_candidate in (resistor_candidate, None):
             with self.subTest(both_available=lower_candidate is not None):
-                agent._find_verified_basic_resistor.side_effect = [resistor_candidate, lower_candidate]
+                agent._find_verified_basic_resistor.side_effect = [(resistor_candidate, None), (lower_candidate, None)]
                 planned, risks, dividers = [], [], []
                 agent._plan_chip_swap(
                     session_id="test", components=parts, decision=decision, req=parse_chip_swap_arg("U1:C89358"),
