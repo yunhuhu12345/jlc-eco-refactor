@@ -152,7 +152,7 @@ class PreflightTest(unittest.TestCase):
             for vendor in ("A", "B")
         ]}), encoding="utf-8")
         drc = DrcSnapshot(0, 0, [], 0, [])
-        report = Mock(before_drc=drc, after_drc=drc, planned_actions=[1], rolled_back=False, dry_run=False,
+        report = Mock(before_drc=drc, after_drc=drc, verified_actions=[1], planned_actions=[1], rolled_back=False, dry_run=False,
                       format_validation=[{"errors": 0}], smt_savings={}, llm_audit={})
         with patch.object(run_benchmark, "REPO_ROOT", self.root), patch.object(run_benchmark, "LcedaCliBridge"), \
                 patch.object(run_benchmark, "EcoRefactorAgent") as agent, \

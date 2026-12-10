@@ -859,6 +859,7 @@ for (const r of replacements) {
     primitiveId: finalPrimId
   });
   applied.push({
+    schematicName: r.schematicName, pageName: r.pageName,
     designator: r.designator,
     primitiveId: finalPrimId,
     uniqueId: after?.value?.properties?.['Unique ID'] || '',

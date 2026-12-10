@@ -37,7 +37,7 @@ RISK_CODES = (
 
 
 def make_report() -> RefactorReport:
-    return RefactorReport(
+    report = RefactorReport(
         project_name=PAYLOAD, project_dir="D:/test", dry_run=False, rolled_back=False,
         llm_audit={"vendor": PAYLOAD, "model_returned": "gpt-test", "latency_ms": 14.23,
                    "prompt_tokens": 120, "completion_tokens": 40, "total_tokens": 160,
@@ -63,6 +63,9 @@ def make_report() -> RefactorReport:
                                "before": {"x": 10, "y": 20, "rotation": 0, "layer": 1},
                                "after": {"x": 10, "y": 20, "rotation": 0, "layer": 1}}],
     )
+
+    report.verified_actions = list(report.planned_actions)
+    return report
 
 
 class TestHtmlReports(unittest.TestCase):

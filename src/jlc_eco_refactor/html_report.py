@@ -193,9 +193,9 @@ def _placement(values: dict) -> str:
 
 def render_html_report(report: RefactorReport, *, user_query: str = "", explanation_zh: str = "") -> str:
     """Render an offline UTF-8 audit page for a completed, previewed or rolled-back run."""
-    actions = report.planned_actions
+    actions = report.planned_actions if report.dry_run else report.verified_actions
     fee = report.smt_savings.get("estimated_saved_feeder_fee_cny", 0)
-    compared = not report.dry_run and bool(actions) and (
+    compared = not report.dry_run and bool(report.planned_actions) and (
         not report.rolled_back or report.before_drc is not report.after_drc
     )
     if report.rolled_back:
@@ -301,5 +301,7 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
     parts.append(_section("模型与审计元数据", '<dl class="meta">' + "".join(
         f"<div><dt>{text(label)}</dt><dd>{value}</dd></div>" for label, value in metadata
     ) + "</dl>"))
+    for title, rows in report.coverage.items():
+        parts.append(_section(title, "<ul>" + "".join(f"<li>{text(row)}</li>" for row in rows) + "</ul>"))
     parts.append("</main>")
     return html_page(f"{report.project_name} · ECO 审计报告", "\n".join(parts))

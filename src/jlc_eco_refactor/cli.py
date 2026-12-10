@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ask = sub.add_parser("ask", help="根据自然语言需求规划并执行工程降本与芯片平替")
     p_ask.add_argument("project", help="目标 .eprj3 工程目录或索引文件路径")
-    p_ask.add_argument("question", help="自然语言工程需求")
+    p_ask.add_argument("question", help="自然语言工程需求，例如 只检查 R12、只替换 R12 或 全板降本")
     p_ask.add_argument("--plan-file", type=Path, help="宿主生成的执行计划 JSON")
 
     for action in (p_ref, p_ask):

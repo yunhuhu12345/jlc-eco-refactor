@@ -120,6 +120,8 @@ class RefactorReport:
     pcb_placement_checks: list[dict[str, Any]] = field(default_factory=list)
     pcb_rebuilt_pour_count: int = 0
     datasheet_checks: dict[str, DatasheetFacts] = field(default_factory=dict)
+    verified_actions: list[PlannedAction] = field(default_factory=list)
+    coverage: dict[str, list[str]] = field(default_factory=dict)
     explanation_zh: str = ""
 
 
@@ -151,6 +153,46 @@ def _ask_mentions(question: str, digest: dict[str, Any]) -> tuple[set[str], set[
     references = tokens & designators
     targets = {token for token in tokens - references if re.fullmatch(r"C\d{2,}", token)}
     return references, targets
+
+
+def execution_scope(question, digest):
+    references, _ = _ask_mentions(question, digest)
+    if re.search(r"只看|只查|只检查|仅检查|仅评估|只评估|仅预览|不写入|不要修改|inspect.only|dry.run", question, re.I):
+        return "inspect_only", references
+    if references and (re.search(r"只|仅|only", question, re.I) or not re.search(r"全板|整板|这块板", question)):
+        return "target_designators", references
+    if re.search(r"(?:仅|只)(?:替换|处理|更换)", question):
+        raise ValueError("未识别到限定的目标位号")
+    return "full_board", set()
+
+
+def live_bom(info):
+    bom = {}
+    for row in info["components"]:
+        key = (row["schematicName"], row["pageName"], row["designator"])
+        props = row["properties"]
+        if key in bom:
+            raise ValueError(f"整板位号重复: {key}")
+        bom[key] = (props.get("Supplier Part", ""), props.get("JLCPCB Part Class", ""))
+    return bom
+
+
+def reconcile(planned, applied, before, after):
+    expected = {(a.schematic_name, a.page_name, a.designator): a.new_supplier_part for a in planned}
+    actual = {(r["schematicName"], r["pageName"], r["designator"]): r["supplierPart"] for r in applied}
+    if len(expected) != len(planned) or len(actual) != len(applied) or actual != expected:
+        raise ValueError("写入回读与计划的图页、位号、目标料号不符")
+    old, new = live_bom(before), live_bom(after)
+    if old.keys() != new.keys() or {k: new[k][0] for k in new if old[k] != new[k]} != expected:
+        raise ValueError("整板 BOM 出现缺失、额外或错误改动")
+    for a in planned:
+        if new[a.schematic_name, a.page_name, a.designator][1] != a.new_part_class:
+            raise ValueError(f"{a.designator} 回读物料类别不符")
+        def pins(info):
+            return {(ep, net) for net, eps in info["nets"].items() for ep in eps
+                    if ep.startswith(a.designator + ".")}
+        if pins(before) != pins(after) or (a.pin_nets and not pins(after)):
+            raise ValueError(f"{a.designator} 保存后引脚网络不符")
 
 
 def _validate_ask_scope(
@@ -261,6 +303,9 @@ class EcoRefactorAgent:
             library_facts: dict[str, DatasheetFacts] = {}
             explanation_zh = ""
             run_basic_costdown = True
+            scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
+            if scope == "inspect_only":
+                dry_run = True
             if question is not None:
                 decision, llm_audit, library, library_facts = self._plan_ask(
                     session_id, digest, question, plan_file, datasheet, fetch_datasheet,
@@ -317,13 +362,17 @@ class EcoRefactorAgent:
             if run_basic_costdown:
                 self._plan_passive_basic_replacements(
                     session_id=session_id,
-                    components=model.components,
+                    components=[c for c in model.components if scope != "target_designators" or c.designator in allowed],
                     decision=decision,
                     planned=planned,
                     risks=risks,
                     handled_designators=handled_designators,
                 )
 
+            if scope == "target_designators" and any(a.designator not in allowed for a in planned):
+                raise ValueError("写入计划波及授权范围外的位号")
+            verified = []
+            final_info = live_info
             after_drc = before_drc
             fmt_reports: list[dict[str, Any]] = []
             pcb_placement_checks: list[dict[str, Any]] = []
@@ -369,6 +418,12 @@ class EcoRefactorAgent:
                             f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count}, "
                             f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
                         )
+                    readback = self.bridge.inspect_full_project(session_id)
+                    reconcile(planned, exec_res["applied"], live_info, readback)
+                    if readback["drc"] != after_drc:
+                        raise ValueError("保存后 DRC 快照不一致")
+                    verified = list(planned)
+                    final_info = readback
                 except Exception as exc:
                     keep_snapshot = True
                     if created_by_cli:
@@ -393,17 +448,28 @@ class EcoRefactorAgent:
             else:
                 fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
 
+            old_bom, new_bom = live_bom(live_info), live_bom(final_info)
             savings = estimate_smt_fee_savings(
-                [
-                    {
-                        "designator": a.designator,
-                        "old_part_class": a.old_part_class,
-                        "new_part_class": a.new_part_class,
-                        "old_supplier_part": a.old_supplier_part,
-                    }
-                    for a in (planned if not rolled_back else [])
-                ]
+                [dict(old_part_class=a.old_part_class, new_part_class=a.new_part_class,
+                      old_supplier_part=a.old_supplier_part) for a in verified],
+                before_bom=old_bom.values(), after_bom=new_bom.values(),
             )
+            coverage = {k: [] for k in ("已写入", "已保护", "资料不足 / 条件缺失", "类型未覆盖")}
+            for c in model.components:
+                reasons = [r for r in risks if r.designator == c.designator]
+                if any(a.designator == c.designator for a in verified):
+                    category, reason = "已写入", "保存后回读通过"
+                elif reasons:
+                    missing = any("MISSING" in r.code or "UNVERIFIED" in r.code for r in reasons)
+                    category = "资料不足 / 条件缺失" if missing else "已保护"
+                    reason = "；".join(r.message for r in reasons)
+                elif c.part_class == "Basic Part":
+                    category, reason = "已保护", "已是基础库，保留"
+                elif not c.designator.startswith(("R", "C")):
+                    category, reason = "类型未覆盖", "未参与本次自动替换"
+                else:
+                    category, reason = "资料不足 / 条件缺失", "预演、作用域限制或缺少合规候选"
+                coverage[category].append(f"{c.page_name} / {c.designator} · {reason}")
 
             return RefactorReport(
                 project_name=model.project_name,
@@ -412,7 +478,7 @@ class EcoRefactorAgent:
                 rolled_back=rolled_back,
                 llm_audit=llm_audit,
                 rail_voltages=decision.get("rail_voltages") or {},
-                planned_actions=planned,
+                planned_actions=planned, verified_actions=verified, coverage=coverage,
                 intercepted_risks=risks,
                 divider_recalculations=divider_logs,
                 smt_savings=savings,
@@ -1098,7 +1164,7 @@ def render_markdown_report(report: RefactorReport) -> str:
         mode = "Dry-Run 仅预览"
     elif report.rolled_back:
         mode = "已触发事务回滚"
-    elif report.planned_actions:
+    elif (report.planned_actions if report.dry_run else report.verified_actions):
         mode = "已写入并闭环验证"
     else:
         mode = "仅核验，无可写入更改"
@@ -1121,6 +1187,8 @@ def render_markdown_report(report: RefactorReport) -> str:
         "| 网络名称 | 推理工作电压 (V) | 安全电容额定耐压下限 (V) |",
         "| :--- | :---: | :---: |",
     ]
+    for title, rows in report.coverage.items():
+        lines.extend(["", "### " + title, "", *("- " + row for row in rows)])
     if report.explanation_zh:
         lines[2:2] = ["## 工程答复", "", report.explanation_zh.strip(), ""]
     for net, v in sorted(report.rail_voltages.items()):
@@ -1163,8 +1231,8 @@ def render_markdown_report(report: RefactorReport) -> str:
             "| :---: | :--- | :--- | :--- | :--- |",
         ]
     )
-    if report.planned_actions:
-        for a in report.planned_actions:
+    if (report.planned_actions if report.dry_run else report.verified_actions):
+        for a in (report.planned_actions if report.dry_run else report.verified_actions):
             lines.append(
                 f"| `{a.designator}` | `{a.role}` | `{a.old_supplier_part}` `{a.old_value}` ({a.old_part_class}, {a.old_voltage or '-'}) | "
                 f"**`{a.new_supplier_part}`** `{a.new_value}` ({a.new_part_class}, {a.new_voltage or '-'}) | {a.reason} |"

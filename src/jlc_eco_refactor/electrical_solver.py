@@ -483,7 +483,7 @@ def solve_feedback_divider(
     return best[1]
 
 
-def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]]) -> dict[str, Any]:
+def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]], *, before_bom=None, after_bom=None) -> dict[str, Any]:
     """统计将扩展库（Extended Part）替换为嘉立创基础库（Basic Part）后节省的换料费.
 
     注意：嘉立创 SMT 换料费按整板【不同扩展库物料种类（Unique SKU）】计费，同种扩展库贴多个只收一次换料费。
@@ -499,6 +499,9 @@ def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]]) -> dict[str, 
             if sku_key:
                 eliminated_extended_skus.add(sku_key)
 
+    if before_bom is not None and after_bom is not None:
+        eliminated_extended_skus = ({sku for sku, cls in before_bom if sku and cls == "Extended Part"}
+                                    - {sku for sku, cls in after_bom if sku})
     unique_count = len(eliminated_extended_skus)
     saved_cny = round(unique_count * JLC_EXTENDED_FEEDER_FEE_CNY, 2)
     return {

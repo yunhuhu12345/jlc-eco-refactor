@@ -54,7 +54,7 @@ def result_row(report) -> dict:
              for name in counters} if before is not None and after is not None else {}
     errors = sum(f["errors"] for f in report.format_validation) if report.format_validation else None
     passed = errors == 0 and bool(gates) and all(end <= start for start, end in gates.values())
-    written = len(report.planned_actions) if not report.rolled_back and not report.dry_run else 0
+    written = len(report.verified_actions) if not report.rolled_back and not report.dry_run else 0
     if report.rolled_back or not passed:
         status = "FAIL"
     elif report.dry_run:
