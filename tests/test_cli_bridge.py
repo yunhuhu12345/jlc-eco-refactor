@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 import unittest
 
-from jlc_eco_refactor.cli_bridge import _summarize_drc, parse_jlceda_json_netlist
+from jlc_eco_refactor.cli_bridge import (
+    LcedaCliError,
+    _merge_page_netlists,
+    _summarize_drc,
+    _verify_pcb_copper_layers,
+    parse_jlceda_json_netlist,
+)
 
 
 class TestCliBridgeHelpers(unittest.TestCase):
@@ -33,6 +39,35 @@ class TestCliBridgeHelpers(unittest.TestCase):
         self.assertEqual(nets["VIN_24V"], ["C1.1", "U1.3"])
         self.assertEqual(nets["GND"], ["C1.2", "U1.1"])
         self.assertEqual(nets["VOUT_3V3"], ["U1.2"])
+
+    def test_merge_named_nets_from_all_sheets(self) -> None:
+        power = "(\nSYS_3V3\nU2-2 AMS1117-3.3.VOUT Passive\n)\n(\nGND\nU2-1 AMS1117-3.3.GND Passive\n)\n"
+        control = json.dumps({"components": [
+            {"designator": "C5", "pins": {"1": "SYS_3V3", "2": "GND"}},
+        ]})
+        self.assertEqual(
+            _merge_page_netlists([{"protel": power, "jlc": ""}, {"protel": "", "jlc": control},
+                                  {"protel": power, "jlc": ""}]),
+            {"SYS_3V3": ["C5.1", "U2.2"], "GND": ["C5.2", "U2.1"]},
+        )
+
+    def test_four_layer_copper_uses_native_ids_and_rejects_missing_inner_copper(self) -> None:
+        layers = [{"id": i, "type": t} for i, t in
+                  [(1, "SIGNAL"), (15, "PLANE"), (16, "PLANE"), (2, "SIGNAL")]]
+        order = [1, 15, 16, 2]
+        before = {"layers": layers, "pouredLayers": [15, 16], "stackOrder": order}
+        _verify_pcb_copper_layers({
+            "board": "PCB1", "before": before,
+            "after": {**before, "layers": layers[::-1], "pouredLayers": [16, 15]},
+        })
+        for after in (
+            {**before, "pouredLayers": [15]},
+            {**before, "pouredLayers": [15, 16, 3]},
+            {**before, "layers": layers[:2] + layers[3:]},
+            {**before, "stackOrder": [1, 16, 15, 2]},
+        ):
+            with self.assertRaises(LcedaCliError):
+                _verify_pcb_copper_layers({"board": "PCB1", "before": before, "after": after})
 
     def test_drc_error_vs_warning_filtering(self) -> None:
         snap = _summarize_drc(

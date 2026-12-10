@@ -40,6 +40,54 @@ class TestEprj3Parser(unittest.TestCase):
         # a2 属性应保留 ticket=9 的最新值 "1uF"
         self.assertEqual(doc.records[("ATTR", "a2")][1]["value"], "1uF")
 
+    def test_marks_join_across_pages_without_becoming_bom_items(self) -> None:
+        base = Path(".jlc_backups/unit_test_tmp").resolve()
+        base.mkdir(parents=True, exist_ok=True)
+
+        def source(page: str, designator: str, flag_name: str) -> str:
+            records = [
+                ("DOCHEAD", "", {"docType": "SYMBOL", "uuid": "port-symbol"}),
+                ("META", "META", {"docType": 19}),
+                ("DOCHEAD", "", {"docType": "SCH_PAGE", "uuid": page}),
+                ("COMPONENT", "shared-id", {"designator": designator}),
+                ("COMPONENT", "flag", {"x": 50, "y": 30}),
+                ("ATTR", "flag-name", {"parentId": "flag", "key": "Global Net Name", "value": flag_name}),
+                ("COMPONENT", "port", {"x": 50, "y": 40}),
+                ("ATTR", "port-type", {"parentId": "port", "key": "Symbol", "value": "port-symbol"}),
+                ("ATTR", "port-name", {"parentId": "port", "key": "Name", "value": "SYS_3V3"}),
+                ("LINE", "line-1", {"lineGroup": "wire-1", "startX": 10, "startY": 30,
+                                    "endX": 50, "endY": 30}),
+                ("LINE", "line-2", {"lineGroup": "wire-2", "startX": 10, "startY": 40,
+                                    "endX": 50, "endY": 40}),
+            ]
+            return "".join(
+                f'{json.dumps(dict(type=t, id=i, ticket=j))}||{json.dumps(fields)}|\n'
+                for j, (t, i, fields) in enumerate(records, 1)
+            )
+
+        with tempfile.TemporaryDirectory(dir=base) as tmp:
+            project = Path(tmp)
+            sch = project / "sch/Schematic1"
+            sch.mkdir(parents=True)
+            (project / "board.eprj3").write_text("{}", encoding="utf-8")
+            (sch / "Power.esch2").write_text(source("Power", "C1", "GND"), encoding="utf-8")
+            (sch / "Control.esch2").write_text(source("Control", "C2", "GND"), encoding="utf-8")
+            model = load_eprj3_project(project)
+
+        items = [
+            {"schematicName": "Schematic1", "pageName": page, "primitiveId": "shared-id",
+             "designator": ref, "pinCoords": [{"pin": "1", "x": 10, "y": 30},
+                                               {"pin": "2", "x": 10, "y": 40}]}
+            for page, ref in [("Power", "C1"), ("Control", "C2")]
+        ]
+        merge_cli_topology_into_model(model, items)
+        self.assertEqual({c.designator: c.page_name for c in model.components},
+                         {"C1": "Power", "C2": "Control"})
+        self.assertEqual(model.nets, {"GND": ["C1.1", "C2.1"], "SYS_3V3": ["C1.2", "C2.2"]})
+        merge_cli_topology_into_model(model, items, {"AGND": ["C2.1"]})
+        self.assertEqual(model.nets["GND"], ["C1.1"])
+        self.assertEqual(model.nets["AGND"], ["C2.1"])
+
     def test_load_project_and_snapshot_rollback(self) -> None:
         # 在项目同盘(D盘)下创建临时测试区，不写 C 盘
         base_tmp = Path("D:/jlc-eco-refactor/.jlc_backups/unit_test_tmp")

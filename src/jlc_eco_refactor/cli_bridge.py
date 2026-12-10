@@ -75,6 +75,47 @@ CURATED_BASIC_RESISTOR_IDS: tuple[str, ...] = (
 )
 
 
+_JS_OPEN_CANVAS = """
+async function openCanvas(uuid) {
+  const tab = await eda.dmt_EditorControl.openDocument(uuid);
+  if (!tab || await eda.dmt_EditorControl.activateDocument(tab) !== true
+      || await eda.dmt_EditorControl.waitForDocumentReady(tab) !== true
+      || (await eda.dmt_SelectControl.getCurrentDocumentInfo())?.uuid !== uuid) {
+    throw new Error('无法激活文档并等待画布就绪: ' + uuid);
+  }
+}
+
+async function openSchematicPage(page) {
+  await openCanvas(page.uuid);
+  const consistent = await eda.sch_Document.waitForAllDocsConsistent({timeoutMs: 25000});
+  if (!consistent?.ok) throw new Error('原理图图页未达到一致: ' + page.name);
+}
+
+async function readPageErc(schematic, page) {
+  const errors = await eda.sch_Drc.check(true, false, true);
+  if (!Array.isArray(errors)) throw new Error('未取得图页 ERC 明细: ' + page.name);
+  return errors.map(error => ({...error, schematicName: schematic.name, pageName: page.name}));
+}
+"""
+
+
+_JS_PCB_COPPER = """
+async function readCopperLayers() {
+  const layers = await eda.pcb_Layer.getAllLayers();
+  const poured = await eda.pcb_PrimitivePoured.getAll();
+  const stack = await eda.pcb_Layer.getStackup();
+  if (!Array.isArray(layers) || !Array.isArray(poured) || !Array.isArray(stack?.layers)) {
+    throw new Error('无法读取 PCB 铜层');
+  }
+  return {
+    layers: layers.filter(l => l.layerStatus === 1 && ['SIGNAL', 'PLANE'].includes(l.type))
+      .map(l => ({id: l.id, type: l.type})),
+    stackOrder: stack.layers.filter(layer => layer.kind === 'copper').map(layer => layer.layerId),
+    pouredLayers: poured.map(region => region.getState_Layer())
+  };
+}
+"""
+
 _JS_READ_PCB_DRC = """
 async function readPcbDrc() {
   const wasInactive = await eda.pcb_Document.getCalculatingRatlineStatus() === 'inactive';
@@ -305,7 +346,7 @@ class LcedaCliBridge:
 
     def inspect_full_project(self, session_id: str) -> dict[str, Any]:
         """在活跃会话中提取完整图元属性、网表连接拓扑及基线 ERC/DRC 状态."""
-        js = _JS_READ_PCB_DRC + """
+        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + """
 const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
 let proj = null;
 for (let i = 0; i < 40; i++) {
@@ -317,6 +358,7 @@ for (let i = 0; i < 40; i++) {
 if (!proj) throw new Error('当前会话未加载任何工程');
 const projectId = proj.uuid;
 const components = [];
+const pageNetlists = [];
 const schErrors = [];
 const pcbViolations = [];
 let pcbRatlineCount = 0;
@@ -326,11 +368,9 @@ for (const item of (proj.data || [])) {
   const sch = item.schematic;
   if (sch && Array.isArray(sch.page)) {
     for (const page of sch.page) {
-      const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
-      if (tabId) await eda.dmt_EditorControl.waitForDocumentReady(tabId);
-      await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 20000 });
-
+      await openSchematicPage(page);
       const primIds = await eda.sch_PrimitiveComponent.getAllPrimitiveId('part', false);
+      if (!Array.isArray(primIds)) throw new Error('未取得图页器件列表: ' + page.name);
       for (const pid of (primIds || [])) {
         const detail = await eda.sch_SourcePrimitiveComponent.get({
           projectId,
@@ -364,49 +404,32 @@ for (const item of (proj.data || [])) {
           });
         }
       }
-      const pageDrc = await eda.sch_Drc.check(true, false, true);
-      if (Array.isArray(pageDrc)) {
-        for (const d of pageDrc) schErrors.push(d);
-      }
+      const protel = await eda.sch_Netlist.getNetlist('Protel2');
+      const jlc = await eda.sch_Netlist.getNetlist('JLCEDA');
+      pageNetlists.push({protel, jlc});
+      schErrors.push(...await readPageErc(sch, page));
     }
   }
   if (item.pcb && item.pcb.uuid) {
-    const pcbTab = await eda.dmt_EditorControl.openDocument(item.pcb.uuid);
-    if (!pcbTab || !await eda.dmt_EditorControl.waitForDocumentReady(pcbTab)) {
-      throw new Error('PCB 基线文档未就绪: ' + item.pcb.uuid);
-    }
+    await openCanvas(item.pcb.uuid);
     const pcbDrc = await readPcbDrc();
     pcbViolations.push(...pcbDrc.violations);
     pcbRatlineCount += pcbDrc.ratlineCount;
   }
 }
 
-// 重新激活第一张原理图页读取 Protel2 按网络分组的标准网表与 JLCEDA JSON 网表
-let rawProtelNetlist = '';
-let rawNetlist = '';
-const firstBoard = (proj.data || []).find(d => d.itemType === 'Board' && d.schematic?.page?.length);
-if (firstBoard) {
-  const tId = await eda.dmt_EditorControl.openDocument(firstBoard.schematic.page[0].uuid);
-  if (tId) await eda.dmt_EditorControl.waitForDocumentReady(tId);
-  rawProtelNetlist = await eda.sch_Netlist.getNetlist('Protel2');
-  rawNetlist = await eda.sch_Netlist.getNetlist('JLCEDA');
-}
-
 return {
   projectId,
   projectName: proj.friendlyName || proj.name,
   components,
-  rawProtelNetlist,
-  rawNetlist,
+  pageNetlists,
   schErrors,
   pcbViolations,
   pcbRatlineCount
 };
 """
         data = self.invoke_js(session_id, js, timeout_ms=90000)
-        nets = parse_protel2_netlist(str(data.get("rawProtelNetlist") or ""))
-        if not nets:
-            nets = parse_jlceda_json_netlist(str(data.get("rawNetlist") or ""))
+        nets = _merge_page_netlists(data["pageNetlists"])
         drc = _summarize_drc(data["schErrors"], data["pcbViolations"], data["pcbRatlineCount"])
         return {
             "projectId": data["projectId"],
@@ -519,10 +542,11 @@ return (geometry?.pins || []).map(pin => [String(pin.pinNumber ?? ''), String(pi
 
         `replacements` 每项包含: `schematicName`, `pageName`, `primitiveId`, `libraryUuid`, `name`, `designator`.
         """
-        js = _JS_READ_PCB_DRC + """
+        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + _JS_PCB_COPPER + """
 const { projectId, replacements, syncPcb } = __CLI__.args;
 const applied = [];
 const pcbPlacementChecks = [];
+const pcbCopperChecks = [];
 const replacementDesignators = new Set(replacements.map(r => r.designator));
 const padAlignmentDesignators = new Set(replacements.filter(r => r.alignPcbPads).map(r => r.designator));
 
@@ -741,25 +765,19 @@ for (const item of (proj.data || [])) {
   if (item.itemType !== 'Board') continue;
   if (item.schematic && Array.isArray(item.schematic.page)) {
     for (const page of item.schematic.page) {
-      const tId = await eda.dmt_EditorControl.openDocument(page.uuid);
-      if (tId) await eda.dmt_EditorControl.waitForDocumentReady(tId);
-      await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 25000 });
-      await eda.sch_Document.save();
-      const errs = await eda.sch_Drc.check(true, false, true);
-      if (Array.isArray(errs)) {
-        for (const e of errs) schErrors.push(e);
-      }
+      await openSchematicPage(page);
+      if (await eda.sch_Document.save() !== true) throw new Error('原理图图页保存失败: ' + page.name);
+      schErrors.push(...await readPageErc(item.schematic, page));
     }
   }
   if (item.pcb && item.pcb.uuid) {
-    const pTab = await eda.dmt_EditorControl.openDocument(item.pcb.uuid);
-    if (!pTab || !await eda.dmt_EditorControl.waitForDocumentReady(pTab)) {
-      throw new Error('PCB 同步文档未就绪: ' + item.pcb.uuid);
-    }
+    await openCanvas(item.pcb.uuid);
     if (syncPcb) {
       const before = await readReplacedPcbComponents();
+      const copperBefore = await readCopperLayers();
       const imported = await eda.pcb_Document.importChanges(undefined, true);
-      pcbImported = pcbImported || Boolean(imported);
+      if (imported !== true) throw new Error('原理图更新同步 PCB 失败: ' + item.pcb.uuid);
+      pcbImported = true;
       const afterImport = await readReplacedPcbComponents();
       const restored = new Set();
       const desired = new Map();
@@ -775,14 +793,14 @@ for (const item of (proj.data || [])) {
         }
       }
 
-      const pourIds = await eda.pcb_PrimitivePour.getAllPrimitiveId();
-      if (!Array.isArray(pourIds)) throw new Error('无法读取 PCB 铺铜边框');
-      if (pourIds.length) {
-        const rebuilt = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
-        if (!Array.isArray(rebuilt)) throw new Error('PCB 铺铜重建未返回结果');
-        pcbRebuiltPourCount += rebuilt.length;
-      }
+      // 原生内电层可能没有普通覆铜边框。无参重建覆盖两种覆铜。
+      const rebuilt = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+      if (!Array.isArray(rebuilt)) throw new Error('PCB 铺铜重建未返回结果');
+      pcbRebuiltPourCount += rebuilt.length;
       if (await eda.pcb_Document.save() !== true) throw new Error('PCB 同步后保存失败');
+      pcbCopperChecks.push({
+        board: item.pcb.name || item.pcb.uuid, before: copperBefore, after: await readCopperLayers()
+      });
       const afterSave = await readReplacedPcbComponents();
       for (const [designator, old] of before) {
         const saved = afterSave.get(designator);
@@ -805,12 +823,14 @@ for (const item of (proj.data || [])) {
   }
 }
 
-await eda.sch_SourceDocument.waitForPersistReady({ projectId });
+const saved = await eda.sch_SourceDocument.waitForPersistReady({ projectId });
+if (!saved?.ok) throw new Error('图页与 PCB 最终落盘失败: ' + JSON.stringify(saved));
 
 return {
   applied,
   pcbImported,
   pcbPlacementChecks,
+  pcbCopperChecks,
   schErrors,
   pcbViolations,
   pcbRatlineCount,
@@ -827,6 +847,8 @@ return {
             },
             timeout_ms=120000,
         )
+        for check in raw["pcbCopperChecks"]:
+            _verify_pcb_copper_layers(check)
         return {
             "applied": raw.get("applied") or [],
             "pcbImported": bool(raw.get("pcbImported")),
@@ -834,6 +856,29 @@ return {
             "pcb_rebuilt_pour_count": raw["pcbRebuiltPourCount"],
             "drc": _summarize_drc(raw["schErrors"], raw["pcbViolations"], raw["pcbRatlineCount"]),
         }
+
+
+def _verify_pcb_copper_layers(check: dict[str, Any]) -> None:
+    """Verify native layer IDs and previously filled layers after a rebuild."""
+    before, after = check["before"], check["after"]
+    before_types = {layer["id"]: layer["type"] for layer in before["layers"]}
+    after_types = {layer["id"]: layer["type"] for layer in after["layers"]}
+    if not before_types or before_types != after_types or before["stackOrder"] != after["stackOrder"]:
+        raise LcedaCliError(f"{check['board']} PCB 铜层 ID、类型或物理层序发生变化")
+    if not set(before["pouredLayers"]) <= set(after["pouredLayers"]) <= after_types.keys():
+        raise LcedaCliError(f"{check['board']} PCB 覆铜重建后丢失已填充的铜层或层 ID 无效")
+
+
+def _merge_page_netlists(pages: list[dict[str, str]]) -> dict[str, list[str]]:
+    """Accept both board-wide exports and page-local exports from the editor."""
+    all_nets: dict[str, set[str]] = {}
+    for page in pages:
+        nets = parse_protel2_netlist(page["protel"] or "")
+        if not nets:
+            nets = parse_jlceda_json_netlist(page["jlc"] or "")
+        for net, endpoints in nets.items():
+            all_nets.setdefault(net, set()).update(endpoints)
+    return {net: sorted(endpoints) for net, endpoints in all_nets.items()}
 
 
 def parse_protel2_netlist(raw_protel: str) -> dict[str, list[str]]:
@@ -861,14 +906,15 @@ def parse_protel2_netlist(raw_protel: str) -> dict[str, list[str]]:
                 net_name = block_lines[0]
                 endpoints: list[str] = []
                 for pin_ref in block_lines[1:]:
-                    # 将 C1-1 转换为标准 C1.1
-                    if "-" in pin_ref:
-                        des, pin = pin_ref.rsplit("-", 1)
-                        endpoints.append(f"{des.strip()}.{pin.strip()}")
+                    # Protel2 may append the symbol pin name and electrical type.
+                    reference = pin_ref.split(maxsplit=1)[0]
+                    if "-" in reference:
+                        des, pin = reference.rsplit("-", 1)
+                        endpoints.append(f"{des}.{pin}")
                     else:
-                        endpoints.append(pin_ref)
+                        endpoints.append(reference)
                 if net_name:
-                    nets[net_name] = sorted(set(endpoints))
+                    nets[net_name] = sorted(set(nets.get(net_name, ())).union(endpoints))
             continue
         if in_net_block and line:
             block_lines.append(line)

@@ -172,10 +172,15 @@ def load_eprj3_project(path_input: str | Path) -> Eprj3ProjectModel:
         schematic_name = sch_file.parent.name
         page_name = sch_file.stem
         docs = parse_v3_log_stream(sch_file.read_text(encoding="utf-8"))
+        # Symbol META stores the actual type of EDA's COMPONENT-backed net markers.
+        symbol_types = {
+            doc.doc_uuid: doc.records.get(("META", "META"), (0, {}))[1].get("docType")
+            for doc in docs if doc.doc_type == "SYMBOL"
+        }
         for doc in docs:
             if doc.doc_type != "SCH_PAGE":
                 continue
-            _extract_components_from_sch_page(doc, schematic_name, page_name, model)
+            _extract_components_from_sch_page(doc, schematic_name, page_name, model, symbol_types)
 
     return model
 
@@ -185,6 +190,7 @@ def _extract_components_from_sch_page(
     schematic_name: str,
     page_name: str,
     model: Eprj3ProjectModel,
+    symbol_types: dict[str, Any],
 ) -> None:
     """从单个折叠后的 SCH_PAGE 文档段提取 COMPONENT 及其关联 ATTR."""
     comp_payloads: dict[str, dict[str, Any]] = {}
@@ -192,12 +198,12 @@ def _extract_components_from_sch_page(
     lines_by_group: dict[str, list[tuple[tuple[int, int], tuple[int, int]]]] = {}
 
     for (rec_type, rec_id), (_ticket, payload) in doc.records.items():
-        if rec_type == "COMPONENT":
+        if rec_type in {"COMPONENT", "NET_FLAG", "NET_PORT"}:
             # 过滤图框等非电气绘图符号
-            comp_type = payload.get("compType") or payload.get("symbolType")
+            comp_type = payload.get("compType") or payload.get("symbolType") or rec_type
             if comp_type in (20, "DRAWING"):
                 continue
-            comp_payloads[rec_id] = payload
+            comp_payloads[rec_id] = {**payload, "component_type": comp_type}
         elif rec_type == "LINE":
             grp = str(payload.get("lineGroup") or "")
             sx, sy = payload.get("startX"), payload.get("startY")
@@ -241,25 +247,29 @@ def _extract_components_from_sch_page(
         for p1, p2 in segs:
             _union(p1, p2)
 
-    root_to_net: dict[tuple[int, int], str] = {}
+    names_by_root: dict[tuple[int, int], set[str]] = {}
     for grp_id, segs in lines_by_group.items():
-        net_val = group_net_name.get(grp_id, "")
-        if net_val and segs:
-            root_to_net[_find(segs[0][0])] = net_val
-
-    coord_nets: dict[tuple[int, int], str] = {}
-    for pt in list(parent_uf.keys()):
-        n_name = root_to_net.get(_find(pt), "")
-        if n_name:
-            coord_nets[pt] = n_name
-    model.page_coord_nets[(schematic_name, page_name)] = coord_nets
+        net_val = group_net_name.get(grp_id)
+        if net_val:
+            names_by_root.setdefault(_find(segs[0][0]), set()).add(net_val)
 
     for comp_id, payload in comp_payloads.items():
-        props: dict[str, str] = {}
-        if isinstance(payload.get("attrs"), dict):
-            for k, v in payload["attrs"].items():
-                props[str(k)] = str(v)
+        attrs = payload.get("attrs")
+        props = {str(k): str(v) for k, v in attrs.items() if v is not None} if isinstance(attrs, dict) else {}
         props.update(attrs_by_parent.get(comp_id, {}))
+        component_type = payload["component_type"]
+        symbol_type = symbol_types.get(props.get("Symbol", ""))
+        is_flag = component_type in (18, "NET_FLAG", "netflag") or symbol_type == 18
+        is_port = component_type in (19, "NET_PORT", "netport") or symbol_type == 19
+        global_name = props.get("Global Net Name")
+        if is_flag or is_port or global_name:
+            name = (global_name or props.get("Name") or payload.get("net") or "").strip()
+            x, y = payload.get("x"), payload.get("y")
+            if name and x is not None and y is not None:
+                # These symbols' single connection pin is at their placement anchor.
+                pt = (round(float(x)), round(float(y)))
+                names_by_root.setdefault(_find(pt), set()).add(name)
+            continue
 
         designator = (
             props.get("Designator")
@@ -289,6 +299,11 @@ def _extract_components_from_sch_page(
         )
         model.components.append(node)
 
+    model.page_coord_nets[(schematic_name, page_name)] = {
+        pt: next(iter(names)) for pt in parent_uf
+        if len(names := names_by_root.get(_find(pt), set())) == 1
+    }
+
 
 def merge_cli_topology_into_model(
     model: Eprj3ProjectModel,
@@ -299,7 +314,15 @@ def merge_cli_topology_into_model(
     by_key: dict[tuple[str, str, str], ComponentNode] = {
         (c.schematic_name, c.page_name, c.primitive_id): c for c in model.components
     }
-    by_des: dict[str, ComponentNode] = {c.designator: c for c in model.components if c.designator}
+    by_page_designator = {
+        (c.schematic_name, c.page_name, c.designator): c for c in model.components
+    }
+    reported_pins: dict[str, dict[str, set[str]]] = {}
+    for net, endpoints in (netlist_connections or {}).items():
+        for endpoint in endpoints:
+            designator, separator, pin = endpoint.rpartition(".")
+            if separator:
+                reported_pins.setdefault(designator, {}).setdefault(pin, set()).add(net)
 
     for item in cli_components:
         sch_name = str(item.get("schematicName") or "Schematic1")
@@ -312,7 +335,9 @@ def merge_cli_topology_into_model(
         if not designator:
             continue
 
-        target = by_key.get((sch_name, page_name, prim_id)) or by_des.get(designator)
+        target = by_key.get((sch_name, page_name, prim_id)) or by_page_designator.get(
+            (sch_name, page_name, designator)
+        )
         if target is None:
             target = ComponentNode(
                 primitive_id=prim_id,
@@ -348,7 +373,7 @@ def merge_cli_topology_into_model(
         target.unique_id = props.get("Unique ID", target.unique_id)
         target.raw_properties.update(props)
         if isinstance(item.get("pinNets"), dict):
-            target.pin_nets.update({str(k): str(v) for k, v in item["pinNets"].items()})
+            target.pin_nets.update({str(k): str(v) for k, v in item["pinNets"].items() if v})
         if isinstance(item.get("pinCoords"), list):
             coord_map = model.page_coord_nets.get((sch_name, page_name)) or {}
             for pc in item["pinCoords"]:
@@ -358,27 +383,28 @@ def merge_cli_topology_into_model(
                 pin_name = str(pc.get("name") or "").strip()
                 if pin_id and pin_name:
                     target.pin_names[pin_id] = pin_name
-                pt = (int(pc.get("x", 0)), int(pc.get("y", 0)))
-                net_at_pt = coord_map.get(pt)
-                if pin_id and net_at_pt:
-                    target.pin_nets[pin_id] = net_at_pt
-                    model.nets.setdefault(net_at_pt, []).append(f"{target.designator}.{pin_id}")
+                if pin_id and pc.get("x") is not None and pc.get("y") is not None:
+                    pt = (round(pc["x"]), round(pc["y"]))
+                    net_at_pt = coord_map.get(pt)
+                    if net_at_pt:
+                        target.pin_nets.setdefault(pin_id, net_at_pt)
 
-    if netlist_connections:
-        for net_name, endpoints in netlist_connections.items():
-            existing = model.nets.setdefault(str(net_name), [])
-            existing.extend(endpoints)
-        # 反向填充每个器件的 pin_nets 并去重
-        des_map = {c.designator: c for c in model.components}
-        for net_name, endpoints in model.nets.items():
-            for ep in endpoints:
-                if "." in ep:
-                    des, pin = ep.split(".", 1)
-                    if des in des_map:
-                        des_map[des].pin_nets[pin] = net_name
+    merged: dict[str, set[str]] = {}
+    for designator, pins in reported_pins.items():
+        for pin, nets in pins.items():
+            if len(nets) == 1:
+                merged.setdefault(next(iter(nets)), set()).add(f"{designator}.{pin}")
 
-    for net_k in list(model.nets.keys()):
-        model.nets[net_k] = sorted(set(model.nets[net_k]))
+    for comp in model.components:
+        prefix = f"{comp.designator}."
+        for pin, nets in reported_pins.get(comp.designator, {}).items():
+            if len(nets) == 1:
+                comp.pin_nets[pin] = next(iter(nets))
+            else:
+                comp.pin_nets.pop(pin, None)
+        for pin, net in comp.pin_nets.items():
+            merged.setdefault(net, set()).add(prefix + pin)
+    model.nets = {net: sorted(endpoints) for net, endpoints in merged.items()}
 
     return model
 
