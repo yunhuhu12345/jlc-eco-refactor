@@ -50,6 +50,14 @@
   - `doctor` 检查 Python、客户端、半离线和模型配置，可在无 Key 时使用。零变更退出不创建快照，回滚核验失败保留同盘备份。
   - 中转站 API 路径标准化，支持推理标签、代码围栏和结构化重试。请求错误、跳转和日志脱敏经过本地测试。云端跑分支持 `--vendor`、Case 4/6、独立 HTML 和 `--refresh-dashboard`。历史矩阵与统一云端实测分开。
   - Case 6 通过官方 Gerber 与双页图面复核，调整低于工艺尺寸或压开窗的位号及原理图标注。中文和空格路径副本重跑 `ask`，格式 0 Error，ERC、PCB DRC、飞线均 0→0。 [Case 6 DFM 与实测](./benchmarks/report_openai_case6_4layer.md)
+- [x] **v0.2 Case 6 宿主直驱实测：DeepSeek Harness / DeepSeek `deepseek-v4.1-flash`（2026-12-10）**
+  - 在 `165bf62` 上把 `examples/case6_4layer_multisheet_board` 复制到 `.jlc_backups/host_run_deepseek_case6` 全链路实测，`examples/` 零改动（5 个源文件 SHA-256 前后逐字节一致）。
+  - 宿主独立推理（未参考既有答案报告）：由 `U1=L78M05ABDT-TR`（固定 5 V，输入耐压 35 V）与 `U2=AMS1117-3.3`（固定 3.3 V，输入耐压 15 V）判定为 `VIN_BUS → VCC_5V → SYS_3V3` 两级级联线性降压；两片均为固定输出版本、无 FB 引脚接分压网络，故 `feedback_dividers=[]`、`chip_swaps=[]`。`VIN_BUS` 的 12 V 由工程描述 `12 V → 5 V → 3.3 V` 举证。按 1.8 倍降额反推耐压门禁：VIN 轨 ≥21.6 V、5 V 轨 ≥9 V、3.3 V 轨 ≥5.94 V。
+  - 跨页换料命中两页：`Power` 页 `C1` `C466768(25V)`→`C14663(50V 基础库)`，`Control` 页 `C5` `C3015156(16V)`→`C15849(50V 基础库)`、`R1` `C2073738(±0.05%)`→`C25804(±1% 基础库)`，共 3 件、省 ¥60.00。
+  - `C3`（150 pF C0G ±5%）触发 `DIELECTRIC_DOWNGRADE_BLOCKED` 保留原介质与精度，重开后仍为 `CGA0603C0G151J500JT / C22399613 / ±5%`。
+  - 硬指标全部独立复核：`format validate --lenient true` 3 文件 **0 Error**（4+1+1 warning，与原板同源）；两页 ERC **0→0**；PCB DRC **0→0**；飞线 **0→0**。
+  - 宿主直接解析 `PCB1.epcb2` 记录流复盘：**12/12** 器件 `(X, Y, angle, layerId)` 零漂移（仅 `C1/C5/R1` 器件库定义按预期更换）、**31** 个焊盘网络集合完全相等、**39** 段走线与 **18** 个过孔逐字节一致、**2** 个内层铜面 `pourFill` 几何路径去 id 后完全一致、`LAYER_PHYS` 17 条物理层序一致。
+  - 见 [实测报告](./benchmarks/report_deepseek_case6.md)、[离线 HTML](./benchmarks/report_deepseek_case6.html) 与 [审计日志](./benchmarks/logs/20261210_140800_DeepSeek_deepseek-v4.1-flash.json)。
 - [ ] **M8c（硬骨头 3 — 冻结 `v1.0.0` 并执行云端 API + 宿主 10/10 统一矩阵验收）**
   - 在冻结的 `v1.0.0` 上使用 M8b 的结构化纠错、延迟、用量及费用审计，完成 10 家全球模型厂商统一实测矩阵。
 - [ ] **M8d（硬骨头 4 — 大众评审体验与社区影响力冲分）**
