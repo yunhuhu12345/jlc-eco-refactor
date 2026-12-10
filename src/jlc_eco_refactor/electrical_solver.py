@@ -89,6 +89,7 @@ class SafetyCheckResult:
     reason: str
     required_min_voltage: float = 0.0
     candidate_voltage: float = 0.0
+    code: str | None = None
 
 
 
@@ -274,6 +275,31 @@ def compute_required_capacitor_voltage(rail_voltage_v: float, derating_factor: f
     return round(max(v * derating_factor, v + 3.0, 6.3), 2)
 
 
+_DIELECTRIC_FIELDS = ("Temperature Coefficient", "Description", "LCSC Part Name", "Manufacturer Part")
+_CLASS_ONE_DIELECTRIC = re.compile(r"C0G|NP[0O]", re.IGNORECASE)
+_CLASS_TWO_OR_THREE_DIELECTRIC = re.compile(r"[XYZ][4-8][ABCDEFPRSTUV]", re.IGNORECASE)
+_PRECISION_CAPACITOR_ROLES = {"signal_coupling", "compensation", "crystal_load"}
+
+
+def _capacitor_dielectric(properties: dict[str, Any]) -> tuple[str | None, str | None]:
+    # Codes can be embedded in a manufacturer part number, e.g. CGA0603C0G151J500JT.
+    values = " ".join(str(properties.get(field) or "") for field in _DIELECTRIC_FIELDS)
+    class_one = _CLASS_ONE_DIELECTRIC.search(values)
+    class_two_or_three = _CLASS_TWO_OR_THREE_DIELECTRIC.search(values)
+    return (
+        class_one.group().upper() if class_one else None,
+        class_two_or_three.group().upper() if class_two_or_three else None,
+    )
+
+
+def _capacitor_tolerance(properties: dict[str, Any]) -> float | None:
+    for field in ("Tolerance", "LCSC Part Name", "Description"):
+        tolerance = parse_tolerance_pct(str(properties.get(field) or ""))
+        if tolerance is not None:
+            return tolerance
+    return None
+
+
 def verify_candidate_safety(
     *,
     component_kind: str,  # "capacitor" | "resistor" | "other"
@@ -282,6 +308,7 @@ def verify_candidate_safety(
     expected_footprint: str,
     expected_value_str: str,
     candidate_props: dict[str, Any],
+    original_props: dict[str, Any] | None = None,
 ) -> SafetyCheckResult:
     """对候选嘉立创基础库器件执行确定性安全门禁校验."""
     part_class = str(candidate_props.get("JLCPCB Part Class") or "")
@@ -326,6 +353,33 @@ def verify_candidate_safety(
                 req_v,
                 cand_v,
             )
+        if original_props:
+            original_class_one, _ = _capacitor_dielectric(original_props)
+            candidate_class_one, candidate_lower_class = _capacitor_dielectric(candidate_props)
+            if original_class_one and (candidate_lower_class or not candidate_class_one):
+                candidate_dielectric = candidate_lower_class or "介质未确认"
+                return SafetyCheckResult(
+                    False,
+                    f"电容介质防降级: 原件为 {original_class_one} 一类介质，候选为 {candidate_dielectric}。"
+                    "环路补偿与高频精度要求保留 C0G/NP0。",
+                    req_v,
+                    cand_v,
+                    code="DIELECTRIC_DOWNGRADE_BLOCKED",
+                )
+
+            if role in _PRECISION_CAPACITOR_ROLES:
+                original_tol = _capacitor_tolerance(original_props)
+                candidate_tol = _capacitor_tolerance(candidate_props)
+                if original_tol is not None and original_tol <= 5 and (candidate_tol is None or candidate_tol > 5):
+                    return SafetyCheckResult(
+                        False,
+                        f"电容精度防降级: {role} 原件为 ±{original_tol:g}%，"
+                        f"候选精度为 {f'±{candidate_tol:g}%' if candidate_tol is not None else '未知'}。",
+                        req_v,
+                        cand_v,
+                        code="CAPACITOR_TOLERANCE_DOWNGRADE_BLOCKED",
+                    )
+
         return SafetyCheckResult(True, f"通过耐压降额核验 ({cand_v:g}V >= {req_v:g}V)", req_v, cand_v)
 
     if component_kind == "resistor":

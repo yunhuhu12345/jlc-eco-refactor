@@ -30,6 +30,7 @@ from jlc_eco_refactor.electrical_solver import (
     parse_resistance_ohms,
     parse_voltage_volts,
     solve_feedback_divider,
+    SafetyCheckResult,
     verify_candidate_safety,
 )
 from jlc_eco_refactor.eprj3_parser import (
@@ -653,13 +654,25 @@ class EcoRefactorAgent:
                     continue
                 val_label = format_capacitance_label(cap_f)
                 req_v = compute_required_capacitor_voltage(rail_v)
-                cand = self._find_verified_basic_capacitor(
+                cand, blocked = self._find_verified_basic_capacitor(
                     session_id=session_id,
                     target_value_label=val_label,
                     footprint=pkg,
                     rail_voltage_v=rail_v,
                     role=role,
+                    original_props=comp.raw_properties,
                 )
+                if cand is None and blocked is not None:
+                    risks.append(
+                        InterceptedRisk(
+                            designator=comp.designator,
+                            code=blocked.code or "DERATING_UNAVAILABLE",
+                            severity="HIGH",
+                            message=blocked.reason,
+                            recommendation="保留原料，或人工核对同封装、同介质及相同精度等级的替代料。",
+                        )
+                    )
+                    continue
                 if cand is None:
                     risks.append(
                         InterceptedRisk(
@@ -746,13 +759,15 @@ class EcoRefactorAgent:
         footprint: str,
         rail_voltage_v: float,
         role: str,
-    ) -> dict[str, Any] | None:
+        original_props: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, SafetyCheckResult | None]:
         queries = [
             f"{target_value_label} {footprint} 50V",
             f"{target_value_label} {footprint}",
         ]
         seen: set[str] = set()
         valid: list[tuple[float, dict[str, Any]]] = []
+        blocked: SafetyCheckResult | None = None
         for q in queries:
             for item in self.bridge.search_basic_library_candidates(
                 session_id,
@@ -772,16 +787,18 @@ class EcoRefactorAgent:
                     expected_footprint=footprint,
                     expected_value_str=target_value_label,
                     candidate_props=props,
+                    original_props=original_props,
                 )
                 if chk.passed:
                     valid.append((chk.candidate_voltage, item))
+                elif chk.code and (blocked is None or chk.code == "DIELECTRIC_DOWNGRADE_BLOCKED"):
+                    blocked = chk
             if valid:
                 break
         if not valid:
-            return None
+            return None, blocked
         # 同为基础库时，优先选取耐压裕量更高的器件（如 50V 优于 16V）
-        valid.sort(key=lambda x: x[0], reverse=True)
-        return valid[0][1]
+        return max(valid, key=lambda item: item[0])[1], None
 
     def _find_verified_basic_resistor(
         self,

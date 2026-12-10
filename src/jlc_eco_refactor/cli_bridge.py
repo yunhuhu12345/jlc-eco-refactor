@@ -30,6 +30,8 @@ CURATED_BASIC_CAPACITOR_IDS: tuple[str, ...] = (
     "C19702",   # 10uF 10V ±10% X5R 0603 Basic Part
     "C96446",   # 10uF 25V ±10% X5R 0603/0805
     "C15850",   # 10uF 25V 0805 Basic Part
+    "C13585",   # 10uF 50V ±10% X5R 1206 Basic Part
+    "C1594",    # 150pF 50V ±10% X7R 0603 Basic Part
     "C307331",  # 100nF 50V ±10% X7R 0402 Basic Part
     "C1525",    # 100nF 16V ±10% X7R 0402 Basic Part
     "C52923",   # 1uF 25V 0402 Basic Part

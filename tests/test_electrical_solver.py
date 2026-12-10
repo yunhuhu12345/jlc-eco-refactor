@@ -79,6 +79,61 @@ class TestElectricalSolver(unittest.TestCase):
         )
         self.assertTrue(safe_50v.passed)
 
+    def test_class_one_capacitor_rejects_lower_dielectrics(self) -> None:
+        fields = ("Temperature Coefficient", "Description", "LCSC Part Name", "Manufacturer Part")
+        for field, code in zip(fields, ("X7R", "X5R", "Y5V", "C0603X7R151K500NT")):
+            with self.subTest(field=field):
+                result = self._check_150pf(
+                    {"Manufacturer Part": "CGA0603C0G151J500JT"},
+                    {field: code},
+                    role="decoupling",
+                )
+                self.assertFalse(result.passed)
+                self.assertEqual(result.code, "DIELECTRIC_DOWNGRADE_BLOCKED")
+
+    def test_class_one_capacitor_accepts_same_dielectric_class(self) -> None:
+        for field, code in (
+            ("Temperature Coefficient", "C0G"),
+            ("Description", "MLCC C0G"),
+            ("LCSC Part Name", "150pF 50V NP0"),
+            ("Manufacturer Part", "CGA0603C0G151J500JT"),
+        ):
+            with self.subTest(field=field):
+                result = self._check_150pf(
+                    {field: code, "Tolerance": "±5%"},
+                    {"Temperature Coefficient": "C0G", "Tolerance": "±5%"},
+                )
+                self.assertTrue(result.passed)
+
+    def test_precision_capacitor_rejects_looser_tolerance(self) -> None:
+        for role in ("signal_coupling", "compensation", "crystal_load"):
+            for tolerance in ("±10%", "±20%"):
+                with self.subTest(role=role, tolerance=tolerance):
+                    result = self._check_150pf(
+                        {"Tolerance": "±5%"},
+                        {"Tolerance": tolerance},
+                        role=role,
+                    )
+                    self.assertFalse(result.passed)
+                    self.assertEqual(result.code, "CAPACITOR_TOLERANCE_DOWNGRADE_BLOCKED")
+
+    def _check_150pf(self, original, candidate, role="compensation"):
+        return verify_candidate_safety(
+            component_kind="capacitor",
+            role=role,
+            rail_voltage_v=3.3,
+            expected_footprint="0603",
+            expected_value_str="150pF",
+            original_props=original,
+            candidate_props={
+                "JLCPCB Part Class": "Basic Part",
+                "Supplier Footprint": "0603",
+                "Voltage Rating": "50V",
+                "Value": "150pF",
+                **candidate,
+            },
+        )
+
     def test_feedback_divider_precision_gate_and_solver(self) -> None:
         # 精密反馈分压电阻若候选为 ±5% 必须拦截
         bad_tol = verify_candidate_safety(
