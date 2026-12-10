@@ -58,6 +58,18 @@ python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --report-out rep
 python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --swap-chip U1:C123456:vref=0.6 --report-out eco_report.md
 ```
 
+### 4. 用自然语言规划降本或芯片平替
+
+```bash
+jlc-eco ask <project.eprj3> "给这块板降本，保护 C0G 电容" --plan-file host_plan.json --report-out report.md
+jlc-eco ask <project.eprj3> "将 U1 换成 C88474，保持 3.3 V 输出" --datasheet chip.pdf --dry-run
+jlc-eco refactor <project.eprj3> --swap-chip U1:C88474 --datasheet chip.pdf --decision-file decision.json
+```
+
+宿主先用 `inspect` 读取工程，再填写 `host_plan.json`。计划包含 `run_basic_costdown` 布尔值、`chip_swaps` 数组、`rail_voltages`、`component_roles`、`feedback_dividers` 和 `explanation_zh`。平替项示例为 `{"designator":"U1","target_lcsc_id":"C88474","target_vout_v":3.3}`。`host`、`vendor` 和 `model` 可用于审计。省略 `--plan-file` 时用已配置的 API 模型规划。
+
+`--datasheet` 接受 PDF、文本或 Markdown。一份本地手册对应一个目标芯片，手册已注明 Vref 时可省略手工 Vref。安装 `pip install ".[pdf]"` 可启用可选 pypdf，基础文本型 PDF 可使用内置 FlateDecode。`--fetch-datasheet` 允许获取系统库 PDF 直链，获取失败时保留库属性并提示本地手册。执行前核对封装、物理脚号、反馈网络和耐压，写入后检查格式、ERC、PCB DRC 及飞线。
+
 ## 安全护栏约定
 
 - 若目标高压供电轨（如 `24V` 要求电容额定耐压 $\ge 43.2\text{V}$）在嘉立创基础库中无同封装合规器件，工具会**主动拦截降级替换**并输出封装升级建议。

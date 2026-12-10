@@ -2,7 +2,7 @@
   "models": [
     {
       "vendor": "DeepSeek",
-      "model": "deepseek-chat",
+      "model": "deepseek-flash",
       "base_url": "https://api.deepseek.com/v1",
       "api_key": "sk-your-deepseek-or-relay-key"
     },

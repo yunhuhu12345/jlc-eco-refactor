@@ -12,10 +12,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge
@@ -43,7 +44,13 @@ from jlc_eco_refactor.eprj3_parser import (
     load_eprj3_project,
     merge_cli_topology_into_model,
 )
-from jlc_eco_refactor.llm_router import LlmRouter, infer_net_voltage_from_name, normalize_topology_decision
+from jlc_eco_refactor.llm_router import (
+    LlmRouter,
+    infer_net_voltage_from_name,
+    normalize_topology_decision,
+    summarize_api_usage,
+    validate_ask_plan,
+)
 
 
 @dataclass
@@ -111,6 +118,7 @@ class RefactorReport:
     pcb_placement_checks: list[dict[str, Any]] = field(default_factory=list)
     pcb_rebuilt_pour_count: int = 0
     datasheet_checks: dict[str, DatasheetFacts] = field(default_factory=dict)
+    explanation_zh: str = ""
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -133,6 +141,29 @@ def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
             elif k_low == "vout":
                 vout = float(v.strip().rstrip("vV"))
     return ChipSwapRequest(designator=des, target_lcsc_id=lcsc, new_vref_v=vref, target_vout_v=vout)
+
+
+def _ask_mentions(question: str, digest: dict[str, Any]) -> tuple[set[str], set[str]]:
+    tokens = set(re.findall(r"(?<![A-Z0-9_])[A-Z]+\d+[A-Z]?(?![A-Z0-9_])", question.upper(), re.ASCII))
+    designators = {str(c["designator"]).upper() for c in digest["components"]}
+    references = tokens & designators
+    targets = {token for token in tokens - references if re.fullmatch(r"C\d{2,}", token)}
+    return references, targets
+
+
+def _validate_ask_scope(
+    plan: dict[str, Any], designators: set[str], references: set[str], targets: set[str],
+) -> dict[str, Any]:
+    validate_ask_plan(plan)
+    for swap in plan["chip_swaps"]:
+        designator, lcsc = swap["designator"].upper(), swap["target_lcsc_id"].upper()
+        if designator not in designators:
+            raise ValueError(f"工程中不存在平替位号 {designator}")
+        if references and targets and designator not in references:
+            raise ValueError(f"平替位号 {designator} 超出用户明确提及的位号")
+        if targets and lcsc not in targets:
+            raise ValueError(f"平替料号 {lcsc} 超出用户明确提及的 C 编号")
+    return plan
 
 
 class EcoRefactorAgent:
@@ -169,6 +200,25 @@ class EcoRefactorAgent:
             if created_by_cli:
                 self.bridge.close_session(session_id, destroy=True)
 
+    def ask(
+        self,
+        project_path: str | Path,
+        question: str,
+        *,
+        datasheet: str | Path | None = None,
+        fetch_datasheet: bool = False,
+        plan_file: str | Path | None = None,
+        dry_run: bool = False,
+        headless: bool = True,
+    ) -> RefactorReport:
+        """Plan a natural-language request and run it through the same transaction."""
+        if not question.strip():
+            raise ValueError("ask 需要非空的自然语言需求")
+        return self.run(
+            project_path, question=question, plan_file=plan_file, datasheet=datasheet,
+            fetch_datasheet=fetch_datasheet, dry_run=dry_run, headless=headless,
+        )
+
     def run(
         self,
         project_path: str | Path,
@@ -177,6 +227,8 @@ class EcoRefactorAgent:
         dry_run: bool = False,
         use_offline_heuristic: bool = False,
         decision_file: str | Path | None = None,
+        question: str | None = None,
+        plan_file: str | Path | None = None,
         datasheet: str | Path | None = None,
         fetch_datasheet: bool = False,
         headless: bool = True,
@@ -204,29 +256,32 @@ class EcoRefactorAgent:
                 netlist_connections=live_info["nets"],
             )
             digest = build_llm_topology_digest(model)
-            swap_desc = ", ".join(
-                f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])
-            )
-            if decision_file is not None:
+            library: dict[str, dict[str, Any]] = {}
+            library_facts: dict[str, DatasheetFacts] = {}
+            explanation_zh = ""
+            run_basic_costdown = True
+            if question is not None:
+                decision, llm_audit, library, library_facts = self._plan_ask(
+                    session_id, digest, question, plan_file, datasheet, fetch_datasheet,
+                )
+                chip_swaps = [
+                    ChipSwapRequest(
+                        item["designator"].upper(), item["target_lcsc_id"].upper(),
+                        item.get("new_vref_v"), item.get("target_vout_v"),
+                    )
+                    for item in decision["chip_swaps"]
+                ]
+                if datasheet is not None and len({s.target_lcsc_id for s in chip_swaps}) > 1:
+                    raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
+                run_basic_costdown = decision["run_basic_costdown"]
+                explanation_zh = decision["explanation_zh"]
+            elif decision_file is not None:
                 raw_dec = json.loads(Path(decision_file).read_text(encoding="utf-8"))
-                decision = normalize_topology_decision(raw_dec, digest)
-                llm_audit = {
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "mode": "agent_host_direct",
-                    "host": str(raw_dec.get("host") or "AgentHost"),
-                    "vendor": str(raw_dec.get("vendor") or self.router.config.vendor_label),
-                    "model_requested": str(raw_dec.get("model") or self.router.config.model),
-                    "model_returned": str(raw_dec.get("model") or self.router.config.model),
-                    "latency_ms": float(raw_dec.get("latency_ms") or 0.0),
-                    "project": digest.get("project"),
-                    "decision_summary": {
-                        "rail_voltages": decision.get("rail_voltages"),
-                        "feedback_dividers": decision.get("feedback_dividers"),
-                        "component_count": len(decision.get("component_roles") or {}),
-                    },
-                }
-                self.router._save_audit_log(llm_audit)
+                decision, llm_audit = self._host_decision(raw_dec, digest)
             else:
+                swap_desc = ", ".join(
+                    f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])
+                )
                 decision, llm_audit = self.router.analyze_topology(
                     digest,
                     extra_instruction=swap_desc,
@@ -253,17 +308,20 @@ class EcoRefactorAgent:
                     datasheet=datasheet,
                     fetch_datasheet=fetch_datasheet,
                     datasheet_checks=datasheet_checks,
+                    library_device=library.get(req.target_lcsc_id),
+                    prefetched_facts=library_facts.get(req.target_lcsc_id),
                 )
 
             # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
-            self._plan_passive_basic_replacements(
-                session_id=session_id,
-                components=model.components,
-                decision=decision,
-                planned=planned,
-                risks=risks,
-                handled_designators=handled_designators,
-            )
+            if run_basic_costdown:
+                self._plan_passive_basic_replacements(
+                    session_id=session_id,
+                    components=model.components,
+                    decision=decision,
+                    planned=planned,
+                    risks=risks,
+                    handled_designators=handled_designators,
+                )
 
             after_drc = before_drc
             fmt_reports: list[dict[str, Any]] = []
@@ -353,12 +411,75 @@ class EcoRefactorAgent:
                 pcb_placement_checks=pcb_placement_checks if not rolled_back else [],
                 pcb_rebuilt_pour_count=pcb_rebuilt_pour_count if not rolled_back else 0,
                 datasheet_checks=datasheet_checks,
+                explanation_zh=explanation_zh,
             )
         finally:
             if created_by_cli:
                 self.bridge.close_session(session_id, destroy=True)
             if not dry_run:
                 snapshot.cleanup()
+
+    def _host_decision(
+        self, raw: dict[str, Any], digest: dict[str, Any], *, ask: bool = False,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        decision = normalize_topology_decision(raw, digest)
+        audit = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "mode": "agent_host_ask" if ask else "agent_host_direct",
+            "host": str(raw.get("host") or "AgentHost"),
+            "vendor": str(raw.get("vendor") or self.router.config.vendor_label),
+            "model_requested": str(raw.get("model") or self.router.config.model),
+            "model_returned": str(raw.get("model") or self.router.config.model),
+            "latency_ms": float(raw.get("latency_ms") or 0.0),
+            **summarize_api_usage({}, ""),
+            "project": digest.get("project"),
+            "decision_summary": {
+                "rail_voltages": decision["rail_voltages"],
+                "feedback_dividers": decision["feedback_dividers"],
+                "component_count": len(decision["component_roles"]),
+                **{key: decision[key] for key in ("run_basic_costdown", "chip_swaps") if key in decision},
+            },
+        }
+        self.router._save_audit_log(audit)
+        return decision, audit
+
+    def _plan_ask(
+        self, session_id: str, digest: dict[str, Any], question: str, plan_file: str | Path | None,
+        datasheet: str | Path | None, fetch_datasheet: bool,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]], dict[str, DatasheetFacts]]:
+        references, targets = _ask_mentions(question, digest)
+        designators = {str(c["designator"]).upper() for c in digest["components"]}
+        installed = {str(c["lcsc"]).upper() for c in digest["components"]
+                     if str(c["designator"]).upper() in references and c.get("lcsc")}
+        part_ids = sorted(targets | installed)
+        devices = self.bridge.get_devices_by_lcsc_ids(session_id, part_ids) if part_ids else []
+        library = {str((part.get("otherProperty") or {}).get("Supplier Part") or "").upper(): part for part in devices}
+        facts = {}
+        for lcsc, part in library.items():
+            manual = datasheet if targets == {lcsc} else None
+            facts[lcsc] = extract_datasheet(manual, part.get("otherProperty"), fetch_pdf=fetch_datasheet)
+        def validator(plan: dict[str, Any]) -> dict[str, Any]:
+            return _validate_ask_scope(plan, designators, references, targets)
+
+        if plan_file is not None:
+            plan = validator(json.loads(Path(plan_file).read_text(encoding="utf-8")))
+            decision, audit = self._host_decision(plan, digest, ask=True)
+        else:
+            context = {
+                "mentioned_designators": sorted(references),
+                "mentioned_lcsc_ids": sorted(targets),
+                "parts": {lcsc: {"name": library[lcsc]["name"], **asdict(info)} for lcsc, info in facts.items()},
+            }
+            if datasheet is not None and not targets:
+                context["local_datasheet"] = asdict(extract_datasheet(datasheet))
+            decision, audit = self.router.plan_ask(digest, question, context, validator=validator)
+        # A local manual is bound to the chosen chip only after plan validation.
+        if datasheet is not None:
+            for item in decision["chip_swaps"]:
+                lcsc = item["target_lcsc_id"].upper()
+                if targets != {lcsc}:
+                    facts.pop(lcsc, None)
+        return decision, audit, library, facts
 
     def _plan_chip_swap(
         self,
@@ -374,6 +495,8 @@ class EcoRefactorAgent:
         datasheet: str | Path | None = None,
         fetch_datasheet: bool = False,
         datasheet_checks: dict[str, DatasheetFacts] | None = None,
+        library_device: dict[str, Any] | None = None,
+        prefetched_facts: DatasheetFacts | None = None,
     ) -> None:
         comp_map = {c.designator.upper(): c for c in components}
         ic = comp_map.get(req.designator.upper())
@@ -389,7 +512,9 @@ class EcoRefactorAgent:
             )
             return
 
-        fetched = self.bridge.get_devices_by_lcsc_ids(session_id, [req.target_lcsc_id])
+        fetched = [library_device] if library_device else self.bridge.get_devices_by_lcsc_ids(
+            session_id, [req.target_lcsc_id],
+        )
         if not fetched:
             risks.append(
                 InterceptedRisk(
@@ -408,7 +533,7 @@ class EcoRefactorAgent:
         source_chip = CHIP_KNOWLEDGE.get(ic.supplier_part.upper())
         facts = None
         if target_chip is None:
-            facts = extract_datasheet(datasheet, t_props, fetch_pdf=fetch_datasheet)
+            facts = prefetched_facts or extract_datasheet(datasheet, t_props, fetch_pdf=fetch_datasheet)
             if datasheet_checks is not None:
                 datasheet_checks[ic.designator] = facts
         old_pkg = _normalize_ic_package(ic.footprint or ic.raw_properties.get("FootprintName", ""))
@@ -953,6 +1078,8 @@ def render_markdown_report(report: RefactorReport) -> str:
         "| 网络名称 | 推理工作电压 (V) | 安全电容额定耐压下限 (V) |",
         "| :--- | :---: | :---: |",
     ]
+    if report.explanation_zh:
+        lines[2:2] = ["## 工程答复", "", report.explanation_zh.strip(), ""]
     for net, v in sorted(report.rail_voltages.items()):
         min_c_v = compute_required_capacitor_voltage(v) if v > 0 else 0.0
         lines.append(f"| `{net}` | `{v:g}V` | `{min_c_v:g}V` |")

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import sys
 
 from jlc_eco_refactor.cli_bridge import LcedaCliBridge
-from jlc_eco_refactor.llm_router import LlmConfig, LlmRouter, infer_vendor_from_model_name, load_dotenv_file
+from jlc_eco_refactor.llm_router import LlmRouter, infer_vendor_from_model_name, load_dotenv_file
 from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg, render_markdown_report
 
 
@@ -41,25 +41,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="芯片国产平替指令（可多次传入），格式如 U1:C123456:vref=0.6 或 U1:C123456:vref=0.6,vout=3.3",
     )
-    p_ref.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告，不修改 .eprj3 工程文件")
-    p_ref.add_argument("--datasheet", type=Path, help="目标芯片的本地 PDF、文本或 Markdown 手册")
-    p_ref.add_argument("--fetch-datasheet", action="store_true", help="允许读取立创系统库给出的公开 PDF 直链")
+    p_ref.add_argument("--decision-file", type=Path, help="宿主直驱拓扑决策 JSON")
     p_ref.add_argument(
-        "--decision-file",
-        default=None,
-        help="Agent 宿主直驱模式：直接传入由宿主模型（如 Antigravity 内置 Gemini/Claude/GPT）生成的拓扑决策 JSON 文件",
-    )
-    p_ref.add_argument("--model", default=None, help="覆盖 .env 中的模型名称（如 deepseek-chat, glm-4-flash, grok-3-mini）")
-    p_ref.add_argument("--base-url", default=None, help="覆盖 .env 中的 LLM_BASE_URL（支持统一中转站或各厂官方地址）")
-    p_ref.add_argument("--api-key", default=None, help="覆盖 .env 中的 LLM_API_KEY")
-    p_ref.add_argument("--vendor", default=None, help="显式标记模型厂商名（用于写入实测验证日志）")
-    p_ref.add_argument(
-        "--offline-heuristic",
-        action="store_true",
+        "--offline-heuristic", action="store_true",
         help="仅使用内置确定性拓扑规则引擎（用于无 API Key 环境下的离线自检）",
     )
-    p_ref.add_argument("--report-out", default=None, help="保存 Markdown 审计报告的文件路径")
-    p_ref.add_argument("--json-out", default=None, help="保存完整 JSON 结果的文件路径")
+    p_ask = sub.add_parser("ask", help="根据自然语言需求规划并执行工程降本与芯片平替")
+    p_ask.add_argument("project", help="目标 .eprj3 工程目录或索引文件路径")
+    p_ask.add_argument("question", help="自然语言工程需求")
+    p_ask.add_argument("--plan-file", type=Path, help="宿主生成的执行计划 JSON")
+
+    for action in (p_ref, p_ask):
+        action.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告")
+        action.add_argument("--datasheet", type=Path, help="目标芯片的本地 PDF、文本或 Markdown 手册")
+        action.add_argument("--fetch-datasheet", action="store_true", help="允许读取立创系统库给出的公开 PDF 直链")
+        action.add_argument("--model", help="覆盖 .env 中的模型名称")
+        action.add_argument("--base-url", help="覆盖 .env 中的 LLM_BASE_URL")
+        action.add_argument("--api-key", help="覆盖 .env 中的 LLM_API_KEY")
+        action.add_argument("--vendor", help="显式标记模型厂商名（用于写入实测验证日志）")
+        action.add_argument("--report-out", type=Path, help="保存 Markdown 审计报告的文件路径")
+        action.add_argument("--json-out", type=Path, help="保存完整 JSON 结果的文件路径")
 
     return parser
 
@@ -97,19 +98,23 @@ def main(argv: list[str] | None = None) -> int:
         print(text)
         return 0
 
-    if args.command == "refactor":
-        swaps = [parse_chip_swap_arg(s) for s in args.swap_chip]
-        router = _build_router_from_args(args)
-        agent = EcoRefactorAgent(bridge=bridge, router=router)
-        report = agent.run(
-            args.project,
-            chip_swaps=swaps,
-            dry_run=bool(args.dry_run),
-            use_offline_heuristic=bool(args.offline_heuristic),
-            decision_file=args.decision_file,
-            datasheet=args.datasheet,
-            fetch_datasheet=args.fetch_datasheet,
-        )
+    if args.command in ("refactor", "ask"):
+        agent = EcoRefactorAgent(bridge=bridge, router=_build_router_from_args(args))
+        try:
+            if args.command == "ask":
+                report = agent.ask(
+                    args.project, args.question, plan_file=args.plan_file, dry_run=args.dry_run,
+                    datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet,
+                )
+            else:
+                report = agent.run(
+                    args.project,
+                    chip_swaps=[parse_chip_swap_arg(spec) for spec in args.swap_chip],
+                    dry_run=args.dry_run, use_offline_heuristic=args.offline_heuristic,
+                    decision_file=args.decision_file, datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet,
+                )
+        except ValueError as exc:
+            parser.error(str(exc))
         md = render_markdown_report(report)
         if args.report_out:
             out_md = Path(args.report_out)
@@ -130,7 +135,8 @@ def _build_router_from_args(args: argparse.Namespace) -> LlmRouter:
     cfg = base_router.config
     model = args.model or cfg.model
     vendor = args.vendor or (infer_vendor_from_model_name(model) if args.model else cfg.vendor_label)
-    new_cfg = LlmConfig(
+    new_cfg = replace(
+        cfg,
         base_url=(args.base_url or cfg.base_url).rstrip("/"),
         api_key=args.api_key or cfg.api_key,
         model=model,
