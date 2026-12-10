@@ -43,6 +43,9 @@
   - 支持本地 PDF / 文本 / Markdown、立创系统库电气属性与可选公开 PDF 直链。核心依赖为空，pypdf 可选，FlateDecode 可用标准库提取。未知芯片按实际脚号执行过压门禁和 Vref 分压求解，动态 PCB 平替按同脚号焊盘补偿库封装零度方向差。
   - `ask` 支持云端规划与宿主 `--plan-file`，输出中文工程答复。云端结构化输出最多纠错两次，日志汇总重试 token 和人民币参考费用。
   - Codex 实测 Case 5 格式 0 Error，ERC / PCB DRC / 飞线均 0→0，写入 4 个基础库料并拦截 C3 介质降级。Case 2 配方副本从测试 PDF 识别 0.6 V Vref 和 5.5 V EN 阈值；EN 接 12 V 时拦截，EN 安全且布通时写入 C88474 和 68 kΩ / 15 kΩ 分压，ERC / PCB DRC / 飞线均 0→0。见 [M8b 实测报告](./benchmarks/report_openai_m8b_agent_ask.md)。
+- [x] **公测前多页原理图与四层板闭环**
+  - 逐页激活并合并原生网表与 ERC，保存所有图页。离线识别 NetFlag/NetPort，兼容带引脚附加字段的 Protel2 网表。PCB 同步后重建覆铜并校验原生层 ID、类型、物理层序与已填充层。
+  - Case 6 含 Power/Control 双页和 12 件系统库器件。宿主 `ask --plan-file` 跨两页写入 C1、C5、R1，C3 触发介质保护。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。保存重开后 12 个器件位置、31 个焊盘网络、39 段走线、18 个过孔与两个内层铜面连接一致。 [实测报告](./benchmarks/report_openai_case6_4layer.md) · [离线 HTML](./benchmarks/demo_report_case6_4layer.html)
 - [ ] **M8c（硬骨头 3 — 冻结 `v1.0.0` 并执行云端 API + 宿主 10/10 统一矩阵验收）**
   - 在冻结的 `v1.0.0` 上使用 M8b 的结构化纠错、延迟、用量及费用审计，完成 10 家全球模型厂商统一实测矩阵。
 - [ ] **M8d（硬骨头 4 — 大众评审体验与社区影响力冲分）**

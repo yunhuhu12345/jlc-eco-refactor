@@ -162,12 +162,12 @@ async function openReady(uuid) {
 }
 """
 
-JS_CASE5_CLEARANCE = r"""
+JS_BOARD_CLEARANCE = r"""
 const copperTypes = new Set([
   'Track', 'SMD Pad', 'TH Pad', 'SMD Test Point', 'TH Test Point', 'Via', 'Fill Region/Teardrop', 'Copper/Plane Zone',
 ]);
-function case5Clearance(rule, update) {
-  if (rule?.unit !== 'mm' || !rule.tables?.[1]?.content) throw new Error('Case 5 安全间距配置不可用');
+function boardClearance(rule, update) {
+  if (rule?.unit !== 'mm' || !rule.tables?.[1]?.content) throw new Error('无法读取 PCB 安全间距配置');
   for (const {content} of Object.values(rule.tables)) {
     for (const [i, row] of content.entries()) {
       for (const [j, value] of row.entries()) {
@@ -177,7 +177,7 @@ function case5Clearance(rule, update) {
         if (!bothCopper && !atOutline) continue;
         const minimum = atOutline ? 0.508 : 0.254; // 20 mil to outline, 10 mil copper clearance.
         if (update) row[j] = Math.max(value, minimum);
-        else if (!(value >= minimum - 1e-6)) throw new Error('Case 5 间距规则落盘回读不符');
+        else if (!(value >= minimum - 1e-6)) throw new Error('PCB 间距规则落盘回读不符');
       }
     }
   }
@@ -187,11 +187,11 @@ function activeSpacing(config) {
 }
 """
 
-JS_ROUTE_CASE5 = JS_OPEN_CASE5 + JS_CASE5_CLEARANCE + r"""
+JS_ROUTE_CASE5 = JS_OPEN_CASE5 + JS_BOARD_CLEARANCE + r"""
 await openReady(board.pcb.uuid);
 const top = 1, bottom = 2, boardOutline = 11;
 const {config} = await eda.pcb_Drc.getCurrentRuleConfiguration();
-case5Clearance(activeSpacing(config), true);
+boardClearance(activeSpacing(config), true);
 if (await eda.pcb_Drc.overwriteCurrentRuleConfiguration(config) !== true) throw new Error('Case 5 间距规则保存失败');
 
 // Dimensions in mil. J1 is vertical on the left edge. The regulator
@@ -330,7 +330,7 @@ if (await eda.pcb_Document.save() !== true) throw new Error('Case 5 PCB 保存�
 return {poured: regions.length};
 """
 
-JS_VERIFY_CASE5 = JS_OPEN_CASE5 + JS_CASE5_CLEARANCE + r"""
+JS_VERIFY_CASE5 = JS_OPEN_CASE5 + JS_BOARD_CLEARANCE + r"""
 await openReady(board.schematic.page[0].uuid);
 const consistent = await eda.sch_Document.waitForAllDocsConsistent({timeoutMs: 25000});
 if (!consistent?.ok) throw new Error('Case 5 原理图未同步');
@@ -388,7 +388,7 @@ for (const line of lines) {
   }
 }
 const {config} = await eda.pcb_Drc.getCurrentRuleConfiguration();
-case5Clearance(activeSpacing(config), false);
+boardClearance(activeSpacing(config), false);
 
 if (outline.length !== 1) throw new Error('Case 5 需要唯一板框');
 const path = outline[0].getState_Polygon().getSource().filter(v => typeof v === 'number');
@@ -656,10 +656,12 @@ def write_blank_document(
     path.write_text(source, encoding="utf-8")
 
 
-def create_blank_project(project: Path, description: str) -> None:
-    """创建含一页原理图和一张 PCB 的全新目录工程。"""
+def create_blank_project(project: Path, description: str, *, pages: tuple[str, ...] = ("P1",)) -> None:
+    """创建含指定原理图图页和一张 PCB 的全新目录工程。"""
     project.mkdir(parents=True)
-    board, schematic, page, pcb, client = (uuid4().hex[:16] for _ in range(5))
+    board, schematic, pcb, client = (uuid4().hex[:16] for _ in range(4))
+    page_ids = {title: uuid4().hex[:16] for title in pages}
+    page = page_ids[pages[0]]
     now = datetime.now()
     timestamp = int(now.timestamp() * 1000)
     date = now.strftime("%Y-%m-%d %H:%M:%S")
@@ -674,7 +676,10 @@ def create_blank_project(project: Path, description: str) -> None:
     manifest["profile"].update(
         boards={board: {"uuid": board, "title": "Board1", "zIndex": 1}},
         schematics={schematic: {"uuid": schematic, "name": "Schematic1", "board": board, **version}},
-        sheets={page: {"uuid": page, "title": "P1", "schematic_uuid": schematic, "zIndex": 1, **version}},
+        sheets={
+            uid: {"uuid": uid, "title": title, "schematic_uuid": schematic, "zIndex": order, **version}
+            for order, (title, uid) in enumerate(page_ids.items(), 1)
+        },
         pcbs={pcb: {"uuid": pcb, "title": "PCB1", "board": board, "parent_uuid": "", **version}},
         panels={},
     )
@@ -685,10 +690,11 @@ def create_blank_project(project: Path, description: str) -> None:
         project / "sch/Schematic1/Schematic1.ecfg", "SCH", schematic, client, timestamp,
         {"title": "Schematic1", "source": "", "board": board, "zIndex": None},
     )
-    write_blank_document(
-        project / "sch/Schematic1/P1.esch2", "SCH_PAGE", page, client, timestamp,
-        {"title": "P1", "schematic": schematic, "source": "", "zIndex": 1},
-    )
+    for order, (title, uid) in enumerate(page_ids.items(), 1):
+        write_blank_document(
+            project / "sch/Schematic1" / f"{title}.esch2", "SCH_PAGE", uid, client, timestamp,
+            {"title": title, "schematic": schematic, "source": "", "zIndex": order},
+        )
     write_blank_document(
         project / "pcb/PCB1.epcb2", "PCB", pcb, client, timestamp,
         {"title": "PCB1", "parent": "", "source": "", "board": board, "zIndex": None},

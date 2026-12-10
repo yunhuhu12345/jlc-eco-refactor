@@ -79,7 +79,7 @@ python scripts/render_matrix_html.py
 
 `--html-out` 可与 Markdown 和 JSON 输出同时使用。报告显示写入、风险、DRC、飞线、PCB 原位和模型费用。浏览 [Case 5 实测审计](./benchmarks/demo_report_case5.html) 或 [多模型兼容矩阵看板](./benchmarks/dashboard.html)。下载仓库后可直接打开这两个文件，矩阵中的报告和审计日志链接指向相邻归档文件。
 
-## 四、 5 个可运行原创 `.eprj3` 测试案例与预期结果
+## 四、 6 个可运行原创 `.eprj3` 测试案例与预期结果
 
 仓库 [`examples/`](./examples) 收录五个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
 
@@ -149,6 +149,12 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 用 `python scripts/build_demo_projects.py --case case5_routed_drc0_board` 可重新生成 D 盘工作样例。生成器会进行格式校验，并重开工程核对走线角度、线宽、丝印间距、ERC、PCB DRC、飞线和双面实际铜填充。
 
 ---
+
+### 案例 6：双页 12 V → 5 V → 3.3 V 四层供电板
+
+`examples/case6_4layer_multisheet_board` 使用 12 件立创系统库器件。Power 和 Control 两页通过 NetPort 共享 `SYS_3V3`，通过 NetFlag 接地。PCB 用 Top / Inner1 GND / Inner2 3.3 V / Bottom 四层叠层，外层 45° 走线，内层实心覆铜。
+
+用 `python scripts/build_case6.py --out-dir .jlc_backups/case6_generated` 生成验收副本。宿主 `ask --plan-file` 在两页合计写入 C1、C5、R1，C3 保留 C0G。格式 Error 为 0，ERC、PCB DRC 与飞线均 **0→0**。保存重开后，12 个器件位置、31 个焊盘网络、39 段走线、18 个过孔与两个内层的铜面连接一致。 [实测与复现步骤](./benchmarks/report_openai_case6_4layer.md) · [离线 HTML 审计](./benchmarks/demo_report_case6_4layer.html)
 
 ## 五、 多厂商大模型兼容性批量实测与单元测试
 
