@@ -20,6 +20,9 @@ from pathlib import Path
 import re
 from typing import Any
 
+from jlc_eco_refactor.approval import (
+    ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups,
+)
 from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge
 from jlc_eco_refactor.datasheet_extractor import DatasheetFacts, extract_datasheet, normalize_pin
 from jlc_eco_refactor.electrical_solver import (
@@ -42,10 +45,12 @@ from jlc_eco_refactor.electrical_solver import (
 from jlc_eco_refactor.eprj3_parser import (
     ComponentNode,
     ProjectSnapshot,
+    saved_pad_identities,
     saved_pad_nets,
     saved_copper_geometry,
     build_llm_topology_digest,
     load_eprj3_project,
+    resolve_eprj3_dir,
     merge_cli_topology_into_model,
 )
 from jlc_eco_refactor.llm_router import (
@@ -92,6 +97,27 @@ class PlannedAction:
     align_pcb_pads: bool = False
 
 
+_APPROVAL_TARGET_FIELDS = {
+    "new_supplier_part": "target_lcsc_id", "new_part_class": "target_part_class",
+    "new_value": "target_value", "new_voltage": "target_voltage",
+}
+
+
+def _frozen_action(action: PlannedAction, device: dict[str, Any]) -> dict[str, Any]:
+    fields = {_APPROVAL_TARGET_FIELDS.get(key, key): value for key, value in asdict(action).items()}
+    return {**fields, "target_library_sha256": fingerprint(device)}
+
+
+def _approved_action(record: dict[str, Any]) -> PlannedAction:
+    original_names = {value: key for key, value in _APPROVAL_TARGET_FIELDS.items()}
+    try:
+        names = {original_names.get(key, key): value for key, value in record.items()
+                 if key != "target_library_sha256"}
+        return PlannedAction(**names)
+    except TypeError:
+        raise ValueError("INVALID_APPROVAL_PLAN：动作字段无效") from None
+
+
 @dataclass
 class InterceptedRisk:
     """被安全护栏拦截的风险项（不执行破坏性写入，输出人工改版建议）."""
@@ -126,6 +152,7 @@ class RefactorReport:
     verified_actions: list[PlannedAction] = field(default_factory=list)
     coverage: dict[str, list[str]] = field(default_factory=dict)
     explanation_zh: str = ""
+    approval_plan: dict[str, Any] | None = None
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -214,17 +241,28 @@ def live_bom(info):
     return bom
 
 
-def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot) -> None:
-    def identities(entries, fields):
-        return Counter(json.dumps([row.get(field) for field in fields], sort_keys=True) for row in entries)
+def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot, *,
+                         before_pads=None, after_pads=None) -> None:
+    def identities(entries, fields, pads=None):
+        result = Counter()
+        for row in entries:
+            pad = None
+            if (pads and row.get("errorType") == "No Connection"
+                and row.get("obj1Type") in {"SMD Pad", "Through Hole Pad"} and not row.get("obj2")):
+                pad = pads.get((row.get("board"), row.get("obj1")))
+            if pad is not None:
+                identity = ["pad", row["board"], row["ruleName"], row.get("layerIds"), *pad]
+            else:
+                identity = [row.get(field) for field in fields]
+            result[json.dumps(identity, sort_keys=True)] += 1
+        return result
 
-    for old, new, fields in (
-        (before.sch_warnings, after.sch_warnings, ("schematicName", "pageName", "type", "rule", "net")),
-        (before.pcb_violations, after.pcb_violations,
-         ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")),
-    ):
-        if identities(new, fields) - identities(old, fields):
-            raise ValueError("出现新的 ERC 警告或 PCB DRC 违规，原有告警数相同也不放行")
+    sch_fields = ("schematicName", "pageName", "type", "rule", "net")
+    pcb_fields = ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")
+    if (identities(after.sch_warnings, sch_fields) - identities(before.sch_warnings, sch_fields)
+        or identities(after.pcb_violations, pcb_fields, after_pads)
+        - identities(before.pcb_violations, pcb_fields, before_pads)):
+        raise ValueError("出现新的 ERC 警告或 PCB DRC 违规，原有告警数相同也不放行")
     if (before.pcb_ratlines_by_board.keys() != after.pcb_ratlines_by_board.keys()
         or any(count > before.pcb_ratlines_by_board[board] for board, count in after.pcb_ratlines_by_board.items())):
         raise ValueError("PCB 文档集合变化或单板飞线增加")
@@ -329,6 +367,29 @@ class EcoRefactorAgent:
             preserve_pours=preserve_pours,
         )
 
+    def plan(self, project_path: str | Path, **kwargs) -> dict[str, Any]:
+        report = self.run(project_path, dry_run=True, freeze_approval=True, **kwargs)
+        plan = report.approval_plan
+        assert plan is not None
+        if ProjectSnapshot(project_path).compute_tree_digest() != plan["project_sha256"]:
+            raise ValueError("STALE_PROJECT_PLAN：规划期间工程文件发生变化，请重新规划")
+        return plan
+
+    def apply(self, project_path: str | Path, approval_file: str | Path, *,
+              approve_groups=(), approve_all: bool = False) -> RefactorReport:
+        selection = load_approval(approval_file, approve_groups, approve_all)
+        directory, manifest = resolve_eprj3_dir(project_path)
+        snapshot = ProjectSnapshot(directory)
+        if (manifest.name != selection.plan["project_manifest"]
+            or snapshot.compute_tree_digest() != selection.plan["project_sha256"]):
+            raise ValueError("STALE_PROJECT_PLAN：工程文件已变化，请重新生成审批单")
+        if not selection.groups:
+            return RefactorReport(
+                manifest.stem, directory.as_posix(), False, False, {"mode": "approval_apply"}, {},
+                explanation_zh="没有获批的审批组，实际写入 0 件。",
+            )
+        return self.run(project_path, frozen_selection=selection, preserve_pours=selection.plan["preserve_pours"])
+
     def run(
         self,
         project_path: str | Path,
@@ -344,6 +405,8 @@ class EcoRefactorAgent:
         headless: bool = True,
         rail_limits: dict[str, float] | None = None,
         preserve_pours: bool = False,
+        freeze_approval: bool = False,
+        frozen_selection: ApprovalSelection | None = None,
     ) -> RefactorReport:
         if datasheet is not None and len({s.target_lcsc_id.upper() for s in chip_swaps or []}) > 1:
             raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
@@ -353,6 +416,7 @@ class EcoRefactorAgent:
         model = load_eprj3_project(project_path)
         snapshot = ProjectSnapshot(model.project_dir)
         keep_snapshot = False
+        draft_sha = snapshot.compute_tree_digest() if freeze_approval else None
 
         session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
         rolled_back = False
@@ -366,110 +430,145 @@ class EcoRefactorAgent:
                 cli_components=live_info["components"],
                 netlist_connections=live_info["nets"],
             )
-            digest = build_llm_topology_digest(model)
-            library: dict[str, dict[str, Any]] = {}
-            library_facts: dict[str, DatasheetFacts] = {}
-            explanation_zh = ""
-            run_basic_costdown = True
-            scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
-            if scope == "inspect_only":
-                dry_run = True
-            if question is not None:
-                decision, llm_audit, library, library_facts = self._plan_ask(
-                    session_id, digest, question, plan_file, datasheet, fetch_datasheet,
-                )
-                chip_swaps = [
-                    ChipSwapRequest(
-                        item["designator"].upper(), item["target_lcsc_id"].upper(),
-                        item.get("new_vref_v"), item.get("target_vout_v"),
-                    )
-                    for item in decision["chip_swaps"]
-                ]
-                if datasheet is not None and len({s.target_lcsc_id for s in chip_swaps}) > 1:
-                    raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
-                run_basic_costdown = decision["run_basic_costdown"]
-                explanation_zh = decision["explanation_zh"]
-            elif decision_file is not None:
-                raw_dec = json.loads(Path(decision_file).read_text(encoding="utf-8"))
-                decision, llm_audit = self._host_decision(raw_dec, digest)
+            approved_records = []
+            if frozen_selection is not None:
+                approved_records = [action for group in frozen_selection.groups for action in group["actions"]]
+                planned = [_approved_action(record) for record in approved_records]
+                divider_logs = [group["divider"] for group in frozen_selection.groups if group["divider"] is not None]
+                decision = {"rail_voltages": frozen_selection.plan["rail_voltages"]}
+                llm_audit = {"mode": "approval_apply", "plan_sha256": frozen_selection.plan["plan_sha256"],
+                             "approved_group_ids": [group["group_id"] for group in frozen_selection.groups]}
+                risks = [InterceptedRisk(**risk) for risk in frozen_selection.plan["intercepted_risks"]]
+                datasheet_checks = {}
+                explanation_zh = "仅执行审批单中已批准的冻结动作。"
+                live_components = {(component.schematic_name, component.page_name, component.designator): component
+                                   for component in model.components}
+                for group in frozen_selection.groups:
+                    if group["kind"] == "chip_swap_bundle" and group["divider"] is None:
+                        chip = group["actions"][0]
+                        old = CHIP_KNOWLEDGE.get(chip["old_supplier_part"])
+                        target = CHIP_KNOWLEDGE.get(chip["target_lcsc_id"])
+                        if target and (not old or old.vref_v != target.vref_v):
+                            raise ValueError("INVALID_APPROVAL_PLAN：跨 Vref 平替不得缺少分压动作")
+                for action in planned:
+                    source = live_components.get((action.schematic_name, action.page_name, action.designator))
+                    if (source is None or source.primitive_id != action.primitive_id
+                        or source.supplier_part != action.old_supplier_part or source.pin_nets != action.pin_nets):
+                        raise ValueError(f"STALE_PROJECT_PLAN：{action.designator} 实时器件或引脚与计划不符")
             else:
-                swap_desc = ", ".join(
-                    f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])
-                )
-                decision, llm_audit = self.router.analyze_topology(
-                    digest,
-                    extra_instruction=swap_desc,
-                    use_offline_heuristic=use_offline_heuristic,
-                )
+                digest = build_llm_topology_digest(model)
+                library: dict[str, dict[str, Any]] = {}
+                library_facts: dict[str, DatasheetFacts] = {}
+                explanation_zh = ""
+                run_basic_costdown = True
+                scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
+                if scope == "inspect_only":
+                    dry_run = True
+                if question is not None and not (freeze_approval and (decision_file is not None or use_offline_heuristic)):
+                    decision, llm_audit, library, library_facts = self._plan_ask(
+                        session_id, digest, question, plan_file, datasheet, fetch_datasheet,
+                    )
+                    requested_swaps = [
+                        ChipSwapRequest(
+                            item["designator"].upper(), item["target_lcsc_id"].upper(),
+                            item.get("new_vref_v"), item.get("target_vout_v"),
+                        )
+                        for item in decision["chip_swaps"]
+                    ]
+                    if freeze_approval and chip_swaps:
+                        if requested_swaps:
+                            raise ValueError("请在宿主计划与 --swap-chip 之间选择一个芯片平替来源")
+                    else:
+                        chip_swaps = requested_swaps
+                    if datasheet is not None and len({s.target_lcsc_id for s in chip_swaps}) > 1:
+                        raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
+                    run_basic_costdown = decision["run_basic_costdown"]
+                    explanation_zh = decision["explanation_zh"]
+                elif decision_file is not None:
+                    raw_dec = json.loads(Path(decision_file).read_text(encoding="utf-8"))
+                    decision, llm_audit = self._host_decision(raw_dec, digest)
+                else:
+                    swap_desc = ", ".join(
+                        f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])
+                    )
+                    decision, llm_audit = self.router.analyze_topology(
+                        digest,
+                        extra_instruction=swap_desc,
+                        use_offline_heuristic=use_offline_heuristic,
+                    )
 
-            limits = declared_rail_limits(question, model.nets, rail_limits)
-            external = {net for net, endpoints in model.nets.items()
-                        if any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
-                        or re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)}
-            missing = {net for net in external if net not in limits and infer_net_voltage_from_name(net) is None}
-            decision["unverified_external_nets"] = missing
-            rails = decision.setdefault("rail_voltages", {})
-            for net in missing:
-                rails.pop(net, None)
-            for net, voltage in limits.items():
-                rails[net] = max(voltage, infer_net_voltage_from_name(net) or 0)
+                limits = declared_rail_limits(question, model.nets, rail_limits)
+                external = {net for net, endpoints in model.nets.items()
+                            if any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
+                            or re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)}
+                missing = {net for net in external if net not in limits and infer_net_voltage_from_name(net) is None}
+                missing.update(set(decision.get("unknown_supply_nets") or []) & model.nets.keys() - limits.keys())
+                decision["unverified_external_nets"] = missing
+                rails = decision.setdefault("rail_voltages", {})
+                for net in missing:
+                    rails.pop(net, None)
+                for net, voltage in limits.items():
+                    rails[net] = max(voltage, infer_net_voltage_from_name(net) or 0)
 
-            planned: list[PlannedAction] = []
-            risks: list[InterceptedRisk] = []
-            divider_logs: list[dict[str, Any]] = []
-            handled_designators: set[str] = set()
-            datasheet_checks: dict[str, DatasheetFacts] = {}
+                planned: list[PlannedAction] = []
+                risks: list[InterceptedRisk] = []
+                divider_logs: list[dict[str, Any]] = []
+                handled_designators: set[str] = set()
+                datasheet_checks: dict[str, DatasheetFacts] = {}
 
-            reference_counts = Counter(c.designator.upper() for c in model.components)
-            unbound = {row["designator"].upper() for row in live_info["components"]
-                       if row.get("pinCoords") == []}
-            in_scope = allowed if scope == "target_designators" else reference_counts.keys()
-            for ref in sorted(set(in_scope) & unbound):
-                risks.append(InterceptedRisk(
-                    ref, "SOURCE_SYMBOL_UNVERIFIED", "HIGH",
-                    "原理图未取得器件引脚几何，可能缺少旧版符号绑定。",
-                    "在 EDA 中补齐原符号绑定后再尝试替换。",
-                ))
-            eligible = [c for c in model.components
-                        if reference_counts[c.designator.upper()] == 1 and c.designator.upper() not in unbound]
-            for ref, count in reference_counts.items():
-                if count > 1:
-                    risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
-                                                 "位号跨器件重复，无法唯一归属网络及 PCB。", "重编位号后再试。"))
+                reference_counts = Counter(c.designator.upper() for c in model.components)
+                unbound = {row["designator"].upper() for row in live_info["components"]
+                           if row.get("pinCoords") == []}
+                in_scope = allowed if scope == "target_designators" else reference_counts.keys()
+                for ref in sorted(set(in_scope) & unbound):
+                    risks.append(InterceptedRisk(
+                        ref, "SOURCE_SYMBOL_UNVERIFIED", "HIGH",
+                        "原理图未取得器件引脚几何，可能缺少旧版符号绑定。",
+                        "在 EDA 中补齐原符号绑定后再尝试替换。",
+                    ))
+                eligible = [c for c in model.components
+                            if reference_counts[c.designator.upper()] == 1 and c.designator.upper() not in unbound]
+                for ref, count in reference_counts.items():
+                    if count > 1:
+                        risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
+                                                     "位号跨器件重复，无法唯一归属网络及 PCB。", "重编位号后再试。"))
 
-            # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
-            for req in chip_swaps or []:
-                if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound:
-                    continue
-                self._plan_chip_swap(
-                    session_id=session_id,
-                    components=eligible,
-                    decision=decision,
-                    req=req,
-                    planned=planned,
-                    risks=risks,
-                    divider_logs=divider_logs,
-                    handled_designators=handled_designators,
-                    datasheet=datasheet,
-                    fetch_datasheet=fetch_datasheet,
-                    datasheet_checks=datasheet_checks,
-                    library_device=library.get(req.target_lcsc_id),
-                    prefetched_facts=library_facts.get(req.target_lcsc_id),
-                )
+                # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
+                for req in chip_swaps or []:
+                    if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound:
+                        continue
+                    self._plan_chip_swap(
+                        session_id=session_id,
+                        components=eligible,
+                        decision=decision,
+                        req=req,
+                        planned=planned,
+                        risks=risks,
+                        divider_logs=divider_logs,
+                        handled_designators=handled_designators,
+                        datasheet=datasheet,
+                        fetch_datasheet=fetch_datasheet,
+                        datasheet_checks=datasheet_checks,
+                        library_device=library.get(req.target_lcsc_id),
+                        prefetched_facts=library_facts.get(req.target_lcsc_id),
+                    )
 
-            # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
-            if run_basic_costdown:
-                self._plan_passive_basic_replacements(
-                    session_id=session_id,
-                    components=[c for c in eligible if scope != "target_designators" or c.designator in allowed],
-                    decision=decision,
-                    planned=planned,
-                    risks=risks,
-                    handled_designators=handled_designators,
-                )
+                # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
+                if run_basic_costdown:
+                    self._plan_passive_basic_replacements(
+                        session_id=session_id,
+                        components=[c for c in eligible if scope != "target_designators" or c.designator in allowed],
+                        decision=decision,
+                        planned=planned,
+                        risks=risks,
+                        handled_designators=handled_designators,
+                    )
 
-            if scope == "target_designators" and any(a.designator not in allowed for a in planned):
-                raise ValueError("写入计划波及授权范围外的位号")
+                if freeze_approval and scope == "inspect_only":
+                    planned.clear()
+                    divider_logs.clear()
+                if scope == "target_designators" and any(a.designator not in allowed for a in planned):
+                    raise ValueError("写入计划波及授权范围外的位号")
             verified = []
             final_info = live_info
             after_drc = before_drc
@@ -489,6 +588,7 @@ class EcoRefactorAgent:
                     affected = {c.designator for c in model.components}
                 pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours else None
                 copper_baseline = saved_copper_geometry(model.pcb_files) if preserve_pours else None
+                drc_pads = saved_pad_identities(model.pcb_files) if before_drc.pcb_violations else None
                 fresh = self.bridge.refresh_planned_library_devices(
                     session_id, sorted({a.new_supplier_part for a in planned})
                 )
@@ -498,8 +598,17 @@ class EcoRefactorAgent:
                     if (device.get("name") != a.new_device_name or device.get("libraryUuid") != a.new_library_uuid
                         or props.get("JLCPCB Part Class") != a.new_part_class
                         or (a.role != "regulator_chip_swap" and props.get("Value") != a.new_value)):
-                        raise ValueError(f"{a.designator} 目标料库属性已变化，请重新运行预演")
+                        raise ValueError(f"TARGET_LIBRARY_DRIFT：{a.designator} 目标料库属性已变化，请重新规划")
+                if frozen_selection is not None:
+                    for record in approved_records:
+                        device = fresh[record["target_lcsc_id"]]
+                        if fingerprint(device) != record["target_library_sha256"]:
+                            raise ValueError(f"TARGET_LIBRARY_DRIFT：{record['designator']} 官方库参数已变化")
+                    if snapshot.compute_tree_digest() != frozen_selection.plan["project_sha256"]:
+                        raise ValueError("STALE_PROJECT_PLAN：应用前工程文件发生变化")
                 snapshot.create()
+                if frozen_selection is not None and snapshot.before_digest != frozen_selection.plan["project_sha256"]:
+                    raise ValueError("STALE_PROJECT_PLAN：创建快照期间工程发生变化")
                 replace_payload = [
                     {
                         "designator": act.designator,
@@ -536,9 +645,10 @@ class EcoRefactorAgent:
                             f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count}, "
                             f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
                         )
-                    check_drc_regression(before_drc, after_drc)
+                    updated_pads = saved_pad_identities(model.pcb_files) if drc_pads is not None else None
+                    check_drc_regression(before_drc, after_drc, before_pads=drc_pads, after_pads=updated_pads)
                     readback = self.bridge.inspect_full_project(session_id)
-                    check_drc_regression(before_drc, readback["drc"])
+                    check_drc_regression(before_drc, readback["drc"], before_pads=drc_pads, after_pads=updated_pads)
                     reconcile(planned, exec_res["applied"], live_info, readback)
                     if not fmt_reports or any(not row["ok"] or row["errors"] for row in fmt_reports):
                         raise ValueError("源文件格式回读缺失或校验失败")
@@ -584,7 +694,12 @@ class EcoRefactorAgent:
                 before_bom=old_bom.values(), after_bom=new_bom.values(),
             )
             coverage = {k: [] for k in ("已写入", "已保护", "资料不足 / 条件缺失", "类型未覆盖")}
+            planned_refs = {action.designator for action in planned}
+            unapproved_refs = {action["designator"] for group in frozen_selection.plan["approval_groups"]
+                               for action in group["actions"]} - planned_refs if frozen_selection else set()
             for c in model.components:
+                if freeze_approval and c.designator in planned_refs:
+                    continue
                 reasons = [r for r in risks if r.designator == c.designator]
                 if any(a.designator == c.designator for a in verified):
                     category, reason = "已写入", "保存后回读通过"
@@ -592,6 +707,8 @@ class EcoRefactorAgent:
                     missing = any("MISSING" in r.code or "UNVERIFIED" in r.code for r in reasons)
                     category = "资料不足 / 条件缺失" if missing else "已保护"
                     reason = "；".join(r.message for r in reasons)
+                elif c.designator in unapproved_refs:
+                    category, reason = "已保护", "审批组未获批准，保留"
                 elif c.part_class == "Basic Part":
                     category, reason = "已保护", "已是基础库，保留"
                 elif not passive_kind(c.designator):
@@ -599,6 +716,31 @@ class EcoRefactorAgent:
                 else:
                     category, reason = "资料不足 / 条件缺失", "预演、作用域限制或缺少合规候选"
                 coverage[category].append(f"{c.page_name} / {c.designator} · {reason}")
+
+            approval_plan = None
+            if freeze_approval:
+                devices = self.bridge.refresh_planned_library_devices(
+                    session_id, sorted({action.new_supplier_part for action in planned})
+                ) if planned else {}
+                for action in planned:
+                    device = devices[action.new_supplier_part]
+                    props = device["otherProperty"]
+                    if (device["name"] != action.new_device_name or device["libraryUuid"] != action.new_library_uuid
+                        or props.get("JLCPCB Part Class") != action.new_part_class
+                        or (action.role != "regulator_chip_swap" and props.get("Value") != action.new_value)):
+                        raise ValueError(f"TARGET_LIBRARY_DRIFT：{action.designator} 官方库参数已变化")
+                entries = [_frozen_action(action, devices[action.new_supplier_part]) for action in planned]
+                approval_plan = {
+                    "schema_version": "1.0", "project_name": model.project_name,
+                    "project_manifest": model.manifest_path.name, "project_sha256": draft_sha,
+                    "preserve_pours": preserve_pours,
+                    "approval_groups": group_actions(entries, divider_logs, old_bom),
+                    "protected_and_skipped": coverage, "estimated_bom_diff": estimated_diff(old_bom, entries),
+                    "intercepted_risks": [asdict(risk) for risk in risks],
+                    "rail_voltages": decision.get("rail_voltages") or {},
+                }
+                approval_plan["plan_sha256"] = plan_seal(approval_plan)
+                select_groups(approval_plan)
 
             return RefactorReport(
                 project_name=model.project_name,
@@ -617,7 +759,7 @@ class EcoRefactorAgent:
                 pcb_placement_checks=pcb_placement_checks if not rolled_back else [],
                 pcb_rebuilt_pour_count=pcb_rebuilt_pour_count if not rolled_back else 0,
                 datasheet_checks=datasheet_checks,
-                explanation_zh=explanation_zh,
+                explanation_zh=explanation_zh, approval_plan=approval_plan,
             )
         finally:
             if created_by_cli:
@@ -1073,6 +1215,13 @@ class EcoRefactorAgent:
                     recommendation="人工核对极性、焊盘、纹波电流及稳压器 ESR 要求。",
                 ))
                 continue
+            nets = set(comp.pin_nets.values())
+            missing = nets & set(decision.get("unverified_external_nets", ()))
+            if "max_voltage_v" in role_info and role_info["max_voltage_v"] is None and missing:
+                risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
+                                             f"缺少供电上界：{', '.join(sorted(missing))}。",
+                                             "用 --rail-max NET=V 提供工作电压上界。"))
+                continue
             pkg = _extract_smd_size(comp.footprint)
             if not pkg:
                 continue
@@ -1112,7 +1261,8 @@ class EcoRefactorAgent:
                         )
                     )
                     continue
-                missing = set(comp.pin_nets.values()) & set(decision.get("unverified_external_nets", ()))
+                if "max_voltage_v" in role_info and role_info["max_voltage_v"] is None:
+                    missing.update(nets - rail_voltages.keys())
                 if missing or not comp.pin_nets:
                     risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
                                                  f"缺少供电上界或连接证据：{', '.join(sorted(missing))}。",
@@ -1333,7 +1483,7 @@ def render_markdown_report(report: RefactorReport) -> str:
         f"- **{channel}**：`{report.llm_audit.get('vendor') or '—'} / "
         f"{report.llm_audit.get('model_returned') or '—'}`{duration}",
         f"- **预计单次 SMT 节省扩展库换料费**：**¥{report.smt_savings.get('estimated_saved_feeder_fee_cny', 0.0):.2f}** "
-        f"（消除 `{report.smt_savings.get('eliminated_extended_sku_types', 0)}` 种扩展库物料，共替换 `{report.smt_savings.get('replaced_component_instances', 0)}` 个位号）",
+        f"（消除 `{report.smt_savings.get('eliminated_extended_sku_types', 0)}` 种扩展库物料，共替换 `{len(report.verified_actions)}` 个位号）",
         "",
         "## 1. 拓扑供电轨电压推理结果",
         "",

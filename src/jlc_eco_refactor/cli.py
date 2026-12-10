@@ -12,7 +12,8 @@ import sys
 from subprocess import TimeoutExpired
 
 from jlc_eco_refactor.cli_bridge import LcedaCliBridge, LcedaCliError
-from jlc_eco_refactor.html_report import render_html_report
+from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
+from jlc_eco_refactor.html_report import render_approval_preview, render_html_report
 from jlc_eco_refactor.llm_router import (
     LlmRouter, infer_vendor_from_model_name, load_dotenv_file, load_model_configs, usable_api_key,
 )
@@ -58,19 +59,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("question", help="自然语言工程需求，例如 只检查 R12、只替换 R12 或 全板降本")
     p_ask.add_argument("--plan-file", type=Path, help="宿主生成的执行计划 JSON")
 
-    for action in (p_ref, p_ask):
+    p_plan = sub.add_parser("plan", help="只读选料并冻结待审批的 ECO 计划")
+    p_plan.add_argument("project")
+    p_plan.add_argument("question", nargs="?")
+    p_plan.add_argument("--out", type=Path, required=True, help="冻结审批单 JSON")
+    source = p_plan.add_mutually_exclusive_group()
+    source.add_argument("--plan-file", type=Path, help="宿主生成的意图 JSON")
+    source.add_argument("--decision-file", type=Path, help="宿主直驱拓扑决策 JSON")
+    source.add_argument("--offline-heuristic", action="store_true", help="采用内置规则规划")
+    p_plan.add_argument("--swap-chip", action="append", default=[])
+
+    p_apply = sub.add_parser("apply", help="仅写入冻结单中的已批准审批组")
+    p_apply.add_argument("project")
+    p_apply.add_argument("--approval-file", type=Path, required=True)
+    p_apply.add_argument("--approve-group", action="append", default=[], metavar="ID")
+    p_apply.add_argument("--approve-all", action="store_true")
+    for option in ("--report-out", "--html-out", "--json-out"):
+        p_apply.add_argument(option, type=Path)
+
+    for action in (p_ref, p_ask, p_plan):
         action.add_argument("--rail-max", action="append", default=[], metavar="NET=V", help="可信外部供电上界，可重复")
         action.add_argument("--preserve-pours", action="store_true",
                             help="阻容换料时保留原铺铜并严格复核保存后的铜区、走线和过孔")
-        action.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告")
         action.add_argument("--datasheet", type=Path, help="目标芯片的本地 PDF、文本或 Markdown 手册")
         action.add_argument("--fetch-datasheet", action="store_true", help="允许读取立创系统库给出的公开 PDF 直链")
         action.add_argument("--model", help="覆盖 .env 中的模型名称")
         action.add_argument("--base-url", help="覆盖 .env 中的 LLM_BASE_URL")
         action.add_argument("--api-key", help="覆盖 .env 中的 LLM_API_KEY")
         action.add_argument("--vendor", help="显式标记模型厂商名（用于写入实测验证日志）")
+        action.add_argument("--html-out", type=Path, help="保存 UTF-8 离线 HTML 报告")
+    for action in (p_ref, p_ask):
+        action.add_argument("--dry-run", action="store_true", help="仅推理规划并输出报告")
         action.add_argument("--report-out", type=Path, help="保存 Markdown 审计报告的文件路径")
-        action.add_argument("--html-out", type=Path, help="保存 UTF-8 离线 HTML 审计报告")
         action.add_argument("--json-out", type=Path, help="保存完整 JSON 结果的文件路径")
 
     return parser
@@ -105,6 +125,9 @@ def main(argv: list[str] | None = None) -> int:
             out_p.write_text(text, encoding="utf-8")
         print(text)
         return 0
+
+    if args.command in ("plan", "apply"):
+        return run_approval_command(args, bridge)
 
     if args.command in ("refactor", "ask"):
         agent = EcoRefactorAgent(bridge=bridge, router=_build_router_from_args(args))
@@ -142,6 +165,56 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report.rolled_back else 0
 
     return 0
+
+
+def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> int:
+    router = _build_router_from_args(args) if args.command == "plan" else LlmRouter()
+    agent = EcoRefactorAgent(bridge=bridge, router=router)
+    try:
+        directory, _ = resolve_eprj3_dir(args.project)
+        outputs = [getattr(args, key, None) for key in ("out", "html_out", "report_out", "json_out")]
+        outputs = [path for path in outputs if path]
+        paths = [path.resolve() for path in outputs]
+        if any(path.is_relative_to(directory) for path in paths):
+            raise ValueError("审批单和报告请保存到工程目录之外，以免污染工程指纹")
+        if len(set(paths)) != len(paths) or (args.command == "apply" and args.approval_file.resolve() in paths):
+            raise ValueError("审批单与各报告需要不同的输出路径")
+        if args.command == "plan":
+            limits = {net: float(value) for net, value in (item.split("=", 1) for item in args.rail_max)}
+            question = args.question or ("全板基础库降本" if args.plan_file else None)
+            approval = agent.plan(
+                args.project, question=question, plan_file=args.plan_file,
+                decision_file=args.decision_file, use_offline_heuristic=args.offline_heuristic,
+                chip_swaps=[parse_chip_swap_arg(spec) for spec in args.swap_chip],
+                datasheet=args.datasheet, fetch_datasheet=args.fetch_datasheet, rail_limits=limits,
+                preserve_pours=args.preserve_pours,
+            )
+            outputs = [(args.out, json.dumps(approval, ensure_ascii=False, indent=2) + "\n")]
+            if args.html_out:
+                outputs.append((args.html_out, render_approval_preview(
+                    approval, project=args.project, approval_file=str(args.out),
+                )))
+            status = 0
+            message = f"冻结审批组 {len(approval['approval_groups'])} 个，工程写入 0 件。"
+        else:
+            result = agent.apply(args.project, args.approval_file,
+                                 approve_groups=args.approve_group, approve_all=args.approve_all)
+            message = render_markdown_report(result)
+            status = int(result.rolled_back)
+            outputs = [
+                (args.report_out, message),
+                (args.json_out, json.dumps(asdict(result), ensure_ascii=False, indent=2) + "\n"),
+                (args.html_out, render_html_report(result) if args.html_out else ""),
+            ]
+        for path, content in outputs:
+            if path:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+        print(message)
+        return status
+    except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
+        print(router.redact(str(exc)), file=sys.stderr)
+        return 1
 
 
 def run_doctor(models_config: Path | None) -> int:

@@ -44,10 +44,11 @@ TOPOLOGY_SYSTEM_PROMPT = """你是一名资深硬件电路与可靠性审计专�
   "rail_voltages": {
     "<网络名称>": <电压浮点数，如 GND 为 0.0, VIN_24V 为 24.0, VBUS 为 5.0, VCC_3V3 为 3.3>
   },
+  "unknown_supply_nets": ["<尚无可信工作上界的供电网络>"],
   "component_roles": {
     "<位号，如 C1 或 R1>": {
       "role": "<从以下枚举选择: hv_input_filter | decoupling | bulk_output_cap | feedback_divider | pull_up_down | current_sense | signal_coupling | general_passive>",
-      "max_voltage_v": <该器件两端可能承受的最高工作电压浮点数>,
+      "max_voltage_v": <该器件两端可能承受的最高工作电压浮点数，未知时写 null 或省略此字段>,
       "reason": "<简短工程依据>"
     }
   },
@@ -61,7 +62,10 @@ TOPOLOGY_SYSTEM_PROMPT = """你是一名资深硬件电路与可靠性审计专�
       "r_bot_designator": "<下分压电阻位号（接 FB 与 GND 之间）>"
     }
   ]
-}"""
+}
+未知供电轨应列入 unknown_supply_nets，并从 rail_voltages 中省略。即使电压未知也要填写器件 role。
+只有依赖该未知上界的动作需要暂缓；对已具备充分证据的下游器件继续规划。器件额定值不能充当实际供电上界。
+"""
 
 
 ASK_SYSTEM_PROMPT = TOPOLOGY_SYSTEM_PROMPT + """
@@ -106,10 +110,13 @@ def validate_topology_decision(decision: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"{field} 必须存在且为对象")
     if any(not isinstance(name, str) or not name.strip() or not _number(v) for name, v in decision["rail_voltages"].items()):
         raise ValueError("rail_voltages 的网络名须非空，电压须是有限数值")
+    unknown = decision.get("unknown_supply_nets", [])
+    if not isinstance(unknown, list) or any(not isinstance(net, str) or not net.strip() for net in unknown):
+        raise ValueError("unknown_supply_nets 须为网络名数组")
     for designator, role in decision["component_roles"].items():
         if not isinstance(designator, str) or not designator.strip() or not isinstance(role, dict) or not isinstance(role.get("role"), str) or not role["role"].strip():
             raise ValueError("component_roles 每项须有非空位号与 role 字符串")
-        if "max_voltage_v" in role and (not _number(role["max_voltage_v"]) or role["max_voltage_v"] < 0):
+        if role.get("max_voltage_v") is not None and (not _number(role["max_voltage_v"]) or role["max_voltage_v"] < 0):
             raise ValueError("component_roles.max_voltage_v 须是非负有限数值")
     dividers = decision.get("feedback_dividers", [])
     fields = ("regulator_designator", "vout_net", "fb_net", "r_top_designator", "r_bot_designator")
@@ -804,8 +811,11 @@ def normalize_topology_decision(
     """将大模型输出的推理结果与确定性电压锚点交叉合并，防止弱模型遗漏明显高压标签（双保险护栏）."""
     baseline = infer_topology_heuristically(topology_digest)
 
-    merged_rails = dict(baseline["rail_voltages"])
+    unknown = set(llm_decision.get("unknown_supply_nets") or [])
+    merged_rails = {net: voltage for net, voltage in baseline["rail_voltages"].items() if net not in unknown}
     for net, val in (llm_decision.get("rail_voltages") or {}).items():
+        if net in unknown:
+            continue
         try:
             v_llm = float(val)
             # 若网络名明确带有 24V 等硬锚点，取二者较高值做保守安全降额，绝不低估高压风险
@@ -814,6 +824,8 @@ def normalize_topology_decision(
             continue
 
     merged_roles = dict(baseline["component_roles"])
+    pins_by_ref = {c["designator"]: set((c.get("pins") or {}).values())
+                   for c in topology_digest.get("components", [])}
     for des, info in (llm_decision.get("component_roles") or {}).items():
         if not isinstance(info, dict):
             continue
@@ -825,9 +837,11 @@ def normalize_topology_decision(
         role_str = str(info.get("role") or base_info["role"])
         if base_info["role"] == "feedback_divider":
             role_str = "feedback_divider"
+        lacks_bound = info.get("max_voltage_v") is None and bool(pins_by_ref.get(des, set()) & unknown)
+        has_null = "max_voltage_v" in info and info["max_voltage_v"] is None
         merged_roles[str(des)] = {
             "role": role_str,
-            "max_voltage_v": max(v_llm, float(base_info["max_voltage_v"])),
+            "max_voltage_v": None if lacks_bound or has_null else max(v_llm, float(base_info["max_voltage_v"])),
             "reason": str(info.get("reason") or base_info["reason"]),
         }
 
@@ -836,7 +850,7 @@ def normalize_topology_decision(
         dividers = baseline["feedback_dividers"]
 
     return {
-        **{key: llm_decision[key] for key in ("run_basic_costdown", "chip_swaps", "explanation_zh") if key in llm_decision},
+        **{key: llm_decision[key] for key in ("run_basic_costdown", "chip_swaps", "explanation_zh", "unknown_supply_nets") if key in llm_decision},
         "rail_voltages": merged_rails,
         "component_roles": merged_roles,
         "feedback_dividers": dividers,

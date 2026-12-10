@@ -447,9 +447,7 @@ def saved_copper_geometry(files: list[Path]) -> dict[Path, str]:
     return result
 
 
-def saved_pad_nets(files, designators):
-    """Read saved PCB pad connectivity, independent of regenerated primitive IDs."""
-    result = {}
+def _saved_pads(files):
     for path in files:
         docs = [d for d in parse_v3_log_stream(path.read_text(encoding="utf-8")) if d.doc_type == "PCB"]
         if not docs:
@@ -458,14 +456,28 @@ def saved_pad_nets(files, designators):
             refs = {item["parentId"]: item["value"] for (kind, _), (_, item) in doc.records.items()
                     if kind == "ATTR" and item.get("key") == "Designator"}
             for (kind, uid), (_, item) in doc.records.items():
-                if kind != "PAD_NET":
-                    continue
-                _, parent, pin, _ = json.loads(uid)
-                ref = refs.get(parent)
-                if ref in designators:
-                    key = (path, doc.doc_uuid, ref, pin)
-                    result.setdefault(key, []).append(item["padNet"])
+                if kind == "PAD_NET":
+                    _, parent, pin, pad = json.loads(uid)
+                    yield path, doc.doc_uuid, refs.get(parent), pin, item["padNet"], parent + pad
+
+
+def saved_pad_nets(files, designators):
+    """Read saved PCB pad connectivity, independent of regenerated primitive IDs."""
+    result = {}
+    for path, board, ref, pin, net, _ in _saved_pads(files):
+        if ref in designators:
+            result.setdefault((path, board, ref, pin), []).append(net)
     return {key: sorted(nets) for key, nets in result.items()}
+
+
+def saved_pad_identities(files):
+    """Locate uniquely identified PCB pads for logical No Connection comparison."""
+    by_pin = {}
+    for _, board, ref, pin, net, pad_id in _saved_pads(files):
+        if ref and pin and net:
+            by_pin.setdefault((board, ref, pin), []).append((pad_id, net))
+    return {(board, pads[0][0]): (ref, pin, pads[0][1])
+            for (board, ref, pin), pads in by_pin.items() if len(pads) == 1}
 
 
 def build_llm_topology_digest(model: Eprj3ProjectModel) -> dict[str, Any]:

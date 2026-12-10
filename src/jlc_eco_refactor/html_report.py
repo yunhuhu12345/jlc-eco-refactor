@@ -289,6 +289,7 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
         elapsed = None
     channel = ("宿主直驱" + (f" · {audit['host']}" if audit.get("host") else "")) if host_run else {
         "llm_api": "云端 API", "llm_api_ask": "云端 API", "offline_heuristic": "离线规则",
+        "approval_apply": "冻结审批执行",
     }.get(audit.get("mode"), audit.get("mode"))
     metadata = (
         ("厂商", text(audit.get("vendor"))), ("返回模型版本", text(model)),
@@ -298,6 +299,9 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
         ("估算费用", f"¥{text(f'{cost:.6f}')}" if not host_run and isinstance(cost, (int, float)) else "—"),
         ("审计时间", text(audit.get("timestamp"))), ("重建覆铜区域", _metric(report.pcb_rebuilt_pour_count)),
     )
+    if audit.get("mode") == "approval_apply":
+        metadata += (("获批组", text("、".join(audit.get("approved_group_ids", ())))),
+                     ("冻结单 SHA-256", text(audit.get("plan_sha256"))))
     parts.append(_section("模型与审计元数据", '<dl class="meta">' + "".join(
         f"<div><dt>{text(label)}</dt><dd>{value}</dd></div>" for label, value in metadata
     ) + "</dl>"))
@@ -305,3 +309,44 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
         parts.append(_section(title, "<ul>" + "".join(f"<li>{text(row)}</li>" for row in rows) + "</ul>"))
     parts.append("</main>")
     return html_page(f"{report.project_name} · ECO 审计报告", "\n".join(parts))
+
+
+def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> str:
+    """Render the exact frozen groups as a static, offline review page."""
+    title = f"{plan['project_name']} · 工程审批预览"
+    def quote(value):
+        return "'" + str(value).replace("'", "''") + "'"
+
+    command = f"jlc-eco apply {quote(project)} --approval-file {quote(approval_file)}"
+    total = plan["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"]
+    parts = [
+        f'<header class="hero"><div class="wrap"><h1>{text(title)}</h1></div></header>',
+        '<main class="wrap">',
+        f"<p>整单预计节省 <strong>¥{text(f'{total:.2f}')}</strong>。仅应用明确获批的组。</p>",
+        f"<p>工程 SHA-256 <code>{text(plan['project_sha256'])}</code></p>",
+    ]
+    for group in plan["approval_groups"]:
+        group_id = group["group_id"]
+        chip = group["kind"] == "chip_swap_bundle"
+        label = "芯片平替原子组" if chip else "独立阻容换料"
+        binding = "组内器件一起审批、一起写入。" if chip else "可单独审批。"
+        amount = group["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"]
+        rows = [
+            (text(a["page_name"]), text(a["designator"]), text(a["old_supplier_part"]),
+             text(a["target_lcsc_id"]), text(a["target_part_class"]), text(a["target_value"]),
+             text(a["target_voltage"]), text(a["reason"]))
+            for a in group["actions"]
+        ]
+        divider = group.get("divider")
+        if divider:
+            binding += f" 名义输出 {divider['actual_vout_v']:.4g} V，误差 {divider['error_pct']:.4f}%。"
+        parts.append(_section(
+            group_id,
+            f"<p>{text(label)}。{text(binding)} 单独应用预计节省 ¥{text(f'{amount:.2f}')}。</p>"
+            + table(("图页", "位号", "原料号", "目标料号", "类别", "值", "耐压", "依据"), rows)
+            + f"<p>选择此组</p><pre><code>{text(command + ' --approve-group ' + quote(group_id))}</code></pre>",
+        ))
+    for label, items in plan["protected_and_skipped"].items():
+        parts.append(_section(label, "<ul>" + "".join(f"<li>{text(item)}</li>" for item in items) + "</ul>"))
+    parts.append("</main>")
+    return html_page(title, "\n".join(parts))
