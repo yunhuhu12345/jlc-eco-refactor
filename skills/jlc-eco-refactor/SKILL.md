@@ -70,6 +70,10 @@ jlc-eco refactor <project.eprj3> --swap-chip U1:C88474 --datasheet chip.pdf --de
 
 `--datasheet` 接受 PDF、文本或 Markdown。一份本地手册对应一个目标芯片，手册已注明 Vref 时可省略手工 Vref。安装 `pip install ".[pdf]"` 可启用可选 pypdf，基础文本型 PDF 可使用内置 FlateDecode。`--fetch-datasheet` 允许获取系统库 PDF 直链，获取失败时保留库属性并提示本地手册。执行前核对封装、物理脚号、反馈网络和耐压，写入后检查格式、ERC、PCB DRC 及飞线。
 
+### 5. 导出工程审计 HTML
+
+`ask` 和 `refactor` 均支持 `--html-out <path.html>`，可同时保留 `--report-out` 和 `--json-out`。输出为单文件离线 HTML。预演显示门禁基线，实际写入显示完整前后对比。`python scripts/render_matrix_html.py` 从归档矩阵和对应审计 JSON 重建兼容看板。
+
 ## 安全护栏约定
 
 - 若目标高压供电轨（如 `24V` 要求电容额定耐压 $\ge 43.2\text{V}$）在嘉立创基础库中无同封装合规器件，工具会**主动拦截降级替换**并输出封装升级建议。

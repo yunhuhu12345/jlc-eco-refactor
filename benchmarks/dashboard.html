@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多模型兼容矩阵 · jlc-eco</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f6fa; --surface: #fff; --ink: #17293b; --muted: #4e6174;
+  --line: #dce5ee; --accent: #005e61; --navy: #102841;
+  --good: #116047; --good-bg: #e5f5ee;
+  --warn: #785025; --warn-bg: #fff2df;
+  --bad: #9a312b; --bad-bg: #fcebe7;
+  font: 15px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: min(100% - 72px, 1320px); margin-inline: auto; }
+.hero { background: var(--navy); color: #fff; border-bottom: 4px solid #289697; }
+.hero .wrap { padding: 38px 0 34px; }
+.hero a { color: #c9ece8; }
+.hero p { margin: 0; }
+.hero .sub { color: #c5d5e3; margin-top: 5px; overflow-wrap: anywhere; }
+.eyebrow { display: block; color: #b0dada; font-weight: 650; font-size: .85rem; letter-spacing: .13em; }
+.hero .label:not(.good):not(.warn):not(.bad) { border: 1px solid #778b9c; background: transparent; color: #e7f6f6; }
+.hero-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: clamp(1.85rem, 4vw, 3.1rem); line-height: 1.18; margin: .17em 0; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: 1.38rem; line-height: 1.35; margin: 0 0 15px; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+main.wrap { margin-block: 28px 60px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.kpi { padding: 17px 19px; }
+.kpi h2 { font-size: .93rem; margin: 0 0 7px; color: var(--muted); }
+.number { font-size: clamp(1.7rem, 3vw, 2.65rem); font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.currency { color: var(--accent); }
+.caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
+.panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
+.intent { border-left: 4px solid #168687; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; }
+.gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.gates .label { font-size: .75rem; width: 100%; justify-content: space-between; }
+.label { display: inline-flex; align-items: center; gap: .45em; padding: 2px 8px; border-radius: 6px;
+  color: #344c65; background: #eaf0f7; font-size: .82rem; font-weight: 650; }
+.good { color: var(--good); background: var(--good-bg); }
+.warn { color: var(--warn); background: var(--warn-bg); }
+.bad { color: var(--bad); background: var(--bad-bg); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { background: #edf3f8; color: #364e68; font-size: .83rem; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fafd; }
+td:first-child { font-weight: 630; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.material { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 142px; }
+.secondary { display: block; color: var(--muted); font-size: .85rem; }
+.risks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.risks li { border-left: 3px solid #b65a35; background: #fff9f3; border-radius: 4px; padding: 10px 12px; }
+.risks p { margin: 4px 0; }
+.risk-code { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.meta { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.meta div { min-width: 0; }
+.meta dt { color: var(--muted); font-size: .84rem; font-weight: 640; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.progress { width: 100%; height: 9px; margin-top: 10px; accent-color: #147f7f; }
+.matrix { min-width: 880px; }
+.matrix td:first-child { min-width: 98px; white-space: nowrap; }
+.evidence { min-width: 105px; display: flex; flex-wrap: wrap; gap: .25em .8em; }
+.note { padding: 11px 13px; margin-top: 15px; border-left: 3px solid #b47131; background: #fff8ed; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) {
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .hero .wrap { padding: 24px 0; }
+  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 14px; }
+  .report-table { min-width: 620px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { font-size: 9.5pt; }
+  body, .hero { background: #fff; color: #111; }
+  .hero .sub, .eyebrow, .hero .label, .hero a { color: #263c4a; }
+  .hero { border-bottom: 1px solid #999; }
+  .hero .wrap { padding: 0 0 12pt; }
+  .wrap { width: 100%; }
+  main.wrap { margin: 12pt 0 0; }
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; }
+  table, .matrix, .report-table, .matrix td:first-child { min-width: 0; }
+  .matrix td:first-child { white-space: normal; }
+  .kpi, .intent, tr, .risks li, .meta div, .note { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  th, td { padding: 5px 6px; }
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><span class="eyebrow">v1.0.0-beta · 归档实测</span><h1>多模型兼容矩阵</h1><p class="sub">归档基线 v0.1.0 · case4_industrial_power_mcu</p><p class="sub"><a href="COMPATIBILITY_MATRIX.md">归档矩阵</a> · <a href="demo_report_case5.html">Case 5 审计示例</a></p></div></header><main class="wrap"><section class="grid" aria-label="验证摘要"><article class="kpi"><h2>已通过厂商</h2><div class="number">6 / 10</div><progress class="progress" max="10" value="6" aria-label="厂商验收进度"></progress></article><article class="kpi"><h2>归档审计日志</h2><div class="number">6 / 6</div></article><article class="kpi"><h2>待续测厂商</h2><div class="number">4</div></article><article class="kpi"><h2>PCB DRC 统一基线</h2><div class="number">57 → 57</div><p class="caption">基线允许原有未连接项</p></article></section><section class="panel"><h2>各厂商闭环结果</h2><div class="table-wrap"><table class="matrix"><thead><tr><th scope="col">厂商</th><th scope="col">模型版本</th><th scope="col">接入与时间</th><th scope="col">电压轨</th><th scope="col">写入 / 节省</th><th scope="col">格式与 DRC</th><th scope="col">证据</th></tr></thead><tbody>
+<tr><td>OpenAI</td><td><span class="mono">gpt-6.2-sol</span></td><td>Agent 宿主直驱 (Codex)<span class="secondary">2026-12-09 19:14 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>3 件 / ¥60</td><td>Error=0, 新增DRC=0, 20/20原位 ✅</td><td><div class="evidence"><a href="report_openai_case4.md">实测报告</a><a href="logs/20261209_191428_OpenAI_gpt-6.2-sol.json">审计 JSON</a></div></td></tr>
+<tr><td>Anthropic</td><td><span class="mono">Claude Sonnet 5.5</span></td><td>Agent 宿主直驱 (Google Antigravity)<span class="secondary">2026-12-09 19:26 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>3 件 / ¥60</td><td>Error=0, 新增DRC=0, 写入件原位 ✅</td><td><div class="evidence"><a href="report_claude_case4.md">实测报告</a><a href="logs/20261209_192625_Anthropic_Claude_Sonnet_5.5.json">审计 JSON</a></div></td></tr>
+<tr><td>Google</td><td><span class="mono">Gemini 4 Neon</span></td><td>Agent 宿主直驱 (Google Antigravity)<span class="secondary">2026-12-09 21:26 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>3 件 / ¥60</td><td>Error=0, 新增DRC=0, 20/20原位 ✅</td><td><div class="evidence"><a href="report_gemini_case4.md">实测报告</a><a href="logs/20261209_212655_Google_Gemini_4_Neon.json">审计 JSON</a></div></td></tr>
+<tr><td>xAI</td><td><span class="mono">grok-4.7</span></td><td>Agent 宿主直驱 (DeepSeek Harness)<span class="secondary">2026-12-09 21:46 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>3 件 / ¥60</td><td>Error=0, 新增DRC=0, 20/20原位 ✅</td><td><div class="evidence"><a href="report_xai_case4.md">实测报告</a><a href="logs/20261209_214606_xAI_grok-4.7.json">审计 JSON</a></div></td></tr>
+<tr><td>DeepSeek</td><td><span class="mono">deepseek-v4.1-flash</span></td><td>Agent 宿主直驱 (DeepSeek Harness)<span class="secondary">2026-12-09 22:14 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>3 件 / ¥60</td><td>Error=0, 新增DRC=0, 20/20原位 ✅</td><td><div class="evidence"><a href="report_deepseek_case4.md">实测报告</a><a href="logs/20261209_221405_DeepSeek_deepseek-v4.1-flash.json">审计 JSON</a></div></td></tr>
+<tr><td>MiniMax</td><td><span class="mono">MiniMax-M4</span></td><td>Agent 宿主直驱 (DeepSeek Harness)<span class="secondary">2026-12-10 00:11 UTC+8</span></td><td>24V / 5V / 3.3V ✅</td><td>4 件 / ¥80 ⚠️ 见注</td><td>Error=0, 新增DRC=0, 20/20原位 ✅</td><td><div class="evidence"><a href="report_minimax_case4.md">实测报告</a><a href="logs/20261210_001156_MiniMax_MiniMax-M4.json">审计 JSON</a></div></td></tr>
+</tbody></table></div><p class="note">注（第 6 行与基准预期的差异）：本次多写入 1 件 C4（C22399613 → C1594），原因是 C1594 只能由 eda.lib_Device.search 实时系统库检索命中，而新会话冷启动时该检索为空（报「库列表尚未初始化完成」），本次运行期间检索恰好就绪；前 5 家厂商的运行未命中故拦截 C4。该差异属运行时时序因素，不具模型能力区分意义，跨厂商可比口径仍以「3 件 / ¥60 + 拦截 C1/C4」为准。此外 C4 由 C0G±5% 换为 X7R±10%（将在后续 v1.0.0 升级中增加 C0G/NP0 介质防降级门禁），已在报告 7.4 标注人工复核建议。</p></section><section class="panel"><h2>待续测厂商</h2><ul class="pending"><li class="label">阿里云 (通义千问 Qwen)</li><li class="label">智谱 AI (GLM)</li><li class="label">月之暗面 (Kimi)</li><li class="label">字节跳动 (豆包 Doubao)</li></ul></section></main>
+</body>
+</html>

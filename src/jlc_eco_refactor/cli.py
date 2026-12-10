@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from jlc_eco_refactor.cli_bridge import LcedaCliBridge
+from jlc_eco_refactor.html_report import render_html_report
 from jlc_eco_refactor.llm_router import LlmRouter, infer_vendor_from_model_name, load_dotenv_file
 from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg, render_markdown_report
 
@@ -60,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         action.add_argument("--api-key", help="覆盖 .env 中的 LLM_API_KEY")
         action.add_argument("--vendor", help="显式标记模型厂商名（用于写入实测验证日志）")
         action.add_argument("--report-out", type=Path, help="保存 Markdown 审计报告的文件路径")
+        action.add_argument("--html-out", type=Path, help="保存 UTF-8 离线 HTML 审计报告")
         action.add_argument("--json-out", type=Path, help="保存完整 JSON 结果的文件路径")
 
     return parser
@@ -124,6 +126,10 @@ def main(argv: list[str] | None = None) -> int:
             out_js = Path(args.json_out)
             out_js.parent.mkdir(parents=True, exist_ok=True)
             out_js.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
+        if args.html_out:
+            args.html_out.parent.mkdir(parents=True, exist_ok=True)
+            user_query = args.question if args.command == "ask" else ""
+            args.html_out.write_text(render_html_report(report, user_query=user_query), encoding="utf-8")
         print(md)
         return 1 if report.rolled_back else 0
 

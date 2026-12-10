@@ -69,9 +69,19 @@ jlc-eco refactor .jlc_backups/buck_copy --swap-chip U1:C88474 --datasheet chip.p
 
 云端结构化输出最多纠错两次。审计日志汇总初始请求和纠错请求的输入、输出与总 token，并按公开常规单价及固定 7.20 CNY/USD 计算六位小数的参考费用。未知型号、用量缺失和宿主直驱的费用字段为 `null`。DeepSeek 参考取峰时未缓存单价，其他支持型号取普通文本请求单价。 [OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [xAI](https://docs.x.ai/developers/pricing)
 
+### 离线 HTML 审计与兼容看板
+
+```powershell
+jlc-eco refactor .jlc_backups/board_copy --dry-run --offline-heuristic --html-out .jlc_backups/audit.html
+jlc-eco ask .jlc_backups/board_copy "给这块板降本，保护精密电容" --plan-file host_plan.json --html-out .jlc_backups/audit_ask.html
+python scripts/render_matrix_html.py
+```
+
+`--html-out` 可与 Markdown 和 JSON 输出同时使用。报告显示写入、风险、DRC、飞线、PCB 原位和模型费用。浏览 [Case 5 实测审计](./benchmarks/demo_report_case5.html) 或 [多模型兼容矩阵看板](./benchmarks/dashboard.html)。下载仓库后可直接打开这两个文件，矩阵中的报告和审计日志链接指向相邻归档文件。
+
 ## 四、 5 个可运行原创 `.eprj3` 测试案例与预期结果
 
-仓库 [`examples/`](./examples) 收录四个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
+仓库 [`examples/`](./examples) 收录五个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
 
 ### 案例 1：多电压轨（24V / 5V / 3.3V）基础库安全降本（正常场景 1）
 - **工程路径**：`examples/case1_multirail_costdown`
