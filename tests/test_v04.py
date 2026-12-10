@@ -6,7 +6,7 @@ from pathlib import Path
 from jlc_eco_refactor.cli_bridge import DrcSnapshot
 from jlc_eco_refactor.eprj3_parser import ComponentNode, Eprj3ProjectModel
 from jlc_eco_refactor.electrical_solver import estimate_smt_fee_savings, parse_resistance_ohms, verify_candidate_safety
-from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, execution_scope, reconcile, _normalize_ic_package
+from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, declared_rail_limits, execution_scope, reconcile, _normalize_ic_package
 
 
 class ReleaseGuards(unittest.TestCase):
@@ -65,3 +65,48 @@ class ReleaseGuards(unittest.TestCase):
                     "nets":{net:["R1.1"]}}
         with self.assertRaisesRegex(ValueError, "网络"):
             reconcile([a], [dict(row, supplierPart="C2")], info("C1","GND"), info("C2","VCC"))
+
+    def test_scope_is_enforced_before_write(self):
+        model = Eprj3ProjectModel(project_dir=Path("scope"), manifest_path=Path("scope/f.eprj3"),
+                                  project_name="scope", manifest={}, components=[
+                                      ComponentNode("p", "R12", "S", "P")])
+        bridge = Mock()
+        bridge.open_project_session.return_value = ("s", True)
+        bridge.inspect_full_project.return_value = {"projectId":"p","components":[],"nets":{},
+                                                   "drc":DrcSnapshot(0,0,[],0,[])}
+        agent = EcoRefactorAgent(bridge=bridge, router=Mock())
+        plan = {"chip_swaps":[], "explanation_zh":"测试", "run_basic_costdown":True}
+        def propose(**kw):
+            kw["planned"].append(SimpleNamespace(designator="R2"))
+        with patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model), \
+             patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot"), patch.object(agent, "_plan_ask", return_value=(plan, {}, {}, {})), \
+             patch.object(agent, "_plan_passive_basic_replacements", side_effect=propose):
+            report = agent.ask(model.project_dir, "只检查 R12")
+            self.assertFalse(report.verified_actions)
+            with self.assertRaisesRegex(ValueError, "范围"):
+                agent.ask(model.project_dir, "只替换 R12")
+        bridge.execute_replacements_and_sync.assert_not_called()
+
+    def test_missing_external_limit_defers_cap(self):
+        agent = EcoRefactorAgent(bridge=Mock(), router=Mock())
+        agent._find_verified_basic_capacitor = Mock(return_value=({"otherProperty":{}}, None))
+        risks, actions = [], []
+        agent._plan_passive_basic_replacements(session_id="s", components=[
+            ComponentNode("p","C1","S","P",value="100nF",footprint="0603",pin_nets={"1":"VIN_BUS","2":"GND"})],
+            decision={"unverified_external_nets":{"VIN_BUS"}}, planned=actions, risks=risks,
+            handled_designators=set())
+        self.assertFalse(actions)
+        self.assertEqual(risks[0].code, "SUPPLY_BOUND_MISSING")
+
+    def test_explicit_condition_and_conflict(self):
+        self.assertEqual(declared_rail_limits("VIN_BUS 输入 12 V ±5%", ["VIN_BUS"], {}), {"VIN_BUS":12.6})
+        self.assertEqual(declared_rail_limits("VIN_BUS 上界未知", ["VIN_BUS"], {}), {})
+        with self.assertRaises(ValueError):
+            declared_rail_limits("VIN_BUS 输入 12 V ±5%", ["VIN_BUS"], {"VIN_BUS":5.0})
+
+    def test_duplicate_or_extra_readback_cannot_commit(self):
+        a = SimpleNamespace(schematic_name="S", page_name="P", designator="R1", new_supplier_part="C2")
+        item = {"schematicName":"S","pageName":"P","designator":"R1","supplierPart":"C2"}
+        for rows in ([], [item, item], [item, dict(item, designator="R2")]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "回读"):
+                reconcile([a], rows, {}, {})

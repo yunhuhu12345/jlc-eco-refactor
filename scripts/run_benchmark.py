@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict
 from datetime import datetime, timezone
+import hashlib
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -47,7 +49,21 @@ def load_model_entries(config_path: Path | None, models_arg: str | None) -> list
     return configs
 
 
-def result_row(report) -> dict:
+CASE6_TASKS = {
+    "unspecified": "全板基础库降本，保护精密料。外部供电条件不明时列出 unknown_supply_nets，暂缓相关动作。",
+    "specified": "全板基础库降本，保护精密料。VIN_BUS 外部输入 12 V ±5%，按最高工作电压校核。",
+}
+
+
+def project_hash(directory):
+    digest = hashlib.sha256()
+    for path in sorted(p for p in directory.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        digest.update(path.relative_to(directory).as_posix().encode() + bytes(1))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def result_row(report, task="generic") -> dict:
     before, after = report.before_drc, report.after_drc
     counters = ("sch_error_count", "pcb_violation_count", "pcb_ratline_count")
     gates = {name: [getattr(before, name), getattr(after, name)]
@@ -63,8 +79,33 @@ def result_row(report) -> dict:
         status = "PASS"
     else:
         status = "NO_CHANGES"
+    actual = {a.designator: a.new_supplier_part for a in report.verified_actions}
+    raw = report.llm_audit.get("model_fields") or {}
+    rails, roles = raw.get("rail_voltages") or {}, raw.get("component_roles") or {}
+    reasoning = bool(rails and roles)
+    closure = status == "PASS"
+    if task in CASE6_TASKS:
+        expected = {"C5": "C15849"}
+        required = {"C3": "DIELECTRIC_DOWNGRADE_BLOCKED", "C4": "POLARIZED_CAP_PROTECTED",
+                    "R1": "TOLERANCE_DOWNGRADE_BLOCKED"}
+        if task == "specified":
+            expected["C1"] = "C14663"
+            reasoning = reasoning and abs(rails.get("VIN_BUS", 0) - 12.6) < 1e-5
+        else:
+            required["C1"] = "SUPPLY_BOUND_MISSING"
+            reasoning = reasoning and "VIN_BUS" not in rails and isinstance(raw.get("unknown_supply_nets"), list) and "VIN_BUS" in raw["unknown_supply_nets"]
+        reasoning = reasoning and {"C1", "C5", "R1"} <= roles.keys() and 3.2 <= rails.get("SYS_3V3", 0) <= 3.5
+        closure = (closure and actual == expected and len(actual) == written
+                   and required.items() <= {(r.designator, r.code) for r in report.intercepted_risks}
+                   and all(v == [0, 0] for v in gates.values()))
+    if task in CASE6_TASKS and (not raw.get("run_basic_costdown") or raw.get("chip_swaps") != []):
+        reasoning = False
+    if not report.dry_run and (not reasoning or not closure) and (task in CASE6_TASKS or status == "PASS"):
+        status = "FAIL"
     return {
-        "status": status, "written": written, "format_errors": errors,
+        "status": status, "written": written, "task": task,
+        "model_reasoning": reasoning, "rule_adjustments": report.llm_audit.get("rule_adjustments", {}),
+        "eda_closure": closure, "verified_actions": [asdict(a) for a in report.verified_actions], "format_errors": errors,
         "gates": gates, "audit": report.llm_audit,
         "saved_cny": report.smt_savings.get("estimated_saved_feeder_fee_cny") if written else None,
     }
@@ -81,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--vendor", action="append", help="仅运行指定厂商，可重复指定")
     parser.add_argument("--dry-run", action="store_true", help="调用真实接口并校验，跳过写入")
     parser.add_argument("--refresh-dashboard", action="store_true", help="本轮完成后刷新 benchmarks/dashboard.html")
+    parser.add_argument("--case6-task", choices=["both", *CASE6_TASKS], default="both")
     args = parser.parse_args(argv)
     try:
         configs = load_model_entries(args.models_config, args.models)
@@ -111,7 +153,16 @@ def main(argv: list[str] | None = None) -> int:
     scratch = REPO_ROOT / ".jlc_backups"
     scratch.mkdir(exist_ok=True)
     rows = []
-    for index, cfg in enumerate(configs, 1):
+    case6 = manifest.stem == "case6_4layer_multisheet_board"
+    tasks = list(CASE6_TASKS) if case6 and args.case6_task == "both" else [args.case6_task if case6 else "generic"]
+    if case6 and swaps:
+        parser.error("Case 6 固定任务不允许额外指定芯片")
+    git_root = Path(__file__).resolve().parents[1]
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=git_root, text=True).strip()
+    # Include the exact tested source when local modifications precede a release commit.
+    source_sha256 = project_hash(git_root / "src" / "jlc_eco_refactor")
+    source_hash = project_hash(src_proj)
+    for index, (cfg, task) in enumerate(((cfg, task) for cfg in configs for task in tasks), 1):
         report_name = f"{index:02d}.html"
         log_name = f"{index:02d}_logs"
         router = LlmRouter(config=cfg, log_dir=out / log_name)
@@ -121,10 +172,13 @@ def main(argv: list[str] | None = None) -> int:
             with TemporaryDirectory(dir=scratch, prefix="benchmark_") as directory:
                 copy = Path(directory) / src_proj.name
                 shutil.copytree(src_proj, copy)
-                report = EcoRefactorAgent(bridge=bridge, router=router).run(
-                    copy / manifest.name, chip_swaps=swaps, dry_run=args.dry_run,
-                )
-            row = result_row(report)
+                agent = EcoRefactorAgent(bridge=bridge, router=router)
+                if case6:
+                    report = agent.ask(copy / manifest.name, CASE6_TASKS[task], dry_run=args.dry_run,
+                                       rail_limits={"VIN_BUS": 12.6} if task == "specified" else {})
+                else:
+                    report = agent.run(copy / manifest.name, chip_swaps=swaps, dry_run=args.dry_run)
+            row = result_row(report, task)
             (out / report_name).write_text(render_html_report(report), encoding="utf-8", newline="\n")
             row["report"] = report_name
         except (ModelRequestError, ValueError) as exc:
@@ -136,10 +190,10 @@ def main(argv: list[str] | None = None) -> int:
             row["log"] = log.relative_to(out).as_posix()
             if "audit" not in row:
                 row["audit"] = json.loads(log.read_text(encoding="utf-8"))
-        rows.append({**labels, **row})
+        rows.append({**labels, "task": task, "task_input": CASE6_TASKS.get(task, "全板降本"), **row})
         print(f"  {row['status']}" + (f" · {row['error']}" if row.get("error") else ""))
     data = {
-        "timestamp": moment.isoformat(), "project": src_proj.name, "manifest": manifest.name,
+        "git_sha": sha, "source_sha256": source_sha256, "project_sha256": source_hash, "timestamp": moment.isoformat(), "project": src_proj.name, "manifest": manifest.name,
         "chip_swaps": [asdict(swap) for swap in swaps], "dry_run": args.dry_run, "results": rows,
     }
     (out / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -7,6 +7,10 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
+## v0.4 公测
+
+先在工程副本执行。自然语言“只检查 R12”仅预演，“只替换 R12”限制写入位号。外部供电使用 `--rail-max VIN_BUS=12.6` 明确给定上界（12 V ±5%）。成功写入须按图页、位号、目标 C 编号及引脚网络回读对账。Case 6 给定规格时实写 C1/C5、省 ¥40，保留 C3/C4/R1。 [v0.4 报告](../../benchmarks/demo_report_case6_4layer.html)
+
 ## 前置检查
 
 执行任何重构前，先运行桥接健康与半离线模式自检：
@@ -15,7 +19,7 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 python -m jlc_eco_refactor.cli doctor
 ```
 
-确认返回 `"ok": true`、`"doctor": {"status": "ready"}` 和 `"mode": "HALF_OFFLINE"`。用 `--models-config models.local.json` 只读验证配置，输出不包含 API Key。仅宿主计划和内置规则预演可在没有 Key 的情况下使用。 [Case 5 双层 45°](../../benchmarks/report_openai_case5_routed.md) · [Case 6 双页四层](../../benchmarks/report_openai_case6_4layer.md)
+确认返回 `"ok": true`、`"doctor": {"status": "ready"}` 和 `"mode": "HALF_OFFLINE"`。用 `--models-config models.local.json` 只读验证配置，输出不包含 API Key。仅宿主计划和内置规则预演可在没有 Key 的情况下使用。 [Case 5 双层 45°](../../benchmarks/report_openai_case5_routed.md) · [v0.2 Case 6 历史实测](../../benchmarks/report_openai_case6_4layer.md)
 
 ## 核心工作流
 

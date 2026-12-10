@@ -25,6 +25,9 @@ finally:
     sys.path.remove(str(SCRIPTS))
 
 
+from jlc_eco_refactor.refactor_agent import PlannedAction
+
+
 class PreflightTest(unittest.TestCase):
     def setUp(self):
         root = SCRIPTS.parent / ".jlc_backups"
@@ -137,6 +140,18 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual((saved / manifest.name).read_text(encoding="utf-8"), "{}")
         self.assertFalse(list(self.root.glob(".jlc_restore_*")))
 
+    def test_empty_model_cannot_pass_on_rules_and_perfect_eda(self):
+        action = PlannedAction("C5", "S", "P", "p", "C1", "Extended Part", "1uF", "", "C15849",
+                               "Basic Part", "1uF", "", "lib", "C", 3.3, "decoupling", "ok")
+        drc = DrcSnapshot(0, 0, [], 0, [])
+        report = Mock(before_drc=drc, after_drc=drc, verified_actions=[action], rolled_back=False,
+                      dry_run=False, format_validation=[{"errors":0}], smt_savings={}, intercepted_risks=[],
+                      llm_audit={"model_fields":{"rail_voltages":{}, "component_roles":{}}})
+        self.assertEqual(run_benchmark.result_row(report)["status"], "FAIL")
+        report.llm_audit["model_fields"] = {"rail_voltages":{"VIN_BUS":12.6,"SYS_3V3":3.3},
+                                            "component_roles":{k:{"role":"test"} for k in ("C1","C5","R1")}}
+        self.assertEqual(run_benchmark.result_row(report, "specified")["status"], "FAIL")
+
     def test_benchmark_vendor_filter_uses_directory_copy_and_leaves_archive(self):
         benchmarks = self.root / "benchmarks"
         benchmarks.mkdir()
@@ -152,9 +167,10 @@ class PreflightTest(unittest.TestCase):
             for vendor in ("A", "B")
         ]}), encoding="utf-8")
         drc = DrcSnapshot(0, 0, [], 0, [])
-        report = Mock(before_drc=drc, after_drc=drc, verified_actions=[1], planned_actions=[1], rolled_back=False, dry_run=False,
-                      format_validation=[{"errors": 0}], smt_savings={}, llm_audit={})
-        with patch.object(run_benchmark, "REPO_ROOT", self.root), patch.object(run_benchmark, "LcedaCliBridge"), \
+        report = Mock(before_drc=drc, after_drc=drc, verified_actions=[PlannedAction("R1","S","P","p","C1","Extended Part","1k","","C2","Basic Part","1k","","lib","R",0,"pull_up_down","ok")], planned_actions=[1], rolled_back=False, dry_run=False,
+                      format_validation=[{"errors": 0}], smt_savings={}, llm_audit={"model_fields":{"rail_voltages":{"GND":0},"component_roles":{"R1":{"role":"pull_up_down"}}}})
+        with patch.object(run_benchmark.subprocess, "check_output", return_value="a" * 40), \
+                patch.object(run_benchmark, "REPO_ROOT", self.root), patch.object(run_benchmark, "LcedaCliBridge"), \
                 patch.object(run_benchmark, "EcoRefactorAgent") as agent, \
                 patch.object(run_benchmark, "render_html_report", return_value="<html></html>"), \
                 patch.object(run_benchmark, "refresh_dashboard") as refresh, redirect_stdout(io.StringIO()):

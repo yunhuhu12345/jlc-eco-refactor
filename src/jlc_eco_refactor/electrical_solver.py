@@ -503,7 +503,7 @@ def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]], *, before_bom
 
     if before_bom is not None and after_bom is not None:
         eliminated_extended_skus = ({sku for sku, cls in before_bom if sku and cls == "Extended Part"}
-                                    - {sku for sku, cls in after_bom if sku})
+                                    - {sku for sku, cls in after_bom if sku and cls == "Extended Part"})
     unique_count = len(eliminated_extended_skus)
     saved_cny = round(unique_count * JLC_EXTENDED_FEEDER_FEE_CNY, 2)
     return {

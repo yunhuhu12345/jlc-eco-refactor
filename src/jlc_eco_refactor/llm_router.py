@@ -439,6 +439,13 @@ class LlmRouter:
             if failure is not None:
                 audit["error"] = failure
             if decision is not None:
+                audit["model_fields"] = parsed
+                audit["rule_adjustments"] = {
+                    field: {k: v for k, v in decision[field].items() if parsed.get(field, {}).get(k) != v}
+                    for field in ("rail_voltages", "component_roles")
+                }
+                if decision["feedback_dividers"] != parsed.get("feedback_dividers"):
+                    audit["rule_adjustments"]["feedback_dividers"] = decision["feedback_dividers"]
                 audit["decision_summary"] = {
                     "rail_voltages": decision["rail_voltages"],
                     "feedback_dividers": decision["feedback_dividers"],
@@ -469,7 +476,7 @@ class LlmRouter:
                 "Content-Type": "application/json",
                 "x-api-key": self.config.api_key,
                 "anthropic-version": "2023-06-01",
-                "User-Agent": "jlc-eco-refactor/0.1",
+                "User-Agent": "jlc-eco-refactor/0.4",
             }
         else:
             payload = {
@@ -480,7 +487,7 @@ class LlmRouter:
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.config.api_key}",
-                "User-Agent": "jlc-eco-refactor/0.1",
+                "User-Agent": "jlc-eco-refactor/0.4",
             }
 
         req = urllib.request.Request(
@@ -522,7 +529,7 @@ class LlmRouter:
         )
         usage = {field: usage[field] for field in token_fields
                  if isinstance(usage, dict) and _token(usage.get(field)) is not None}
-        returned = self.redact(str(resp_data.get("model") or self.config.model))
+        returned = self.redact(str(resp_data.get("model") or "服务端未提供"))
 
         if is_native_anthropic:
             content = resp_data.get("content")

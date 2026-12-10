@@ -132,6 +132,15 @@ class TestLlmAndAgent(unittest.TestCase):
                     self.assertEqual([action.designator for action in planned], ["U1", "R1", "R2"])
                     self.assertAlmostEqual(dividers[0]["new_vref_v"], 0.6)
 
+        bad = {**resistor_candidate, "otherProperty": {**resistor_candidate["otherProperty"], "Value":"10k"}}
+        agent._find_verified_basic_resistor.side_effect = [(bad, None), (bad, None)]
+        planned, risks, dividers = [], [], []
+        agent._plan_chip_swap(session_id="test", components=parts, decision=decision,
+                              req=parse_chip_swap_arg("U1:C89358:vref=0.8"), planned=planned, risks=risks,
+                              divider_logs=dividers, handled_designators=set())
+        self.assertFalse(planned)
+        self.assertEqual(risks[0].code, "DIVIDER_OUTPUT_UNVERIFIED")
+
     def test_new_ratline_rolls_back_with_no_drc_violations(self) -> None:
         project_path = Path("routed_fixture")
         model = Eprj3ProjectModel(

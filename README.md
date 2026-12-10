@@ -17,7 +17,7 @@
 
 ---
 
-**v0.3 基础库覆盖**　内置 111 个经 EDA 系统库逐号核验的加速索引。MLCC 共 45 颗，覆盖 0402 / 0603 / 0805 / 1206，容值 10 pF～22 µF；电阻共 66 颗，覆盖 0402 / 0603 / 0805，每种封装都包含 0 Ω、10 Ω、22 Ω、100 Ω、220 Ω、330 Ω、470 Ω、1 kΩ、2.2 kΩ、4.7 kΩ、5.1 kΩ、10 kΩ、20 kΩ、47 kΩ、100 kΩ、1 MΩ。运行时重新核对库类别与参数。钽电容、铝电解电容保留原件并报告 `POLARIZED_CAP_PROTECTED`。原电阻精度在 ±1% 以内时，候选精度更松或无法确认会触发 `TOLERANCE_DOWNGRADE_BLOCKED`，分压重算也遵守该规则。Case 6 在 v0.3 实写 C1、C5 并预计节省 ¥40；R1 原件为 ±0.05%，现由新护栏保留。
+**v0.4 基础库覆盖**　内置 111 个经 EDA 系统库逐号核验的加速索引。MLCC 共 45 颗，覆盖 0402 / 0603 / 0805 / 1206，容值 10 pF～22 µF；电阻共 66 颗，覆盖 0402 / 0603 / 0805，每种封装都包含 0 Ω、10 Ω、22 Ω、100 Ω、220 Ω、330 Ω、470 Ω、1 kΩ、2.2 kΩ、4.7 kΩ、5.1 kΩ、10 kΩ、20 kΩ、47 kΩ、100 kΩ、1 MΩ。运行时重新核对库类别与参数。钽电容、铝电解电容保留原件并报告 `POLARIZED_CAP_PROTECTED`。原电阻精度在 ±1% 以内时，候选精度更松或无法确认会触发 `TOLERANCE_DOWNGRADE_BLOCKED`，分压重算也遵守该规则。Case 6 在 v0.4 实写 C1、C5 并预计节省 ¥40；R1 原件为 ±0.05%，主动保留，少省 ¥20。
 
 ## 二、 立项承诺与实测交付对照表
 
@@ -46,7 +46,7 @@ $env:PYTHONPATH = 'src'
 py -3 -m jlc_eco_refactor.cli doctor
 New-Item -ItemType Directory -Force .jlc_backups
 Copy-Item -Recurse examples/case6_4layer_multisheet_board .jlc_backups/review_case6
-py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --offline-heuristic --html-out .jlc_backups/review_case6.html
+py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --offline-heuristic --rail-max VIN_BUS=12.6 --html-out .jlc_backups/review_case6.html
 ```
 
 预期 `"ok": true`、`"status": "ready"`、`"mode": "HALF_OFFLINE"`。离线规则预演和宿主计划均无需 API Key。要启用 `jlc-eco` 简写，可用 `py -3 -m pip install -e .`。Windows 会从当前 PATH、用户和系统注册表 PATH、D/C 盘常见安装目录中优先选择带 CLI 文档的版本。自定义安装目录也可通过 `LCEDA_PRO_BIN` 指定。
@@ -152,7 +152,8 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 
 `examples/case6_4layer_multisheet_board` 使用 12 件立创系统库器件。Power 和 Control 两页通过 NetPort 共享 `SYS_3V3`，通过 NetFlag 接地。PCB 用 Top / Inner1 GND / Inner2 3.3 V / Bottom 四层叠层，外层 45° 走线，内层实心覆铜。
 
-用 `python scripts/build_case6.py --out-dir .jlc_backups/case6_generated` 生成验收副本。宿主 `ask --plan-file` 在两页合计写入 C1、C5、R1，C3 保留 C0G。格式 Error 为 0，ERC、PCB DRC 与飞线均 **0→0**。保存重开后，12 个器件位置、31 个焊盘网络、39 段走线、18 个过孔与两个内层的铜面连接一致。 [实测与复现步骤](./benchmarks/report_openai_case6_4layer.md) · [离线 HTML 审计](./benchmarks/demo_report_case6_4layer.html)
+v0.4 在 Case 6 副本明确给定 VIN_BUS = 12 V ±5%（`--rail-max VIN_BUS=12.6`），跨页回读确认 C1 → C14663、C5 → C15849，整板消除两个扩展 SKU，预计省 ¥40。C3 保留 C0G，C4 保留钽电容，R1 保留 ±0.05% 精度，主动少省 ¥20。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。未提供输入规格时暂缓 C1。 [当前 HTML](./benchmarks/demo_report_case6_4layer.html) · [v0.2 历史专项报告](./benchmarks/report_openai_case6_4layer.md)
+
 
 ## 五、 云端中转站联调与回归测试
 
@@ -164,6 +165,8 @@ py -3 -m unittest discover -s tests -v
 py -3 -m jlc_eco_refactor.cli doctor --models-config models.local.json
 py -3 scripts/run_benchmark.py --project examples/case6_4layer_multisheet_board --vendor DeepSeek --dry-run --refresh-dashboard
 ```
+
+Case 6 默认执行两道题；用 `--case6-task unspecified` 或 `--case6-task specified` 单独复现。跑榜记录源码 SHA、工程 SHA-256、模型字段、规则补全与实写回读。
 
 去掉 `--dry-run` 就会在同盘临时工程执行写入和闭环。`--project` 也接受 Case 4 或明确的 `.eprj3` 索引文件。默认仅基础库降本。要复测 Case 2 芯片平替，再显式指定 `--swap-chip`。零写入会记录为“无变更”，预演也不会计作通过。
 

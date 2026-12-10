@@ -423,6 +423,27 @@ def _infer_standard_smd_footprint(props: dict[str, str]) -> str:
     return m.group(1) if m else ""
 
 
+def saved_pad_nets(files, designators):
+    """Read saved PCB pad connectivity, independent of regenerated primitive IDs."""
+    result = {}
+    for path in files:
+        docs = [d for d in parse_v3_log_stream(path.read_text(encoding="utf-8")) if d.doc_type == "PCB"]
+        if not docs:
+            raise ValueError(f"缺少 PCB 文档：{path.name}")
+        for doc in docs:
+            refs = {item["parentId"]: item["value"] for (kind, _), (_, item) in doc.records.items()
+                    if kind == "ATTR" and item.get("key") == "Designator"}
+            for (kind, uid), (_, item) in doc.records.items():
+                if kind != "PAD_NET":
+                    continue
+                _, parent, pin, _ = json.loads(uid)
+                ref = refs.get(parent)
+                if ref in designators:
+                    key = (path, doc.doc_uuid, ref, pin)
+                    result.setdefault(key, []).append(item["padNet"])
+    return {key: sorted(nets) for key, nets in result.items()}
+
+
 def build_llm_topology_digest(model: Eprj3ProjectModel) -> dict[str, Any]:
     """生成喂给多厂商大模型的极简结构化拓扑摘要（控制 Token 开销，适配小上下文国产模型）."""
     comp_items = []

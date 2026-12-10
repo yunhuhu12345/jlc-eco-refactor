@@ -146,6 +146,10 @@ def _cloud_results(directory: Path, output_dir: Path) -> str:
                 values = gates.get(key)
                 if isinstance(values, list) and len(values) == 2:
                     checks.append(f"{label} {values[0]}→{values[1]}")
+            if "model_reasoning" in row:
+                checks.extend([str(row.get("task")), f"模型推理 {'通过' if row['model_reasoning'] else '未通过'}",
+                               f"规则兜底 {'有补全' if any(row.get('rule_adjustments', {}).values()) else '无补全'}",
+                               f"EDA 闭环 {'通过' if row['eda_closure'] else '未通过'}"])
             status = {"PASS": "通过", "FAIL": "未通过", "ERROR": "调用失败",
                       "PREVIEW": "预演", "NO_CHANGES": "无变更"}.get(str(row.get("status")), "—")
             evidence = "".join(

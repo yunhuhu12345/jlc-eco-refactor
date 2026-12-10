@@ -41,6 +41,7 @@ from jlc_eco_refactor.electrical_solver import (
 from jlc_eco_refactor.eprj3_parser import (
     ComponentNode,
     ProjectSnapshot,
+    saved_pad_nets,
     build_llm_topology_digest,
     load_eprj3_project,
     merge_cli_topology_into_model,
@@ -155,11 +156,30 @@ def _ask_mentions(question: str, digest: dict[str, Any]) -> tuple[set[str], set[
     return references, targets
 
 
+def declared_rail_limits(question, nets, supplied):
+    """Accept named, explicit design conditions from the caller, never model guesses."""
+    limits = dict(supplied or {})
+    for net in nets:
+        pattern = (r"(?<![A-Za-z0-9_])" + re.escape(net) +
+                   r"(?![A-Za-z0-9_])\s*(?:外部)?\s*(?:稳压)?\s*(?:输入|供电)?\s*(?:为|=|:|：)?\s*"
+                   r"(\d+(?:\.\d+)?)\s*V\s*(?:±|\+/-)\s*(\d+(?:\.\d+)?)\s*%")
+        for nominal, tolerance in re.findall(pattern, question or "", re.I):
+            upper = float(nominal) * (1 + float(tolerance) / 100)
+            if net in limits and abs(upper - limits[net]) > 1e-6:
+                raise ValueError(f"{net} 的外部输入规格相互冲突")
+            limits[net] = round(upper, 9)
+    if any(net not in nets or not 0 < v < 1000 for net, v in limits.items()):
+        raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
+    return limits
+
+
 def execution_scope(question, digest):
     references, _ = _ask_mentions(question, digest)
     if re.search(r"(?:只|仅|只需|仅需)(?:看|查|检查|核查|评估|分析|审计|预览)|(?:不|不要|禁止)(?:写入|修改|改动|替换)|inspect.only|dry.run", question, re.I):
         return "inspect_only", references
-    if references and (re.search(r"只|仅|only", question, re.I) or not re.search(r"全板|整板|这块板", question)):
+    if not re.search(r"替换|更换|平替|换成|降本|省钱|换料|优化|costdown|replace|swap", question, re.I):
+        return "inspect_only", references
+    if references and (re.search(r"只|仅|only", question, re.I) or not re.search(r"全板|整板|全部|所有", question)):
         match = re.search(r"(?:只|仅|only)(?:替换|更换|处理|修改|换)?\s*((?:[A-Za-z]+\d+[A-Za-z]?(?:\s*[,，、和及与]\s*(?=[A-Za-z]+\d)|\s*))+)", question)
         if match:
             requested = set(re.findall(r"[A-Z]+\d+[A-Z]?", match[1].upper()))
@@ -191,13 +211,19 @@ def reconcile(planned, applied, before, after):
     old, new = live_bom(before), live_bom(after)
     if old.keys() != new.keys() or {k: new[k][0] for k in new if old[k] != new[k]} != expected:
         raise ValueError("整板 BOM 出现缺失、额外或错误改动")
+    def nets_by_designator(info):
+        grouped = {}
+        for net, endpoints in info["nets"].items():
+            for ep in endpoints:
+                ref, _, pin = ep.rpartition(".")
+                grouped.setdefault(ref, set()).add((pin, net))
+        return grouped
+    before_nets, after_nets = nets_by_designator(before), nets_by_designator(after)
     for a in planned:
         if new[a.schematic_name, a.page_name, a.designator][1] != a.new_part_class:
             raise ValueError(f"{a.designator} 回读物料类别不符")
-        def pins(info):
-            return {(ep, net) for net, eps in info["nets"].items() for ep in eps
-                    if ep.startswith(a.designator + ".")}
-        if pins(before) != pins(after) or (a.pin_nets and not pins(after)):
+        old_pins = before_nets.get(a.designator, set())
+        if old_pins != after_nets.get(a.designator, set()) or (a.pin_nets and not old_pins):
             raise ValueError(f"{a.designator} 保存后引脚网络不符")
 
 
@@ -209,7 +235,9 @@ def _validate_ask_scope(
         designator, lcsc = swap["designator"].upper(), swap["target_lcsc_id"].upper()
         if designator not in designators:
             raise ValueError(f"工程中不存在平替位号 {designator}")
-        if references and targets and designator not in references:
+        if not references or not targets:
+            raise ValueError("芯片写入需要明确目标位号与 C 编号")
+        if designator not in references:
             raise ValueError(f"平替位号 {designator} 超出用户明确提及的位号")
         if targets and lcsc not in targets:
             raise ValueError(f"平替料号 {lcsc} 超出用户明确提及的 C 编号")
@@ -342,9 +370,7 @@ class EcoRefactorAgent:
                     use_offline_heuristic=use_offline_heuristic,
                 )
 
-            limits = rail_limits or {}
-            if any(net not in model.nets or not 0 < voltage < 1000 for net, voltage in limits.items()):
-                raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
+            limits = declared_rail_limits(question, model.nets, rail_limits)
             external = {net for net, endpoints in model.nets.items()
                         if any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
                         or re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)}
@@ -403,6 +429,10 @@ class EcoRefactorAgent:
             if not dry_run and planned:
                 if not created_by_cli:
                     raise ValueError("工程已在编辑器打开。请关闭该工程或在副本上执行写入，以便失败时安全回滚。")
+                affected = {a.designator for a in planned}
+                flagged = any((before_drc.sch_error_count, before_drc.sch_warn_count,
+                               before_drc.pcb_violation_count, before_drc.pcb_ratline_count))
+                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged else None
                 snapshot.create()
                 replace_payload = [
                     {
@@ -442,8 +472,13 @@ class EcoRefactorAgent:
                         )
                     readback = self.bridge.inspect_full_project(session_id)
                     reconcile(planned, exec_res["applied"], live_info, readback)
-                    if readback["drc"] != after_drc:
+                    if not fmt_reports or any(not row["ok"] or row["errors"] for row in fmt_reports):
+                        raise ValueError("源文件格式回读缺失或校验失败")
+                    if any(getattr(readback["drc"], key) != getattr(after_drc, key)
+                           for key in ("sch_error_count", "pcb_violation_count", "pcb_ratline_count")):
                         raise ValueError("保存后 DRC 快照不一致")
+                    if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
+                        raise ValueError("受影响 PCB 焊盘网络与保存前不符")
                     verified = list(planned)
                     final_info = readback
                 except Exception as exc:
@@ -709,6 +744,11 @@ class EcoRefactorAgent:
             if violations:
                 return
             for number, pin in target_pins.items() if facts is not None else enumerate(target_chip.pin_functions, 1):
+                if pin == "FB" and not any(limit.name == "FB" and limit.absolute_max_v is not None
+                                           for limit in target_chip.pin_limits):
+                    risks.append(InterceptedRisk(ic.designator, "PIN_LIMIT_MISSING", "HIGH",
+                                                 "缺少反馈脚的绝对额定值。", "请补充目标器件手册。"))
+                    return
                 if pin not in ("VIN", "EN"):
                     continue
                 net = pin_nets.get(str(number)) or pin_nets.get(pin)
@@ -922,9 +962,9 @@ class EcoRefactorAgent:
             "actual_vout_v": actual,
             "error_pct": abs(actual / float(output_v) - 1) * 100,
             "r_top_designator": top.designator,
-            "r_top_new": sol.r_top_label,
+            "r_top_new": actions[0].new_value,
             "r_bot_designator": bottom.designator,
-            "r_bot_new": sol.r_bot_label,
+            "r_bot_new": actions[1].new_value,
         }
 
     def _plan_passive_basic_replacements(
@@ -1227,8 +1267,6 @@ def render_markdown_report(report: RefactorReport) -> str:
         "| 网络名称 | 推理工作电压 (V) | 安全电容额定耐压下限 (V) |",
         "| :--- | :---: | :---: |",
     ]
-    for title, rows in report.coverage.items():
-        lines.extend(["", "### " + title, "", *("- " + row for row in rows)])
     if report.explanation_zh:
         lines[2:2] = ["## 工程答复", "", report.explanation_zh.strip(), ""]
     for net, v in sorted(report.rail_voltages.items()):
@@ -1328,6 +1366,8 @@ def render_markdown_report(report: RefactorReport) -> str:
                 f"`{placement['layer']}` | {action} |"
             )
 
+    for title, rows in report.coverage.items():
+        lines.extend(["", "### " + title, "", *("- " + row for row in rows)])
     return "\n".join(lines) + "\n"
 
 
