@@ -236,7 +236,9 @@ def _validate_ask_scope(
         if designator not in designators:
             raise ValueError(f"工程中不存在平替位号 {designator}")
         if not references or not targets:
-            raise ValueError("芯片写入需要明确目标位号与 C 编号")
+            raise ValueError(
+                "芯片写入需要明确目标位号与 C 编号；用户未指定芯片平替目标时请将 chip_swaps 设为 []（基础库降本仅需 run_basic_costdown=true）"
+            )
         if designator not in references:
             raise ValueError(f"平替位号 {designator} 超出用户明确提及的位号")
         if targets and lcsc not in targets:
