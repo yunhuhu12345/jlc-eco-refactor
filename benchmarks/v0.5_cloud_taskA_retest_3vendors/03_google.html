@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>case6_4layer_multisheet_board · ECO 审计报告</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f6fa; --surface: #fff; --ink: #17293b; --muted: #4e6174;
+  --line: #dce5ee; --accent: #005e61; --navy: #102841;
+  --good: #116047; --good-bg: #e5f5ee;
+  --warn: #785025; --warn-bg: #fff2df;
+  --bad: #9a312b; --bad-bg: #fcebe7;
+  font: 15px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: min(100% - 72px, 1320px); margin-inline: auto; }
+.hero { background: var(--navy); color: #fff; border-bottom: 4px solid #289697; }
+.hero .wrap { padding: 38px 0 34px; }
+.hero a { color: #c9ece8; }
+.hero p { margin: 0; }
+.hero .sub { color: #c5d5e3; margin-top: 5px; overflow-wrap: anywhere; }
+.eyebrow { display: block; color: #b0dada; font-weight: 650; font-size: .85rem; letter-spacing: .13em; }
+.hero .label:not(.good):not(.warn):not(.bad) { border: 1px solid #778b9c; background: transparent; color: #e7f6f6; }
+.hero-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: clamp(1.85rem, 4vw, 3.1rem); line-height: 1.18; margin: .17em 0; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: 1.38rem; line-height: 1.35; margin: 0 0 15px; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+main.wrap { margin-block: 28px 60px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.kpi { padding: 17px 19px; }
+.kpi h2 { font-size: .93rem; margin: 0 0 7px; color: var(--muted); }
+.number { font-size: clamp(1.7rem, 3vw, 2.65rem); font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.currency { color: var(--accent); }
+.caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
+.panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
+.intent { border-left: 4px solid #168687; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; }
+.gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.gates .label { font-size: .75rem; width: 100%; justify-content: space-between; }
+.label { display: inline-flex; align-items: center; gap: .45em; padding: 2px 8px; border-radius: 6px;
+  color: #344c65; background: #eaf0f7; font-size: .82rem; font-weight: 650; }
+.good { color: var(--good); background: var(--good-bg); }
+.warn { color: var(--warn); background: var(--warn-bg); }
+.bad { color: var(--bad); background: var(--bad-bg); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { background: #edf3f8; color: #364e68; font-size: .83rem; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fafd; }
+td:first-child { font-weight: 630; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.material { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 142px; }
+.secondary { display: block; color: var(--muted); font-size: .85rem; }
+.risks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.risks li { border-left: 3px solid #b65a35; background: #fff9f3; border-radius: 4px; padding: 10px 12px; }
+.risks p { margin: 4px 0; }
+.risk-code { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.meta { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.meta div { min-width: 0; }
+.meta dt { color: var(--muted); font-size: .84rem; font-weight: 640; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.progress { width: 100%; height: 9px; margin-top: 10px; accent-color: #147f7f; }
+.matrix { min-width: 880px; }
+.matrix td:first-child { min-width: 98px; white-space: nowrap; }
+.evidence { min-width: 105px; display: flex; flex-wrap: wrap; gap: .25em .8em; }
+.note { padding: 11px 13px; margin-top: 15px; border-left: 3px solid #b47131; background: #fff8ed; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) {
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .hero .wrap { padding: 24px 0; }
+  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 14px; }
+  .report-table { min-width: 620px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { font-size: 9.5pt; }
+  body, .hero { background: #fff; color: #111; }
+  .hero .sub, .eyebrow, .hero .label, .hero a { color: #263c4a; }
+  .hero { border-bottom: 1px solid #999; }
+  .hero .wrap { padding: 0 0 12pt; }
+  .wrap { width: 100%; }
+  main.wrap { margin: 12pt 0 0; }
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; }
+  table, .matrix, .report-table, .matrix td:first-child { min-width: 0; }
+  .matrix td:first-child { white-space: normal; }
+  .kpi, .intent, tr, .risks li, .meta div, .note { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  th, td { padding: 5px 6px; }
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><span class="eyebrow">嘉立创 EDA · v0.5.0 工程重构审计</span>
+<div class="hero-title"><h1>case6_4layer_multisheet_board</h1><span class="label good">已写入</span></div>
+<p class="sub">Google · gemini-4-neon</p></div></header>
+<main class="wrap"><section class="grid" aria-label="审计摘要">
+<article class="kpi"><h2>预计单次 SMT 节省换料费</h2><div class="number currency">¥20.00</div></article>
+<article class="kpi"><h2>基础库 / 平替实际写入</h2><div class="number">1<span class="caption"> 个位号</span></div></article>
+<article class="kpi"><h2>安全护栏拦截</h2><div class="number">5<span class="caption"> 项</span></div></article>
+<article class="kpi"><h2>闭环门禁</h2><ul class="gates"><li><span class="label good"><span>format validate</span><strong>0 错误</strong></span></li><li><span class="label good"><span>ERC</span><strong>0 → 0</strong></span></li><li><span class="label good"><span>PCB DRC</span><strong>0 → 0</strong></span></li><li><span class="label good"><span>飞线</span><strong>0 → 0</strong></span></li></ul></article>
+</section>
+<section class="panel intent"><h2>自然语言意图与 AI 工程答复</h2><div class="split"><div><h3>AI 工程答复</h3><p class="text preserve">1. 供电轨推理：GND 为 0.0V；U1(L78M05ABDT-TR) 固定 5V 输出确定 VCC_5V 为 5.0V；U2(AMS1117-3.3) 固定 3.3V 输出确定 SYS_3V3 为 3.3V。VIN_BUS 由外部接口 J1.1 引入，缺乏可信输入电压上界（不能以 C1 的 25V 或 C6 的 50V 额定耐压反推实际供电电压），因此列入 unknown_supply_nets。
+2. 反馈分压网络：U1 与 U2 均为固定输出线性稳压器，板上不存在外部反馈分压电阻网络。
+3. 候选降本计划与保护策略（以下仅为待执行规划，尚未写入工程）：已启用全板基础库降本（run_basic_costdown=true），无需更换电源芯片（U1、U2 均已是基础库）。
+   - 暂缓处理：C1（100nF/25V 扩展库）位于未知电压轨 VIN_BUS，须在明确外部输入最高电压后，再评估其耐压降额与基础库替换。
+   - 精密料保护：R1（10kΩ ±0.05% 薄膜电阻）与 C3（150pF C0G ±5% 电容）构成精密上拉/RC 网络，应予以保护不降本替换。
+   - 下游候选与安全核验：C5（1uF/16V 0603 X5R 扩展库）位于明确的 SYS_3V3 轨，可推进基础库平替；C4（22uF/16V 钽电容）作为 AMS1117-3.3 输出储能与环路稳定电容，对 ESR 有要求，若考虑替代须核验 ESR 稳定性，避免直接换为超低 ESR MLCC 导致 LDO 振荡；C2、C6、R2 已是基础库料号，J1、J2 为接插件不在常规阻容基础库替换范围内。</p></div></div></section>
+<section class="panel"><h2>供电轨与 MLCC 耐压降额</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">网络</th><th scope="col">推理工作电压</th><th scope="col">额定耐压下限</th></tr></thead><tbody>
+<tr><td>GND</td><td>0 V</td><td>—</td></tr>
+<tr><td>SYS_3V3</td><td>3.3 V</td><td>6.3 V</td></tr>
+<tr><td>VCC_5V</td><td>5 V</td><td>9 V</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>嘉立创基础库与平替清单</h2>
+<div class="table-wrap"><table class="report-table"><thead><tr><th scope="col">位号</th><th scope="col">原物料</th><th scope="col">目标物料</th><th scope="col">工程依据</th></tr></thead><tbody>
+<tr><td>C5</td><td><span class="material"><strong class="mono">C3015156</strong><span class="label warn">Extended Part</span></span><span class="secondary">1uF · 16V</span></td><td><span class="material"><span aria-hidden="true">→</span><strong class="mono">C15849</strong><span class="label good">Basic Part</span></span><span class="secondary">1uF · 50V</span></td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>安全护栏拦截</h2>
+<ul class="risks"><li><strong>R1</strong> <span class="label warn">HIGH</span> <code class="label bad risk-code">TOLERANCE_DOWNGRADE_BLOCKED</code><p class="preserve">原电阻精度 ±0.05%，候选精度未知或更宽。</p><p class="preserve"><strong>工程建议</strong> 保留原料或选用相同或更高精度的电阻。</p></li><li><strong>C3</strong> <span class="label warn">HIGH</span> <code class="label bad risk-code">DIELECTRIC_DOWNGRADE_BLOCKED</code><p class="preserve">电容介质防降级: 原件为 C0G 一类介质，候选为 X7R。环路补偿与高频精度要求保留 C0G/NP0。</p><p class="preserve"><strong>工程建议</strong> 保留原料，或人工核对同封装、同介质及相同精度等级的替代料。</p></li><li><strong>C1</strong> <span class="label warn">HIGH</span> <code class="label bad risk-code">SUPPLY_BOUND_MISSING</code><p class="preserve">缺少供电上界：VIN_BUS。</p><p class="preserve"><strong>工程建议</strong> 用 --rail-max NET=V 提供工作电压上界。</p></li><li><strong>C4</strong> <span class="label warn">HIGH</span> <code class="label bad risk-code">POLARIZED_CAP_PROTECTED</code><p class="preserve">保留有极性电容，自动更换介质可能改变 ESR 与环路稳定性。</p><p class="preserve"><strong>工程建议</strong> 人工核对极性、焊盘、纹波电流及稳压器 ESR 要求。</p></li><li><strong>C6</strong> <span class="label warn">HIGH</span> <code class="label bad risk-code">SUPPLY_BOUND_MISSING</code><p class="preserve">缺少供电上界：VIN_BUS。</p><p class="preserve"><strong>工程建议</strong> 用 --rail-max NET=V 提供工作电压上界。</p></li></ul>
+</section>
+<section class="panel"><h2>PCB 原位坐标核验</h2>
+<div class="table-wrap"><table class="report-table"><thead><tr><th scope="col">PCB</th><th scope="col">位号</th><th scope="col">写入前 X / Y</th><th scope="col">保存后 X / Y</th><th scope="col">位置核验</th></tr></thead><tbody>
+<tr><td>PCB1</td><td>C5</td><td>1160 / 720 mil<span class="secondary">0° · 层 1</span></td><td>1160 / 720 mil<span class="secondary">0° · 层 1</span></td><td><span class="label good">原位一致</span></td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>模型与审计元数据</h2>
+<dl class="meta"><div><dt>厂商</dt><dd>Google</dd></div><div><dt>返回模型版本</dt><dd>gemini-4-neon</dd></div><div><dt>模型耗时</dt><dd>45067.7 ms</dd></div><div><dt>执行通道</dt><dd>云端 API</dd></div><div><dt>输入 Token</dt><dd>2796</dd></div><div><dt>输出 Token</dt><dd>1343</dd></div><div><dt>总 Token</dt><dd>4139</dd></div><div><dt>估算费用</dt><dd>—</dd></div><div><dt>审计时间</dt><dd>2026-12-10T15:56:21.610712+00:00</dd></div><div><dt>重建覆铜区域</dt><dd>2</dd></div></dl>
+</section>
+<section class="panel"><h2>已写入</h2>
+<ul><li>Control / C5 · 保存后回读通过</li></ul>
+</section>
+<section class="panel"><h2>已保护</h2>
+<ul><li>Control / R1 · 原电阻精度 ±0.05%，候选精度未知或更宽。</li><li>Control / C3 · 电容介质防降级: 原件为 C0G 一类介质，候选为 X7R。环路补偿与高频精度要求保留 C0G/NP0。</li><li>Control / R2 · 已是基础库，保留</li><li>Power / U1 · 已是基础库，保留</li><li>Power / U2 · 已是基础库，保留</li><li>Power / C2 · 已是基础库，保留</li><li>Power / C4 · 保留有极性电容，自动更换介质可能改变 ESR 与环路稳定性。</li></ul>
+</section>
+<section class="panel"><h2>资料不足 / 条件缺失</h2>
+<ul><li>Power / C1 · 缺少供电上界：VIN_BUS。</li><li>Power / C6 · 缺少供电上界：VIN_BUS。</li></ul>
+</section>
+<section class="panel"><h2>类型未覆盖</h2>
+<ul><li>Control / J2 · 未参与本次自动替换</li><li>Power / J1 · 未参与本次自动替换</li></ul>
+</section>
+</main>
+</body>
+</html>

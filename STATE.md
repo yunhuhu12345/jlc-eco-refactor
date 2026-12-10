@@ -95,3 +95,7 @@
 - [ ] **M8d（硬骨头 4 — 大众评审体验与社区影响力冲分）**
   - [x] v1.0.0-beta 可视化前置功能。`ask` 和 `refactor` 支持 `--html-out`。Case 5 真实副本写入 4 个位号，格式 0 Error，ERC / PCB DRC / 飞线均 0→0。离线看板从 v0.1.0 矩阵与审计日志读取 6/10 厂商归档。见 [Case 5 HTML 报告](./benchmarks/demo_report_case5.html) 和 [多模型看板](./benchmarks/dashboard.html)。
   - [ ] 3 分钟复现指南、仓库公开与赛事群邀测、3 分钟演示视频（`#嘉立创EDA AI生态热身赛`）。
+
+## Case 6 题 A · v0.5.0 三家历史失败样本定向复测
+
+冻结 d989800，原题、原工程、原模型各一次首跑。OpenAI FAIL、Anthropic FAIL、Google PASS。本次冻结综合通过 1/3，模型推理通过 2/3，EDA 闭环通过 1/3。 [首答、判分与回读对照](./benchmarks/REPORT_TASKA_V05_RETEST_3VENDORS.md)
