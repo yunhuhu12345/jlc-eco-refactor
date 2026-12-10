@@ -13,6 +13,7 @@ from jlc_eco_refactor.eprj3_parser import (
     load_eprj3_project,
     merge_cli_topology_into_model,
     parse_v3_log_stream,
+    saved_copper_geometry,
 )
 
 
@@ -50,6 +51,8 @@ class TestEprj3Parser(unittest.TestCase):
                 ("META", "META", {"docType": 19}),
                 ("DOCHEAD", "", {"docType": "SCH_PAGE", "uuid": page}),
                 ("COMPONENT", "shared-id", {"designator": designator}),
+                ("COMPONENT", "legacy-mark", {"x": 25, "y": 30}),
+                ("ATTR", "legacy-name", {"parentId": "legacy-mark", "key": "Name", "value": "GND"}),
                 ("COMPONENT", "flag", {"x": 50, "y": 30}),
                 ("ATTR", "flag-name", {"parentId": "flag", "key": "Global Net Name", "value": flag_name}),
                 ("COMPONENT", "port", {"x": 50, "y": 40}),
@@ -87,6 +90,25 @@ class TestEprj3Parser(unittest.TestCase):
         merge_cli_topology_into_model(model, items, {"AGND": ["C2.1"]})
         self.assertEqual(model.nets["GND"], ["C1.1"])
         self.assertEqual(model.nets["AGND"], ["C2.1"])
+
+    def test_saved_copper_geometry_detects_changes_but_ignores_generated_fill_ids(self):
+        base = Path(".jlc_backups/unit_test_tmp").resolve()
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as tmp:
+            path = Path(tmp) / "main.epcb2"
+            def write(fill_id, x):
+                path.write_text(
+                    '{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"board"}|\n'
+                    + '{"type":"POURED","ticket":2,"id":"region-fill"}||'
+                    + json.dumps({"pourFill":[{"id":fill_id,"path":[0,x]}]}) + "|\n",
+                    encoding="utf-8",
+                )
+            write("generated-a", 1)
+            first = saved_copper_geometry([path])
+            write("generated-b", 1)
+            self.assertEqual(saved_copper_geometry([path]), first)
+            write("generated-b", 2)
+            self.assertNotEqual(saved_copper_geometry([path]), first)
 
     def test_load_project_and_snapshot_rollback(self) -> None:
         # 在项目同盘(D盘)下创建临时测试区，不写 C 盘

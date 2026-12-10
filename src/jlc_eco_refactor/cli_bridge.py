@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -166,6 +166,18 @@ async function readPageErc(schematic, page) {
 """
 
 
+_JS_PROJECT_DOCUMENTS = """
+function projectDocuments(project) {
+  const linked = (project.data || []).filter(item => item.itemType === 'Board');
+  const assigned = new Set(linked.map(item => item.pcb?.uuid));
+  // Standalone PCB documents can be mechanical variants. Read them, but
+  // never import changes from an unrelated schematic or rebuild their copper.
+  const standalone = (project.data || []).filter(item => item.itemType === 'PCB' && !assigned.has(item.uuid));
+  return [...linked, ...standalone.map(pcb => ({pcb}))];
+}
+"""
+
+
 _JS_PCB_COPPER = """
 async function readCopperLayers() {
   const layers = await eda.pcb_Layer.getAllLayers();
@@ -228,6 +240,8 @@ class DrcSnapshot:
     pcb_violation_count: int
     pcb_violations: list[dict[str, Any]]
     pcb_ratline_count: int = 0
+    pcb_ratlines_by_board: dict[str, int] = field(default_factory=dict)
+    sch_warnings: list[dict[str, Any]] = field(default_factory=list)
 
 
 class LcedaCliBridge:
@@ -239,6 +253,8 @@ class LcedaCliBridge:
         work_tmp_dir: str | Path | None = None,
     ) -> None:
         self.executable = self._resolve_executable(executable)
+        self._catalog_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._search_cache: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
         if work_tmp_dir is not None:
             self.tmp_dir = Path(work_tmp_dir).resolve()
         else:
@@ -411,6 +427,11 @@ class LcedaCliBridge:
             self.run_cli_json(args, timeout_sec=30)
         except LcedaCliError:
             pass
+        finally:
+            self._catalog_cache = {key: value for key, value in self._catalog_cache.items()
+                                   if key[0] != session_id}
+            self._search_cache = {key: value for key, value in self._search_cache.items()
+                                  if key[0] != session_id}
 
     def invoke_js(
         self,
@@ -468,7 +489,7 @@ class LcedaCliBridge:
 
     def inspect_full_project(self, session_id: str) -> dict[str, Any]:
         """在活跃会话中提取完整图元属性、网表连接拓扑及基线 ERC/DRC 状态."""
-        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + """
+        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + _JS_PROJECT_DOCUMENTS + """
 const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
 let proj = null;
 for (let i = 0; i < 40; i++) {
@@ -484,9 +505,9 @@ const pageNetlists = [];
 const schErrors = [];
 const pcbViolations = [];
 let pcbRatlineCount = 0;
+const pcbRatlinesByBoard = {};
 
-for (const item of (proj.data || [])) {
-  if (item.itemType !== 'Board') continue;
+for (const item of projectDocuments(proj)) {
   const sch = item.schematic;
   if (sch && Array.isArray(sch.page)) {
     for (const page of sch.page) {
@@ -535,8 +556,9 @@ for (const item of (proj.data || [])) {
   if (item.pcb && item.pcb.uuid) {
     await openCanvas(item.pcb.uuid);
     const pcbDrc = await readPcbDrc();
-    pcbViolations.push(...pcbDrc.violations);
+    pcbViolations.push(...pcbDrc.violations.map(e => ({...e, board: item.pcb.uuid})));
     pcbRatlineCount += pcbDrc.ratlineCount;
+    pcbRatlinesByBoard[item.pcb.uuid] = pcbDrc.ratlineCount;
   }
 }
 
@@ -547,12 +569,12 @@ return {
   pageNetlists,
   schErrors,
   pcbViolations,
-  pcbRatlineCount
+  pcbRatlineCount, pcbRatlinesByBoard
 };
 """
         data = self.invoke_js(session_id, js, timeout_ms=90000)
         nets = _merge_page_netlists(data["pageNetlists"])
-        drc = _summarize_drc(data["schErrors"], data["pcbViolations"], data["pcbRatlineCount"])
+        drc = _summarize_drc(data["schErrors"], data["pcbViolations"], data["pcbRatlineCount"], data.get("pcbRatlinesByBoard"))
         return {
             "projectId": data["projectId"],
             "projectName": data["projectName"],
@@ -569,12 +591,17 @@ return {
         component_kind: str = "",
         limit: int = 25,
     ) -> list[dict[str, Any]]:
-        """优先通过高频嘉立创基础库索引批量实时查询，未命中时回退至系统库关键字检索，仅保留 `Basic Part`."""
-        candidates: list[dict[str, Any]] = []
-        if component_kind == "capacitor":
-            candidates.extend(self.get_devices_by_lcsc_ids(session_id, list(CURATED_BASIC_CAPACITOR_IDS)))
-        elif component_kind == "resistor":
-            candidates.extend(self.get_devices_by_lcsc_ids(session_id, list(CURATED_BASIC_RESISTOR_IDS)))
+        """在会话内复用官方索引与同词查询结果，保留原有选料顺序."""
+        catalog_ids = {
+            "capacitor": CURATED_BASIC_CAPACITOR_IDS,
+            "resistor": CURATED_BASIC_RESISTOR_IDS,
+        }.get(component_kind)
+        catalog_key = (session_id, component_kind)
+        catalog = self._catalog_cache.get(catalog_key, [])
+        if catalog_ids and not catalog:
+            catalog = self.get_devices_by_lcsc_ids(session_id, list(catalog_ids))
+            if catalog:
+                self._catalog_cache[catalog_key] = catalog
 
         js = """
 const LCSC_SYS_LIB = __CLI__.args.sysLib;
@@ -589,17 +616,21 @@ return (items || []).map(it => ({
   otherProperty: it.otherProperty || {}
 }));
 """
-        searched = self.invoke_js(
-            session_id,
-            js,
-            call_args={"sysLib": LCSC_SYS_LIB_UUID, "keyword": keyword, "limit": limit},
-        )
-        candidates.extend(searched or [])
+        search_key = (session_id, keyword, limit)
+        searched = self._search_cache.get(search_key)
+        if searched is None:
+            searched = self.invoke_js(
+                session_id,
+                js,
+                call_args={"sysLib": LCSC_SYS_LIB_UUID, "keyword": keyword, "limit": limit},
+            ) or []
+            if searched:
+                self._search_cache[search_key] = searched
 
         results: list[dict[str, Any]] = []
         seen_lcsc: set[str] = set()
         pkg_norm = footprint_filter.strip().upper()
-        for it in candidates:
+        for it in (*catalog, *searched):
             props = it.get("otherProperty") or {}
             sp = str(props.get("Supplier Part") or "").strip().upper()
             if (
@@ -634,6 +665,23 @@ return (items || []).map(it => ({
 """
         return list(self.invoke_js(session_id, js, call_args={"ids": clean_ids, "sysLib": LCSC_SYS_LIB_UUID}) or [])
 
+    def refresh_planned_library_devices(
+        self, session_id: str, lcsc_ids: list[str],
+    ) -> dict[str, dict[str, Any]]:
+        """写入前绕过会话缓存，按 C 编号重新获取唯一的官方系统库条目."""
+        requested = list(dict.fromkeys(cid.strip().upper() for cid in lcsc_ids))
+        rows = self.get_devices_by_lcsc_ids(session_id, requested)
+        by_id: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            props = row.get("otherProperty") or {}
+            cid = str(props.get("Supplier Part") or "").strip().upper()
+            if cid not in requested or row.get("libraryUuid") != LCSC_SYS_LIB_UUID or cid in by_id:
+                raise LcedaCliError(f"写入前无法确认唯一的官方系统库条目 {cid}")
+            by_id[cid] = row
+        if missing := set(requested) - by_id.keys():
+            raise LcedaCliError(f"写入前未查到官方系统库条目 {', '.join(sorted(missing))}")
+        return by_id
+
     def get_device_pin_names(self, session_id: str, device: dict[str, Any]) -> dict[str, str]:
         """读取精确库条目关联的符号脚号和名称。"""
         symbol = device.get("symbol") or {}
@@ -659,13 +707,14 @@ return (geometry?.pins || []).map(pin => [String(pin.pinNumber ?? ''), String(pi
         project_id: str,
         replacements: list[dict[str, Any]],
         sync_pcb: bool = True,
+        rebuild_copper: bool = True,
     ) -> dict[str, Any]:
         """批量执行 `sch_SourcePrimitiveComponent.replace`、等待落盘、强制同步 PCB 并复跑 ERC/DRC.
 
         `replacements` 每项包含: `schematicName`, `pageName`, `primitiveId`, `libraryUuid`, `name`, `designator`.
         """
-        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + _JS_PCB_COPPER + """
-const { projectId, replacements, syncPcb } = __CLI__.args;
+        js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + _JS_PCB_COPPER + _JS_PROJECT_DOCUMENTS + """
+const { projectId, replacements, syncPcb, rebuildCopper } = __CLI__.args;
 const applied = [];
 const pcbPlacementChecks = [];
 const pcbCopperChecks = [];
@@ -881,11 +930,11 @@ const proj = await eda.dmt_Project.getCurrentProjectInfo();
 const schErrors = [];
 const pcbViolations = [];
 let pcbRatlineCount = 0;
+const pcbRatlinesByBoard = {};
 let pcbRebuiltPourCount = 0;
 let pcbImported = false;
 
-for (const item of (proj.data || [])) {
-  if (item.itemType !== 'Board') continue;
+for (const item of projectDocuments(proj)) {
   if (item.schematic && Array.isArray(item.schematic.page)) {
     for (const page of item.schematic.page) {
       await openSchematicPage(page);
@@ -895,7 +944,8 @@ for (const item of (proj.data || [])) {
   }
   if (item.pcb && item.pcb.uuid) {
     await openCanvas(item.pcb.uuid);
-    if (syncPcb) {
+    if (syncPcb && replacements.some(r => r.schematicName === item.schematic?.name
+                                      && item.schematic?.page?.some(page => page.name === r.pageName))) {
       const before = await readReplacedPcbComponents();
       const copperBefore = await readCopperLayers();
       const imported = await eda.pcb_Document.importChanges(undefined, true);
@@ -917,7 +967,7 @@ for (const item of (proj.data || [])) {
       }
 
       // 原生内电层可能没有普通覆铜边框。无参重建覆盖两种覆铜。
-      const rebuilt = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+      const rebuilt = rebuildCopper ? await eda.pcb_PrimitivePour.rebuildAllCopperRegions() : [];
       if (!Array.isArray(rebuilt)) throw new Error('PCB 铺铜重建未返回结果');
       pcbRebuiltPourCount += rebuilt.length;
       if (await eda.pcb_Document.save() !== true) throw new Error('PCB 同步后保存失败');
@@ -941,8 +991,9 @@ for (const item of (proj.data || [])) {
       }
     }
     const pDrc = await readPcbDrc();
-    pcbViolations.push(...pDrc.violations);
+    pcbViolations.push(...pDrc.violations.map(e => ({...e, board: item.pcb.uuid})));
     pcbRatlineCount += pDrc.ratlineCount;
+    pcbRatlinesByBoard[item.pcb.uuid] = pDrc.ratlineCount;
   }
 }
 
@@ -956,7 +1007,7 @@ return {
   pcbCopperChecks,
   schErrors,
   pcbViolations,
-  pcbRatlineCount,
+  pcbRatlineCount, pcbRatlinesByBoard,
   pcbRebuiltPourCount
 };
 """
@@ -967,6 +1018,7 @@ return {
                 "projectId": project_id,
                 "replacements": replacements,
                 "syncPcb": sync_pcb,
+                "rebuildCopper": rebuild_copper,
             },
             timeout_ms=120000,
         )
@@ -977,7 +1029,7 @@ return {
             "pcbImported": bool(raw.get("pcbImported")),
             "pcb_placement_checks": raw.get("pcbPlacementChecks") or [],
             "pcb_rebuilt_pour_count": raw["pcbRebuiltPourCount"],
-            "drc": _summarize_drc(raw["schErrors"], raw["pcbViolations"], raw["pcbRatlineCount"]),
+            "drc": _summarize_drc(raw["schErrors"], raw["pcbViolations"], raw["pcbRatlineCount"], raw.get("pcbRatlinesByBoard")),
         }
 
 
@@ -1109,6 +1161,7 @@ def _summarize_drc(
     sch_items: list[dict[str, Any]],
     pcb_items: list[dict[str, Any]],
     pcb_ratline_count: int = 0,
+    ratlines_by_board: dict[str, int] | None = None,
 ) -> DrcSnapshot:
     hard_errors = [
         e for e in sch_items if isinstance(e, dict) and e.get("type") in ("error", "fatalError")
@@ -1123,4 +1176,6 @@ def _summarize_drc(
         pcb_violation_count=len(pcb_items),
         pcb_violations=pcb_items,
         pcb_ratline_count=pcb_ratline_count,
+        pcb_ratlines_by_board=ratlines_by_board or {},
+        sch_warnings=warns,
     )

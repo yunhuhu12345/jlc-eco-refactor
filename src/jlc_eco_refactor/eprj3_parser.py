@@ -275,7 +275,6 @@ def _extract_components_from_sch_page(
         designator = (
             props.get("Designator")
             or str(payload.get("designator") or "")
-            or props.get("Name")
             or ""
         ).strip()
         # 跳过 A4 图框等无位号或 Drawing 符号
@@ -423,6 +422,31 @@ def _infer_standard_smd_footprint(props: dict[str, str]) -> str:
     return m.group(1) if m else ""
 
 
+def saved_copper_geometry(files: list[Path]) -> dict[Path, str]:
+    """Fingerprint route and plane geometry in saved PCB sources."""
+    geometry = {"LAYER", "LAYER_PHYS", "LINE", "ARC", "VIA", "POUR", "POURED", "FILL", "PAD", "POLY", "REGION"}
+    result = {}
+    for path in files:
+        docs = [d for d in parse_v3_log_stream(path.read_text(encoding="utf-8")) if d.doc_type == "PCB"]
+        if not docs:
+            raise ValueError(f"缺少 PCB 文档：{path.name}")
+        records = []
+        for doc in docs:
+            for (kind, identifier), (_, value) in doc.records.items():
+                if kind not in geometry:
+                    continue
+                if kind == "POURED":
+                    value = {**value, "pourFill": sorted(
+                        json.dumps({k: v for k, v in shape.items() if k != "id"}, sort_keys=True)
+                        for shape in value["pourFill"]
+                    )}
+                # Keep layer and pour ownership, which are encoded in the ID.
+                identity = identifier if kind in {"LAYER", "LAYER_PHYS", "POUR", "POURED"} else ""
+                records.append(json.dumps([doc.doc_uuid, kind, identity, value], sort_keys=True))
+        result[path] = hashlib.sha256("\n".join(sorted(records)).encode("utf-8")).hexdigest()
+    return result
+
+
 def saved_pad_nets(files, designators):
     """Read saved PCB pad connectivity, independent of regenerated primitive IDs."""
     result = {}
@@ -515,6 +539,10 @@ class ProjectSnapshot:
             raise RuntimeError("尚未创建有效快照，无法执行回滚")
         if self.compute_tree_digest(self.snapshot_dir) != self.before_digest:
             raise RuntimeError("快照校验失败，原工程保留，未执行替换")
+        if self.compute_tree_digest(self.project_dir) == self.before_digest:
+            # A failed API call can leave the project byte-identical while the
+            # editor still holds handles to its directory.
+            return True
         # Both renames use a staging area beside the project. Keep the verified
         # backup until the caller has confirmed that recovery succeeded.
         staging = self.project_dir.parent / f".jlc_restore_{uuid4().hex}"
@@ -526,7 +554,28 @@ class ProjectSnapshot:
             if self.compute_tree_digest(restored) != self.before_digest:
                 raise RuntimeError("回滚副本校验失败")
             if self.project_dir.exists():
-                self.project_dir.rename(displaced)
+                try:
+                    self.project_dir.rename(displaced)
+                except PermissionError as exc:
+                    if getattr(exc, "winerror", None) not in (5, 32):
+                        raise
+                    # The Windows editor can retain a directory handle even
+                    # when it has released the individual source files.
+                    shutil.copytree(self.project_dir, displaced)
+                    wanted = {p.relative_to(restored) for p in restored.rglob("*") if p.is_file()}
+                    current = {p.relative_to(displaced) for p in displaced.rglob("*") if p.is_file()}
+                    for relative in sorted(wanted):
+                        target = self.project_dir / relative
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        source = restored / relative
+                        if not target.is_file() or source.read_bytes() != target.read_bytes():
+                            source.replace(target)
+                    for relative in sorted(current - wanted):
+                        (self.project_dir / relative).unlink()
+                    if self.compute_tree_digest(self.project_dir) != self.before_digest:
+                        return False
+                    shutil.rmtree(displaced)
+                    return True
             try:
                 restored.rename(self.project_dir)
             except OSError:

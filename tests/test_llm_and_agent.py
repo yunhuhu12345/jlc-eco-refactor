@@ -163,6 +163,7 @@ class TestLlmAndAgent(unittest.TestCase):
             "otherProperty": {"Supplier Part": "C25804", "Value": "10kΩ",
                               "Supplier Footprint": "0603", "JLCPCB Part Class": "Basic Part"},
         }]
+        bridge.refresh_planned_library_devices.return_value = {"C25804":bridge.search_basic_library_candidates.return_value[0]}
         bridge.execute_replacements_and_sync.return_value = {"drc": DrcSnapshot(0, 0, [], 0, [], pcb_ratline_count=1)}
         bridge.validate_eprj3_sources.return_value = []
         router = Mock()

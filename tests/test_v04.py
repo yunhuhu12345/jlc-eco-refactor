@@ -43,10 +43,11 @@ class ReleaseGuards(unittest.TestCase):
         bridge.open_project_session.return_value = ("s", True)
         bridge.inspect_full_project.return_value = info
         bridge.execute_replacements_and_sync.return_value = {"applied":[dict(row, supplierPart="C3")], "drc":drc}
+        bridge.refresh_planned_library_devices.return_value = {"C2":{"name":"res","libraryUuid":"lib","otherProperty":{"Value":"10k","JLCPCB Part Class":"Basic Part"}}}
         router.analyze_topology.return_value = ({}, {})
         agent = EcoRefactorAgent(bridge=bridge, router=router)
         action = SimpleNamespace(designator="R1", schematic_name="S", page_name="P1", primitive_id="1",
-                      new_library_uuid="lib", new_device_name="res", new_supplier_part="C2",
+                      new_library_uuid="lib", new_device_name="res", new_supplier_part="C2", role="general_passive", new_value="10k", new_part_class="Basic Part",
                       pin_nets={"1":"GND"}, align_pcb_pads=False)
         with patch.object(agent, "_plan_passive_basic_replacements", side_effect=lambda **kw: kw["planned"].append(action)), \
              patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model), \

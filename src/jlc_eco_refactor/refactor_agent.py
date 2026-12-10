@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import json
@@ -42,6 +43,7 @@ from jlc_eco_refactor.eprj3_parser import (
     ComponentNode,
     ProjectSnapshot,
     saved_pad_nets,
+    saved_copper_geometry,
     build_llm_topology_digest,
     load_eprj3_project,
     merge_cli_topology_into_model,
@@ -192,15 +194,40 @@ def execution_scope(question, digest):
     return "full_board", set()
 
 
+def passive_kind(designator: str) -> str | None:
+    match = re.fullmatch(r"([CR])\d+[A-Z]?", designator, re.I)
+    if match:
+        return "capacitor" if match[1].upper() == "C" else "resistor"
+    return None
+
+
 def live_bom(info):
     bom = {}
     for row in info["components"]:
         key = (row["schematicName"], row["pageName"], row["designator"])
         props = row["properties"]
         if key in bom:
-            raise ValueError(f"整板位号重复: {key}")
+            # Ambiguous references are excluded from planning. Keep their
+            # independent BOM entries so pre/post diff can still protect them.
+            key = (*key, row["primitiveId"])
         bom[key] = (props.get("Supplier Part", ""), props.get("JLCPCB Part Class", ""))
     return bom
+
+
+def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot) -> None:
+    def identities(entries, fields):
+        return Counter(json.dumps([row.get(field) for field in fields], sort_keys=True) for row in entries)
+
+    for old, new, fields in (
+        (before.sch_warnings, after.sch_warnings, ("schematicName", "pageName", "type", "rule", "net")),
+        (before.pcb_violations, after.pcb_violations,
+         ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")),
+    ):
+        if identities(new, fields) - identities(old, fields):
+            raise ValueError("出现新的 ERC 警告或 PCB DRC 违规，原有告警数相同也不放行")
+    if (before.pcb_ratlines_by_board.keys() != after.pcb_ratlines_by_board.keys()
+        or any(count > before.pcb_ratlines_by_board[board] for board, count in after.pcb_ratlines_by_board.items())):
+        raise ValueError("PCB 文档集合变化或单板飞线增加")
 
 
 def reconcile(planned, applied, before, after):
@@ -291,6 +318,7 @@ class EcoRefactorAgent:
         dry_run: bool = False,
         headless: bool = True,
         rail_limits: dict[str, float] | None = None,
+        preserve_pours: bool = False,
     ) -> RefactorReport:
         """Plan a natural-language request and run it through the same transaction."""
         if not question.strip():
@@ -298,6 +326,7 @@ class EcoRefactorAgent:
         return self.run(
             project_path, question=question, plan_file=plan_file, datasheet=datasheet,
             fetch_datasheet=fetch_datasheet, dry_run=dry_run, headless=headless, rail_limits=rail_limits,
+            preserve_pours=preserve_pours,
         )
 
     def run(
@@ -314,6 +343,7 @@ class EcoRefactorAgent:
         fetch_datasheet: bool = False,
         headless: bool = True,
         rail_limits: dict[str, float] | None = None,
+        preserve_pours: bool = False,
     ) -> RefactorReport:
         if datasheet is not None and len({s.target_lcsc_id.upper() for s in chip_swaps or []}) > 1:
             raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
@@ -390,11 +420,30 @@ class EcoRefactorAgent:
             handled_designators: set[str] = set()
             datasheet_checks: dict[str, DatasheetFacts] = {}
 
+            reference_counts = Counter(c.designator.upper() for c in model.components)
+            unbound = {row["designator"].upper() for row in live_info["components"]
+                       if row.get("pinCoords") == []}
+            in_scope = allowed if scope == "target_designators" else reference_counts.keys()
+            for ref in sorted(set(in_scope) & unbound):
+                risks.append(InterceptedRisk(
+                    ref, "SOURCE_SYMBOL_UNVERIFIED", "HIGH",
+                    "原理图未取得器件引脚几何，可能缺少旧版符号绑定。",
+                    "在 EDA 中补齐原符号绑定后再尝试替换。",
+                ))
+            eligible = [c for c in model.components
+                        if reference_counts[c.designator.upper()] == 1 and c.designator.upper() not in unbound]
+            for ref, count in reference_counts.items():
+                if count > 1:
+                    risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
+                                                 "位号跨器件重复，无法唯一归属网络及 PCB。", "重编位号后再试。"))
+
             # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
             for req in chip_swaps or []:
+                if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound:
+                    continue
                 self._plan_chip_swap(
                     session_id=session_id,
-                    components=model.components,
+                    components=eligible,
                     decision=decision,
                     req=req,
                     planned=planned,
@@ -412,7 +461,7 @@ class EcoRefactorAgent:
             if run_basic_costdown:
                 self._plan_passive_basic_replacements(
                     session_id=session_id,
-                    components=[c for c in model.components if scope != "target_designators" or c.designator in allowed],
+                    components=[c for c in eligible if scope != "target_designators" or c.designator in allowed],
                     decision=decision,
                     planned=planned,
                     risks=risks,
@@ -434,7 +483,22 @@ class EcoRefactorAgent:
                 affected = {a.designator for a in planned}
                 flagged = any((before_drc.sch_error_count, before_drc.sch_warn_count,
                                before_drc.pcb_violation_count, before_drc.pcb_ratline_count))
-                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged else None
+                if preserve_pours:
+                    if any(a.role == "regulator_chip_swap" for a in planned):
+                        raise ValueError("保留原覆铜模式仅支持阻容换料")
+                    affected = {c.designator for c in model.components}
+                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours else None
+                copper_baseline = saved_copper_geometry(model.pcb_files) if preserve_pours else None
+                fresh = self.bridge.refresh_planned_library_devices(
+                    session_id, sorted({a.new_supplier_part for a in planned})
+                )
+                for a in planned:
+                    device = fresh[a.new_supplier_part]
+                    props = device["otherProperty"]
+                    if (device.get("name") != a.new_device_name or device.get("libraryUuid") != a.new_library_uuid
+                        or props.get("JLCPCB Part Class") != a.new_part_class
+                        or (a.role != "regulator_chip_swap" and props.get("Value") != a.new_value)):
+                        raise ValueError(f"{a.designator} 目标料库属性已变化，请重新运行预演")
                 snapshot.create()
                 replace_payload = [
                     {
@@ -454,7 +518,7 @@ class EcoRefactorAgent:
                         session_id=session_id,
                         project_id=project_id,
                         replacements=replace_payload,
-                        sync_pcb=bool(model.pcb_files),
+                        sync_pcb=bool(model.pcb_files), rebuild_copper=not preserve_pours,
                     )
                     after_drc = exec_res["drc"]
                     pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
@@ -472,7 +536,9 @@ class EcoRefactorAgent:
                             f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count}, "
                             f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
                         )
+                    check_drc_regression(before_drc, after_drc)
                     readback = self.bridge.inspect_full_project(session_id)
+                    check_drc_regression(before_drc, readback["drc"])
                     reconcile(planned, exec_res["applied"], live_info, readback)
                     if not fmt_reports or any(not row["ok"] or row["errors"] for row in fmt_reports):
                         raise ValueError("源文件格式回读缺失或校验失败")
@@ -481,6 +547,8 @@ class EcoRefactorAgent:
                         raise ValueError("保存后 DRC 快照不一致")
                     if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
                         raise ValueError("受影响 PCB 焊盘网络与保存前不符")
+                    if copper_baseline is not None and saved_copper_geometry(model.pcb_files) != copper_baseline:
+                        raise ValueError("保存后走线、过孔或覆铜几何已变化")
                     verified = list(planned)
                     final_info = readback
                 except Exception as exc:
@@ -491,8 +559,10 @@ class EcoRefactorAgent:
                     try:
                         if not snapshot.rollback():
                             raise RuntimeError("回滚后的工程校验不一致")
-                    except (OSError, RuntimeError):
-                        raise RuntimeError(f"自动回滚未完成，已保留备份供恢复：{snapshot.snapshot_dir}") from None
+                    except (OSError, RuntimeError) as recovery:
+                        raise RuntimeError(
+                            f"写入失败：{exc}；回滚失败：{recovery}；已保留备份：{snapshot.snapshot_dir}"
+                        ) from None
                     keep_snapshot = False
                     rolled_back = True
                     risks.append(
@@ -524,7 +594,7 @@ class EcoRefactorAgent:
                     reason = "；".join(r.message for r in reasons)
                 elif c.part_class == "Basic Part":
                     category, reason = "已保护", "已是基础库，保留"
-                elif not c.designator.startswith(("R", "C")):
+                elif not passive_kind(c.designator):
                     category, reason = "类型未覆盖", "未参与本次自动替换"
                 else:
                     category, reason = "资料不足 / 条件缺失", "预演、作用域限制或缺少合规候选"
@@ -986,8 +1056,9 @@ class EcoRefactorAgent:
             des_up = comp.designator.upper()
             if des_up in handled_designators:
                 continue
-            is_cap = des_up.startswith("C")
-            is_res = des_up.startswith("R")
+            kind = passive_kind(des_up)
+            is_cap = kind == "capacitor"
+            is_res = kind == "resistor"
             if not (is_cap or is_res):
                 continue
 

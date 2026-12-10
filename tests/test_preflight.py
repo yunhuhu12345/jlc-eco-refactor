@@ -120,6 +120,33 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(manifest.read_text(encoding="utf-8"), "edited")
         self.assertTrue(saved.is_dir())
 
+    def test_unchanged_snapshot_does_not_rename_open_directory(self):
+        project = self.root / "board"
+        project.mkdir()
+        (project / "board.eprj3").write_text("{}", encoding="utf-8")
+        snapshot = ProjectSnapshot(project)
+        snapshot.create()
+        with patch.object(Path, "rename", side_effect=PermissionError) as rename:
+            self.assertTrue(snapshot.rollback())
+        rename.assert_not_called()
+
+    def test_windows_directory_lock_uses_verified_file_restore(self):
+        project = self.root / "board"
+        project.mkdir()
+        manifest = project / "board.eprj3"
+        manifest.write_text("{}", encoding="utf-8")
+        snapshot = ProjectSnapshot(project)
+        snapshot.create()
+        manifest.write_text('{"changed":true}', encoding="utf-8")
+        (project / "extra.txt").write_text("extra", encoding="utf-8")
+        failure = PermissionError("Directory handle still held")
+        failure.winerror = 5
+        with patch.object(Path, "rename", side_effect=failure):
+            self.assertTrue(snapshot.rollback())
+        self.assertEqual(snapshot.compute_tree_digest(), snapshot.before_digest)
+        self.assertEqual(manifest.read_text(encoding="utf-8"), "{}")
+        self.assertFalse((project / "extra.txt").exists())
+
     def test_failed_rename_preserves_project_and_snapshot(self):
         project = self.root / "恢复 测试"
         project.mkdir()
