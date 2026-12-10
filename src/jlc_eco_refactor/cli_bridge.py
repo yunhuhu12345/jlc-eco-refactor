@@ -75,6 +75,37 @@ CURATED_BASIC_RESISTOR_IDS: tuple[str, ...] = (
 )
 
 
+_JS_READ_PCB_DRC = """
+async function readPcbDrc() {
+  const wasInactive = await eda.pcb_Document.getCalculatingRatlineStatus() === 'inactive';
+  if (wasInactive && await eda.pcb_Document.startCalculatingRatline() !== true) {
+    throw new Error('未能启动 PCB 飞线计算');
+  }
+  try {
+    const drc = await eda.pcb_Drc.checkDetailed();
+    if (!Array.isArray(drc?.violations)) throw new Error('未取得 PCB DRC 明细');
+
+    let ratlineCount = 0;
+    let cursor;
+    const seen = new Set();
+    while (true) {
+      const page = await eda.pcb_Document.getRatlines({cursor});
+      if (!Array.isArray(page?.items) || typeof page.hasMore !== 'boolean') {
+        throw new Error('未取得 PCB 飞线明细');
+      }
+      ratlineCount += page.items.length;
+      if (!page.hasMore) return {violations: drc.violations, ratlineCount};
+      cursor = page.nextCursor;
+      if (!cursor || seen.has(cursor)) throw new Error('PCB 飞线分页游标无效');
+      seen.add(cursor);
+    }
+  } finally {
+    if (wasInactive) await eda.pcb_Document.stopCalculatingRatline();
+  }
+}
+"""
+
+
 class LcedaCliError(RuntimeError):
     """调用 `lceda-pro` CLI 或桥接执行 JS 失败时抛出的结构化异常."""
 
@@ -88,6 +119,7 @@ class DrcSnapshot:
     sch_errors: list[dict[str, Any]]
     pcb_violation_count: int
     pcb_violations: list[dict[str, Any]]
+    pcb_ratline_count: int = 0
 
 
 class LcedaCliBridge:
@@ -273,7 +305,7 @@ class LcedaCliBridge:
 
     def inspect_full_project(self, session_id: str) -> dict[str, Any]:
         """在活跃会话中提取完整图元属性、网表连接拓扑及基线 ERC/DRC 状态."""
-        js = """
+        js = _JS_READ_PCB_DRC + """
 const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
 let proj = null;
 for (let i = 0; i < 40; i++) {
@@ -287,6 +319,7 @@ const projectId = proj.uuid;
 const components = [];
 const schErrors = [];
 const pcbViolations = [];
+let pcbRatlineCount = 0;
 
 for (const item of (proj.data || [])) {
   if (item.itemType !== 'Board') continue;
@@ -338,11 +371,12 @@ for (const item of (proj.data || [])) {
   }
   if (item.pcb && item.pcb.uuid) {
     const pcbTab = await eda.dmt_EditorControl.openDocument(item.pcb.uuid);
-    if (pcbTab) await eda.dmt_EditorControl.waitForDocumentReady(pcbTab);
-    const pcbDrc = await eda.pcb_Drc.checkDetailed();
-    if (pcbDrc && Array.isArray(pcbDrc.violations)) {
-      for (const v of pcbDrc.violations) pcbViolations.push(v);
+    if (!pcbTab || !await eda.dmt_EditorControl.waitForDocumentReady(pcbTab)) {
+      throw new Error('PCB 基线文档未就绪: ' + item.pcb.uuid);
     }
+    const pcbDrc = await readPcbDrc();
+    pcbViolations.push(...pcbDrc.violations);
+    pcbRatlineCount += pcbDrc.ratlineCount;
   }
 }
 
@@ -364,14 +398,15 @@ return {
   rawProtelNetlist,
   rawNetlist,
   schErrors,
-  pcbViolations
+  pcbViolations,
+  pcbRatlineCount
 };
 """
         data = self.invoke_js(session_id, js, timeout_ms=90000)
         nets = parse_protel2_netlist(str(data.get("rawProtelNetlist") or ""))
         if not nets:
             nets = parse_jlceda_json_netlist(str(data.get("rawNetlist") or ""))
-        drc = _summarize_drc(data.get("schErrors") or [], data.get("pcbViolations") or [])
+        drc = _summarize_drc(data["schErrors"], data["pcbViolations"], data["pcbRatlineCount"])
         return {
             "projectId": data["projectId"],
             "projectName": data["projectName"],
@@ -463,7 +498,7 @@ return (items || []).map(it => ({
 
         `replacements` 每项包含: `schematicName`, `pageName`, `primitiveId`, `libraryUuid`, `name`, `designator`.
         """
-        js = """
+        js = _JS_READ_PCB_DRC + """
 const { projectId, replacements, syncPcb } = __CLI__.args;
 const applied = [];
 const pcbPlacementChecks = [];
@@ -631,6 +666,8 @@ if (!persistRes || !persistRes.ok) {
 const proj = await eda.dmt_Project.getCurrentProjectInfo();
 const schErrors = [];
 const pcbViolations = [];
+let pcbRatlineCount = 0;
+let pcbRebuiltPourCount = 0;
 let pcbImported = false;
 
 for (const item of (proj.data || [])) {
@@ -649,7 +686,9 @@ for (const item of (proj.data || [])) {
   }
   if (item.pcb && item.pcb.uuid) {
     const pTab = await eda.dmt_EditorControl.openDocument(item.pcb.uuid);
-    if (pTab) await eda.dmt_EditorControl.waitForDocumentReady(pTab);
+    if (!pTab || !await eda.dmt_EditorControl.waitForDocumentReady(pTab)) {
+      throw new Error('PCB 同步文档未就绪: ' + item.pcb.uuid);
+    }
     if (syncPcb) {
       const before = await readReplacedPcbComponents();
       const imported = await eda.pcb_Document.importChanges(undefined, true);
@@ -666,7 +705,14 @@ for (const item of (proj.data || [])) {
         }
       }
 
-      await eda.pcb_Document.save();
+      const pourIds = await eda.pcb_PrimitivePour.getAllPrimitiveId();
+      if (!Array.isArray(pourIds)) throw new Error('无法读取 PCB 铺铜边框');
+      if (pourIds.length) {
+        const rebuilt = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
+        if (!Array.isArray(rebuilt)) throw new Error('PCB 铺铜重建未返回结果');
+        pcbRebuiltPourCount += rebuilt.length;
+      }
+      if (await eda.pcb_Document.save() !== true) throw new Error('PCB 同步后保存失败');
       const afterSave = await readReplacedPcbComponents();
       for (const [designator, old] of before) {
         const saved = afterSave.get(designator);
@@ -682,10 +728,9 @@ for (const item of (proj.data || [])) {
         });
       }
     }
-    const pDrc = await eda.pcb_Drc.checkDetailed();
-    if (pDrc && Array.isArray(pDrc.violations)) {
-      for (const v of pDrc.violations) pcbViolations.push(v);
-    }
+    const pDrc = await readPcbDrc();
+    pcbViolations.push(...pDrc.violations);
+    pcbRatlineCount += pDrc.ratlineCount;
   }
 }
 
@@ -696,7 +741,9 @@ return {
   pcbImported,
   pcbPlacementChecks,
   schErrors,
-  pcbViolations
+  pcbViolations,
+  pcbRatlineCount,
+  pcbRebuiltPourCount
 };
 """
         raw = self.invoke_js(
@@ -713,7 +760,8 @@ return {
             "applied": raw.get("applied") or [],
             "pcbImported": bool(raw.get("pcbImported")),
             "pcb_placement_checks": raw.get("pcbPlacementChecks") or [],
-            "drc": _summarize_drc(raw.get("schErrors") or [], raw.get("pcbViolations") or []),
+            "pcb_rebuilt_pour_count": raw["pcbRebuiltPourCount"],
+            "drc": _summarize_drc(raw["schErrors"], raw["pcbViolations"], raw["pcbRatlineCount"]),
         }
 
 
@@ -820,6 +868,7 @@ def parse_jlceda_json_netlist(raw_netlist: str) -> dict[str, list[str]]:
 def _summarize_drc(
     sch_items: list[dict[str, Any]],
     pcb_items: list[dict[str, Any]],
+    pcb_ratline_count: int = 0,
 ) -> DrcSnapshot:
     hard_errors = [
         e for e in sch_items if isinstance(e, dict) and e.get("type") in ("error", "fatalError")
@@ -833,4 +882,5 @@ def _summarize_drc(
         sch_errors=hard_errors,
         pcb_violation_count=len(pcb_items),
         pcb_violations=pcb_items,
+        pcb_ratline_count=pcb_ratline_count,
     )

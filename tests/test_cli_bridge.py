@@ -41,10 +41,12 @@ class TestCliBridgeHelpers(unittest.TestCase):
                 {"type": "error", "code": "SHORT_CIRCUIT"},
             ],
             pcb_items=[{"rule": "Clearance"}],
+            pcb_ratline_count=2,
         )
         self.assertEqual(snap.sch_error_count, 1)
         self.assertEqual(snap.sch_warn_count, 1)
         self.assertEqual(snap.pcb_violation_count, 1)
+        self.assertEqual(snap.pcb_ratline_count, 2)
 
 
 if __name__ == "__main__":

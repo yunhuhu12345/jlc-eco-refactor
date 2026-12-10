@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+from jlc_eco_refactor.cli_bridge import DrcSnapshot
 
 from jlc_eco_refactor.llm_router import (
     extract_json_object,
     infer_vendor_from_model_name,
     normalize_topology_decision,
 )
-from jlc_eco_refactor.eprj3_parser import ComponentNode
+from jlc_eco_refactor.eprj3_parser import ComponentNode, Eprj3ProjectModel
 from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg
 
 
@@ -127,6 +130,48 @@ class TestLlmAndAgent(unittest.TestCase):
                     self.assertEqual(risks, [])
                     self.assertEqual([action.designator for action in planned], ["U1", "R1", "R2"])
                     self.assertAlmostEqual(dividers[0]["new_vref_v"], 0.6)
+
+    def test_new_ratline_rolls_back_with_no_drc_violations(self) -> None:
+        project_path = Path("routed_fixture")
+        model = Eprj3ProjectModel(
+            project_dir=project_path,
+            manifest_path=project_path / "fixture.eprj3",
+            project_name="fixture", manifest={},
+            pcb_files=[project_path / "pcb/PCB1.epcb2"],
+            components=[
+                ComponentNode("r1", "R1", "Sch", "P1", supplier_part="C2073738",
+                              part_class="Extended Part", footprint="0603", value="10kΩ"),
+            ],
+        )
+        bridge = Mock()
+        bridge.open_project_session.return_value = ("headless", True)
+        bridge.inspect_full_project.return_value = {
+            "projectId": "fixture", "components": [], "nets": {}, "drc": DrcSnapshot(0, 0, [], 0, []),
+        }
+        bridge.search_basic_library_candidates.return_value = [{
+            "libraryUuid": "system", "name": "basic 10k",
+            "otherProperty": {"Supplier Part": "C25804", "Value": "10kΩ",
+                              "Supplier Footprint": "0603", "JLCPCB Part Class": "Basic Part"},
+        }]
+        bridge.execute_replacements_and_sync.return_value = {"drc": DrcSnapshot(0, 0, [], 0, [], pcb_ratline_count=1)}
+        bridge.validate_eprj3_sources.return_value = []
+        router = Mock()
+        router.analyze_topology.return_value = ({}, {})
+
+        with (
+            patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model),
+            patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot") as snapshot,
+        ):
+            report = EcoRefactorAgent(bridge=bridge, router=router).run(project_path)
+
+        bridge.execute_replacements_and_sync.assert_called_once()
+        snapshot.return_value.rollback.assert_called_once()
+        self.assertTrue(report.rolled_back)
+        self.assertEqual(report.after_drc.pcb_violation_count, 0)
+        self.assertEqual(report.after_drc.pcb_ratline_count, 1)
+        risk, = report.intercepted_risks
+        self.assertEqual(risk.code, "TRANSACTION_ROLLED_BACK")
+        self.assertIn("飞线: 0->1", risk.message)
 
     def test_vendor_inference_and_swap_arg_parser(self) -> None:
         self.assertEqual(infer_vendor_from_model_name("grok-3-mini"), "xAI")

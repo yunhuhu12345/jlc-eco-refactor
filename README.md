@@ -116,6 +116,14 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 
 可用 `python scripts/build_demo_projects.py --case case4_industrial_power_mcu` 从系统库重新生成一份 D 盘工作样例。 [OpenAI 宿主实测报告](./benchmarks/report_openai_case4.md)
 
+### 案例 5：布通的双层 5 V 转 3.3 V 电源板
+
+`examples/case5_routed_drc0_board` 含 8 个立创系统库器件、闭合板框、32 段顶层铜线、2 个接地过孔和双面 GND 铺铜。AMS1117-3.3 提供固定 3.3 V 输出，电阻分压与 C0G 电容提供独立的 MON 电压监视。
+
+在嘉立创 EDA V4.1.126 半离线客户端中，Codex 对副本写入 4 个基础库料，恢复 R1 和 R2 的 PCB 位置并重建双面铺铜。格式校验 0 Error，ERC、PCB DRC、飞线均 **0→0**。重开后逐一核对 8 个器件的位置、旋转与层，以及 20 个焊盘的网络和铜线连接。C3 触发 `DIELECTRIC_DOWNGRADE_BLOCKED`，保留原 C0G 料号。 [Case 5 实测报告与复现命令](./benchmarks/report_openai_case5_routed.md)
+
+用 `python scripts/build_demo_projects.py --case case5_routed_drc0_board` 可重新生成 D 盘工作样例。生成器会进行格式校验，并重开工程核对 ERC、PCB DRC、飞线和双面实际铜填充。
+
 ---
 
 ## 五、 多厂商大模型兼容性批量实测与单元测试

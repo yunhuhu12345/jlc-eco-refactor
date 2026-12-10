@@ -106,6 +106,7 @@ class RefactorReport:
     after_drc: DrcSnapshot | None = None
     format_validation: list[dict[str, Any]] = field(default_factory=list)
     pcb_placement_checks: list[dict[str, Any]] = field(default_factory=list)
+    pcb_rebuilt_pour_count: int = 0
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -255,6 +256,7 @@ class EcoRefactorAgent:
             after_drc = before_drc
             fmt_reports: list[dict[str, Any]] = []
             pcb_placement_checks: list[dict[str, Any]] = []
+            pcb_rebuilt_pour_count = 0
 
             if not dry_run and planned:
                 replace_payload = [
@@ -278,16 +280,19 @@ class EcoRefactorAgent:
                     )
                     after_drc = exec_res["drc"]
                     pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
+                    pcb_rebuilt_pour_count = exec_res.get("pcb_rebuilt_pour_count", 0)
                     fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
 
-                    # 零恶化硬门禁：若原理图 Error 或 PCB DRC 违规数增加，自动触发快照回滚
+                    # 原理图 Error、PCB DRC 违规或飞线增加时回滚。
                     if (
                         after_drc.sch_error_count > before_drc.sch_error_count
                         or after_drc.pcb_violation_count > before_drc.pcb_violation_count
+                        or after_drc.pcb_ratline_count > before_drc.pcb_ratline_count
                     ):
                         raise RuntimeError(
                             f"DRC 门禁检测到违规数增加 (SCH Error: {before_drc.sch_error_count}->{after_drc.sch_error_count}, "
-                            f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count})"
+                            f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count}, "
+                            f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
                         )
                 except Exception as exc:
                     if created_by_cli:
@@ -334,6 +339,7 @@ class EcoRefactorAgent:
                 after_drc=after_drc,
                 format_validation=fmt_reports,
                 pcb_placement_checks=pcb_placement_checks if not rolled_back else [],
+                pcb_rebuilt_pour_count=pcb_rebuilt_pour_count if not rolled_back else 0,
             )
         finally:
             if created_by_cli:
@@ -910,6 +916,8 @@ def render_markdown_report(report: RefactorReport) -> str:
                 "",
                 f"- **`.eprj3` 源文件格式校验**：共校验 `{len(report.format_validation)}` 个源文件，格式 Error 数 = `0`",
                 f"- **原理图 ERC Error 数**：重构前 `{report.before_drc.sch_error_count}` $\\rightarrow$ 重构后 `{report.after_drc.sch_error_count}`",
+                f"- **PCB 飞线数**：{report.before_drc.pcb_ratline_count} → {report.after_drc.pcb_ratline_count}",
+                f"- **PCB 覆铜重建区域数**：{report.pcb_rebuilt_pour_count}",
                 f"- **PCB DRC 违规项数**：重构前 `{report.before_drc.pcb_violation_count}` $\\rightarrow$ 重构后 `{report.after_drc.pcb_violation_count}`",
             ]
         )
