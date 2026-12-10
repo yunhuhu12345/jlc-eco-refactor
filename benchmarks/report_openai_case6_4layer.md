@@ -8,6 +8,16 @@
 - PCB 约 38.0 × 18.2 mm，铜层从顶到底为 1 / 15 / 16 / 2。Inner1 为 GND，Inner2 为 `SYS_3V3`，两层均为有网名的实心正片铜面，并移除孤岛。本版客户端的 `modifyLayer(..., {type: "PLANE"})` 返回 `false`，样例采用正片内层覆铜。
 - 板框四角倒角。顶层 34 段、底层 5 段、共 18 个 45° 转折。电源线 26 mil，CTRL 12 mil，局部接地 16 mil。通孔 18 个，含 10 个 GND、6 个 3.3 V 和 2 个 5 V 换层孔，尺寸均为 12/24 mil。有效规则至少 10 mil 铜间距和 20 mil 铜到板边。
 
+## 公测前 DFM 复核
+
+嘉立创免费打样的四层 FR-4 口径为长宽各不大于 100 mm、1.6 mm 板厚及常规工艺。Case 6 板框约 38.0 × 18.2 mm。按绿油 1 oz 工艺核对，最窄走线 0.305 mm，生效铜间距规则 0.254 mm，铜到板边规则 0.508 mm，过孔内外径为 0.305/0.610 mm。Gerber 阻焊开窗边到边最小值为顶层 0.365 mm、底层 0.738 mm，均高于绿油 0.10 mm 阻焊桥门槛。两块内层各有一个实心连通铜面，均设为移除孤岛。 [制造工艺](https://www.jlc.com/portal/vtechnology.html) · [免费打样规则](https://www.jlc.com/portal/server_guide_65083.html)
+
+原版位号字高约 0.643 mm，部分压开窗。调整后 12 个位号字高均为 1.062 mm、笔画宽 0.178 mm，位号到开窗最小 0.193 mm、到板边最小 0.508 mm。C5 向稳压器方向移近 1.016 mm，消除 C4 封装框压邻件开窗。少数立创库 0603 装饰轮廓仍可能与导出的放大开窗相擦约 0.008 mm，首单可由 CAM 按官方丝印避让规则裁边复核。 [字符间距与开窗规则](https://www.jlc.com/portal/vtechnology.html)
+
+Power 页拉开接地符号和输入、输出引线，将 SYS_3V3 的 OUT 端口放到 U2 右侧输出脚。Control 页分开上拉支路的接地符号和 IN 端口文字。最终两页 SVG 经回读，端口、文字和导线可辨。C2 距 U1 的 5 V 焊盘中心约 2.6 mm，C5 距 U2 的 3.3 V 焊盘中心约 4.8 mm。该结果为图面及制造数据复核，稳压器温升和负载瞬态仍待实板测量。 [原理图导线与网络说明](https://prodocs.lceda.cn/cn/schematic/place-wire/index.html)
+
+用含中文和空格的目录及明确的 `.eprj3` 索引路径复跑宿主降本。格式校验 0 Error，ERC、PCB DRC、飞线均为 0→0，C3 继续触发介质保护，C1、C5、R1 写入。重新打开后逐项比对 12 个封装坐标、31 个焊盘网络、39 段铜线、18 个过孔和两块重建后的内层铜面。 [最新 HTML 审计](./demo_report_case6_4layer.html)
+
 ## 供电核算
 
 样例的设计工况为稳压 12 V ±5% 输入、环境温度 ≤50 °C，J1 的 5 V 与 J2 的 3.3 V 外部负载各 ≤5 mA。U1 的 IN/OUT/GND 为 1/3/4 脚，输入上界 12.6 V 低于手册 35 V 上限。U1 的输出范围按 4.8–5.2 V 复核，给 3.3 V 的 U2 至少留出 1.401 V 压差，高于 U2 的 1.3 V 最大压差规格。U2 的 2/4 脚均为输出，3 脚是 VIN，1 脚是地。两级均为三端稳压器，无独立 EN。C4 保留 22 µF 钽电容，R2 提供约 15 mA 最小负载。 [ST L78M 手册](https://www.st.com/resource/en/datasheet/l78m.pdf) · [AMS1117 手册](https://datasheet.lcsc.com/datasheet/pdf/e6935943fc6b1bbf350a1a0f3e90dc4a.pdf?productCode=C6186)

@@ -17,15 +17,15 @@
 
 ---
 
-## 二、 立项目标验收对照表（供评审逐项核验）
+## 二、 立项承诺与实测交付对照表
 
 | 立项目标项 | 实现模块与核验证据 | 验收测试案例 | 完成状态 |
 | :--- | :--- | :--- | :---: |
-| **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与 Protel2/JLCEDA 网表推理各电源轨电压与器件角色，内置确定性高压锚点双保险。 | `examples/case1_multirail_costdown` | ✅ 100% |
-| **2. 嘉立创 SMT 基础库安全降本替换** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：强制执行电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额门禁与分压电阻 $\le 1\%$ 精度门禁，匹配 `Basic Part` 并按唯一扩展库 SKU 估算节省换料费。 | `examples/case1_multirail_costdown` ([实测报告](./benchmarks/report_case1.md)) | ✅ 100% |
-| **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | Case 2 新版生成配方（[原样例历史报告](./benchmarks/report_openai_case2.md)） | ✅ 100% |
-| **4. 异常拦截、事务快照与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + 异封装拦截 (`PACKAGE_INCOMPATIBLE`) + 高压无合规基础库拦截 (`DERATING_UNAVAILABLE`) + `lceda-pro format validate` + 无头 `ERC / PCB DRC` 零恶化校验 + 芯片引脚额定值与 PCB 原位回读。 | `examples/case3_guardrail_intercept` ([实测报告](./benchmarks/report_case3.md)) | ✅ 100% |
-| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装及一键多厂商横向评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | `benchmarks/` 审计日志 | ✅ 100% |
+| **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与 Protel2/JLCEDA 网表推理各电源轨电压与器件角色，内置确定性高压锚点双保险。 | `examples/case1_multirail_costdown` | 已实测 |
+| **2. 嘉立创 SMT 基础库安全降本替换** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：强制执行电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额门禁与分压电阻 $\le 1\%$ 精度门禁，匹配 `Basic Part` 并按唯一扩展库 SKU 估算节省换料费。 | `examples/case1_multirail_costdown` ([实测报告](./benchmarks/report_case1.md)) | 已实测 |
+| **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | Case 2 新版生成配方（[原样例历史报告](./benchmarks/report_openai_case2.md)） | 已实测 |
+| **4. 异常拦截、事务快照与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + 异封装拦截 (`PACKAGE_INCOMPATIBLE`) + 高压无合规基础库拦截 (`DERATING_UNAVAILABLE`) + `lceda-pro format validate` + 无头 `ERC / PCB DRC` 零恶化校验 + 芯片引脚额定值与 PCB 原位回读。 | `examples/case3_guardrail_intercept` ([实测报告](./benchmarks/report_case3.md)) | 已实测 |
+| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装及一键多厂商横向评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [历史兼容矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) · [Case 6 宿主审计](./benchmarks/demo_report_case6_4layer.html) | 历史 6/10，统一云端重测待跑 |
 
 ---
 
@@ -35,25 +35,21 @@
 - **嘉立创 EDA 专业版桌面客户端**：`v4.1.126` 及以上版本（确保 `lceda-pro` 已加入系统 `PATH`，**启动客户端并在右上角设置中切换为【半离线模式】**）。
 - **Python**：`Python 3.10+`（核心包**零第三方强制 pip 依赖**，开箱即用，避免任何环境冲突）。
 
-### 2. 安装与环境自检
+### 2. 三分钟上手
 
-```bash
-git clone https://github.com/yunhuhu12345/jlc-eco-refactor.git
-cd jlc-eco-refactor
+Windows PowerShell 在仓库目录运行以下命令。先启动 EDA 专业版并选择半离线模式。`doctor` 检查 Python、CLI 路径、客户端和本地模型配置，只显示通道数量与凭据是否已配置。
 
-# 可选：以可编辑模式注册 jlc-eco 命令（或直接使用 PYTHONPATH=src python -m jlc_eco_refactor.cli）
-pip install -e .
-
-# 复制环境变量模板并填入官方或兼容网关的 API Key
-cp .env.example .env
-
-# 验证嘉立创 EDA 专业版桥接与半离线模式连接状态
-jlc-eco doctor
+```powershell
+$env:PYTHONPATH = 'src'
+py -3 -m jlc_eco_refactor.cli doctor
+New-Item -ItemType Directory -Force .jlc_backups
+Copy-Item -Recurse examples/case6_4layer_multisheet_board .jlc_backups/review_case6
+py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --offline-heuristic --html-out .jlc_backups/review_case6.html
 ```
 
-**预期输出**：返回 JSON `"ok": true`、`"connected": true` 且 `"mode": "HALF_OFFLINE"`。
+预期 `"ok": true`、`"status": "ready"`、`"mode": "HALF_OFFLINE"`。离线规则预演和宿主计划均无需 API Key。要启用 `jlc-eco` 简写，可用 `py -3 -m pip install -e .`。CLI 不在 PATH 时，在 `LCEDA_PRO_BIN` 设置实际可执行文件路径。
 
----
+评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
 ### 自然语言规划与陌生芯片手册
 
@@ -77,11 +73,11 @@ jlc-eco ask .jlc_backups/board_copy "给这块板降本，保护精密电容" --
 python scripts/render_matrix_html.py
 ```
 
-`--html-out` 可与 Markdown 和 JSON 输出同时使用。报告显示写入、风险、DRC、飞线、PCB 原位和模型费用。浏览 [Case 5 实测审计](./benchmarks/demo_report_case5.html) 或 [多模型兼容矩阵看板](./benchmarks/dashboard.html)。下载仓库后可直接打开这两个文件，矩阵中的报告和审计日志链接指向相邻归档文件。
+`--html-out` 可与 Markdown 和 JSON 输出同时使用。报告显示写入、风险、DRC、飞线、PCB 原位和模型费用。宿主直驱和云端审计单独显示运行通道，未测得的云端指标用破折号表示。可直接打开 [Case 5 审计](./benchmarks/demo_report_case5.html)、[Case 6 审计](./benchmarks/demo_report_case6_4layer.html) 和 [兼容看板](./benchmarks/dashboard.html)。
 
 ## 四、 6 个可运行原创 `.eprj3` 测试案例与预期结果
 
-仓库 [`examples/`](./examples) 收录五个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
+仓库 [`examples/`](./examples) 收录六个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
 
 ### 案例 1：多电压轨（24V / 5V / 3.3V）基础库安全降本（正常场景 1）
 - **工程路径**：`examples/case1_multirail_costdown`
@@ -156,17 +152,20 @@ python -m jlc_eco_refactor.cli refactor .jlc_backups/case4_host --decision-file 
 
 用 `python scripts/build_case6.py --out-dir .jlc_backups/case6_generated` 生成验收副本。宿主 `ask --plan-file` 在两页合计写入 C1、C5、R1，C3 保留 C0G。格式 Error 为 0，ERC、PCB DRC 与飞线均 **0→0**。保存重开后，12 个器件位置、31 个焊盘网络、39 段走线、18 个过孔与两个内层的铜面连接一致。 [实测与复现步骤](./benchmarks/report_openai_case6_4layer.md) · [离线 HTML 审计](./benchmarks/demo_report_case6_4layer.html)
 
-## 五、 多厂商大模型兼容性批量实测与单元测试
+## 五、 云端中转站联调与回归测试
 
-```bash
-# 1. 运行本地确定性单元测试套件
-PYTHONPATH=src python -m unittest discover -s tests -v
+把 `models.example.json` 复制为 `models.local.json`，按实际中转站设置 `model`、`base_url` 和 `api_key`。推荐从环境变量 `LLM_API_KEY` 注入共享密钥。可用根地址、带 `/v1` 地址或完整终结点。官方版本路径保持原样。原生 Anthropic 中转请填写完整 `/messages` 地址。用 `--vendor` 可只试一家，反复传入可选多家。
 
-# 2. 在 .env 配置 BENCHMARK_MODELS 与 API Key 后，一键横向实测多家大模型并生成兼容性矩阵表
-python scripts/run_benchmark.py --project .jlc_backups/case2_generated/case2_dcdc_chip_swap --swap-chip "U1:C89358:vref=0.6,vout=3.3"
+```powershell
+$env:PYTHONPATH = 'src'
+py -3 -m unittest discover -s tests -v
+py -3 -m jlc_eco_refactor.cli doctor --models-config models.local.json
+py -3 scripts/run_benchmark.py --project examples/case6_4layer_multisheet_board --vendor DeepSeek --dry-run --refresh-dashboard
 ```
 
-所有单次模型实测的请求模型名、返回版本号、耗时、Token 用量与结构化推理摘要均自动归档于 `benchmarks/logs/`，汇总表格输出至 `benchmarks/COMPATIBILITY_MATRIX.md`。
+去掉 `--dry-run` 就会在同盘临时工程执行写入和闭环。`--project` 也接受 Case 4 或明确的 `.eprj3` 索引文件。默认仅基础库降本。要复测 Case 2 芯片平替，再显式指定 `--swap-chip`。零写入会记录为“无变更”，预演也不会计作通过。
+
+每批生成 `benchmarks/cloud_runs/<批次>/run.json`、逐厂商 HTML 和审计日志。`--refresh-dashboard` 把本批结果添加到本地看板。v0.1.0 归档矩阵保留原来的历史验收结果。批次文件默认忽略，发布统一矩阵前应先审阅证据与适用范围。
 
 ---
 

@@ -1150,7 +1150,7 @@ def render_markdown_report(report: RefactorReport) -> str:
                 f"**`{a.new_supplier_part}`** `{a.new_value}` ({a.new_part_class}, {a.new_voltage or '-'}) | {a.reason} |"
             )
     else:
-        lines.append("| - | - | 无需替换项 | - | 全板已处于最优或被安全门禁保护 |")
+        lines.append("| - | - | 无需替换项 | - | 本轮没有可写入的动作 |")
 
     if report.intercepted_risks:
         lines.extend(

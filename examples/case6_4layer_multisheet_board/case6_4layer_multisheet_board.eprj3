@@ -2,8 +2,8 @@
   "name": "case6_4layer_multisheet_board",
   "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
   "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
-  "created_at": "2026-12-10 12:36:14",
-  "updated_at": "2026-12-10 12:36:14",
+  "created_at": "2026-12-10 13:12:17",
+  "updated_at": "2026-12-10 13:12:17",
   "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
   "content": "12 V → 5 V → 3.3 V 双页四层控制供电",
   "archive": false,
@@ -13,57 +13,57 @@
   "g_ticket": 1,
   "boards": [],
   "block_symbol_attrs_groups": {},
-  "default_sheet": "6c7dcfcc78e84a1b",
+  "default_sheet": "73fa9093d6d140fd",
   "branch_uuid": "",
   "pcb_count": 0,
   "format": "folder",
   "profile": {
     "boards": {
-      "97d53938145a42eb": {
-        "uuid": "97d53938145a42eb",
+      "b6b00abb406e49f9": {
+        "uuid": "b6b00abb406e49f9",
         "title": "Board1",
         "zIndex": 1
       }
     },
     "schematics": {
-      "1a79c05956d94fb5": {
-        "uuid": "1a79c05956d94fb5",
+      "59bc22e317454712": {
+        "uuid": "59bc22e317454712",
         "name": "Schematic1",
-        "board": "97d53938145a42eb",
+        "board": "b6b00abb406e49f9",
         "source": "",
-        "version": "1796877391114",
-        "updateTime": 1796877391114
+        "version": "1796879555698",
+        "updateTime": 1796879555698
       }
     },
     "sheets": {
-      "d92803ff70c0423c": {
-        "uuid": "d92803ff70c0423c",
+      "e968feceb6a24488": {
+        "uuid": "e968feceb6a24488",
         "title": "Control",
-        "schematic_uuid": "1a79c05956d94fb5",
+        "schematic_uuid": "59bc22e317454712",
         "zIndex": 2,
         "source": "",
-        "version": "1796877391114",
-        "updateTime": 1796877391114
+        "version": "1796879555698",
+        "updateTime": 1796879555698
       },
-      "6c7dcfcc78e84a1b": {
-        "uuid": "6c7dcfcc78e84a1b",
+      "73fa9093d6d140fd": {
+        "uuid": "73fa9093d6d140fd",
         "title": "Power",
-        "schematic_uuid": "1a79c05956d94fb5",
+        "schematic_uuid": "59bc22e317454712",
         "zIndex": 1,
         "source": "",
-        "version": "1796877386501",
-        "updateTime": 1796877386501
+        "version": "1796879550823",
+        "updateTime": 1796879550823
       }
     },
     "pcbs": {
-      "ca18616c0a074fb4": {
-        "uuid": "ca18616c0a074fb4",
+      "e5f41798c1b74312": {
+        "uuid": "e5f41798c1b74312",
         "title": "PCB1",
-        "board": "97d53938145a42eb",
+        "board": "b6b00abb406e49f9",
         "parent_uuid": "",
         "source": "",
-        "version": "1796877413175",
-        "updateTime": 1796877413175
+        "version": "1796879746040",
+        "updateTime": 1796879746040
       }
     },
     "panels": {},
@@ -75,7 +75,7 @@
     "simulations": {}
   },
   "config": {
-    "defaultSheet": "6c7dcfcc78e84a1b",
+    "defaultSheet": "73fa9093d6d140fd",
     "settings": {
       "UNIVERSAL": {
         "dataType": "UNIVERSAL",

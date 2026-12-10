@@ -188,8 +188,11 @@ def run_doctor(models_config: Path | None) -> int:
 def _build_router_from_args(args: argparse.Namespace) -> LlmRouter:
     base_router = LlmRouter()
     cfg = base_router.config
-    model = args.model or cfg.model
-    vendor = args.vendor or (infer_vendor_from_model_name(model) if args.model else cfg.vendor_label)
+    host_plan = bool(getattr(args, "plan_file", None) or getattr(args, "decision_file", None))
+    model = args.model or ("未指定模型" if host_plan else cfg.model)
+    vendor = args.vendor or (
+        infer_vendor_from_model_name(model) if args.model else "AgentHost" if host_plan else cfg.vendor_label
+    )
     new_cfg = replace(
         cfg,
         base_url=(args.base_url or cfg.base_url).rstrip("/"),

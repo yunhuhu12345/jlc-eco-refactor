@@ -35,8 +35,8 @@ PARTS = [
     ("Control", "J2", "C124378", 650, 590, [1460, 580, 90],
      {"1": "SYS_3V3", "2": "GND", "3": "CTRL", "4": "GND"}),
     ("Control", "C3", "C22399613", 420, 480, [1280, 760, 0], {"1": "CTRL", "2": "GND"}),
-    ("Control", "C5", "C3015156", 260, 480, [1160, 760, 0], {"1": "SYS_3V3", "2": "GND"}),
-    ("Control", "R2", "C22962", 260, 650, [1160, 345, 0], {"1": "SYS_3V3", "2": "GND"}),
+    ("Control", "C5", "C3015156", 260, 480, [1160, 720, 0], {"1": "SYS_3V3", "2": "GND"}),
+    ("Control", "R2", "C22962", 180, 650, [1160, 345, 0], {"1": "SYS_3V3", "2": "GND"}),
 ]
 
 JS_PROJECT = _JS_OPEN_CANVAS + r"""
@@ -81,8 +81,12 @@ for (const page of schematic.page) {
       if (side === undefined) throw new Error('Unknown pin side ' + pin.side);
       const x = Number(pin.x), y = Number(pin.y);
       const angle = side * Math.PI / 180;
-      const end = [x + 35 * Math.round(Math.cos(angle)), y + 35 * Math.round(Math.sin(angle))];
-      const out = ref === 'U2' && pin.pinNumber === '2';
+      // Stagger nearby ground symbols and the 3.3 V output port.
+      const length = { 'J1.2': 65, 'J1.4': 85, 'J2.2': 65, 'J2.4': 85, 'U2.1': 80, 'U2.4': 65 }[
+        ref + '.' + pin.pinNumber
+      ] ?? 35;
+      const end = [x + length * Math.round(Math.cos(angle)), y + length * Math.round(Math.sin(angle))];
+      const out = ref === 'U2' && pin.pinNumber === '4';
       const input = ref === 'R1' && pin.pinNumber === '1';
       const marker = net === 'GND' ? 'Ground' : out ? 'OUT' : input ? 'IN' : '';
       const wire = await eda.sch_SourcePrimitiveWire.add({
@@ -162,9 +166,9 @@ function pad(key) {
 }
 
 const designators = {
-  J1: [160, 540], U1: [610, 740], U2: [990, 725], C1: [375, 630],
-  C2: [795, 765], C4: [960, 895], C6: [365, 875],
-  R1: [1230, 525], J2: [1525, 580], C3: [1290, 810], C5: [1160, 710], R2: [1160, 300]
+  J1: [125, 540], U1: [610, 740], U2: [990, 725], C1: [350, 715],
+  C2: [690, 765], C4: [926, 875], C6: [365, 875],
+  R1: [1240, 490], J2: [1515, 580], C3: [1290, 810], C5: [1215, 660], R2: [1260, 320]
 };
 for (const component of components) {
   const ref = component.getState_Designator();
@@ -172,7 +176,7 @@ for (const component of components) {
   const attrs = await eda.pcb_PrimitiveAttribute.getAll(component.getState_PrimitiveId(), 3);
   const label = attrs.find(a => a.getState_Key() === 'Designator');
   if (!label || !await eda.pcb_PrimitiveAttribute.modify(label.getState_PrimitiveId(), {
-    x, y, rotation: 0, fontSize: 36, lineWidth: 5, valueVisible: true
+    x, y, rotation: 0, fontSize: 60, lineWidth: 7, valueVisible: true
   })) throw new Error('Could not place silkscreen designator ' + ref);
 }
 
@@ -375,7 +379,7 @@ return stack.layers.filter(layer => layer.kind === 'copper').map(l => [l.layerId
         if length < 1e-6 or min(abs(dx), abs(dy), abs(abs(dx) - abs(dy))) > 1e-6:
             raise RuntimeError(f"Non-45-degree segment: {net} {start} → {end}")
         for point, sign in ((start, 1), (end, -1)):
-            rays[layer, net, *point].append((sign * dx / length, sign * dy / length))
+            rays[(layer, net, *point)].append((sign * dx / length, sign * dy / length))
 
     bends = 0
     for vertex, directions in rays.items():

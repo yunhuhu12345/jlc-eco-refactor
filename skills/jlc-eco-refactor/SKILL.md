@@ -15,7 +15,7 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 python -m jlc_eco_refactor.cli doctor
 ```
 
-确认返回 `"ok": true` 且 `"mode": "HALF_OFFLINE"`。
+确认返回 `"ok": true`、`"doctor": {"status": "ready"}` 和 `"mode": "HALF_OFFLINE"`。用 `--models-config models.local.json` 只读验证配置，输出不包含 API Key。仅宿主计划和内置规则预演可在没有 Key 的情况下使用。 [Case 5 双层 45°](../../benchmarks/report_openai_case5_routed.md) · [Case 6 双页四层](../../benchmarks/report_openai_case6_4layer.md)
 
 ## 核心工作流
 
@@ -44,7 +44,7 @@ python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --dry-run
 
 ### 2. 执行全板基础库安全降本写入 + 无头 ERC/DRC 闭环核验
 
-自动建立同盘快照、通过 `sch_SourcePrimitiveComponent.replace` 原位无损替换（保持 `Unique ID` 不变）、同步 PCB 并校验 `format validate` 与 `ERC/DRC` 零新增错误：
+复制样例到同盘 `.jlc_backups/`。写入前关闭目标副本的编辑器标签，程序将用独立会话处理和必要时回滚。只在有可写入项时创建快照。PCB 同步后回读坐标、旋转和层，并重建覆铜，校验 `format validate`、ERC、PCB DRC 和飞线。
 
 ```bash
 python -m jlc_eco_refactor.cli refactor <path/to/project.eprj3> --report-out report.md
@@ -72,10 +72,12 @@ jlc-eco refactor <project.eprj3> --swap-chip U1:C88474 --datasheet chip.pdf --de
 
 ### 5. 导出工程审计 HTML
 
-`ask` 和 `refactor` 均支持 `--html-out <path.html>`，可同时保留 `--report-out` 和 `--json-out`。输出为单文件离线 HTML。预演显示门禁基线，实际写入显示完整前后对比。`python scripts/render_matrix_html.py` 从归档矩阵和对应审计 JSON 重建兼容看板。
+`ask` 和 `refactor` 均支持 `--html-out <path.html>`，可同时保留 `--report-out` 和 `--json-out`。输出为单文件离线 HTML。预演显示门禁基线，实际写入显示完整前后对比。`python scripts/render_matrix_html.py` 从归档矩阵、审计 JSON 和本地云端批次重建兼容看板。用 `scripts/run_benchmark.py --vendor … --project … --refresh-dashboard` 可单厂商联调。
 
 ## 安全护栏约定
 
 - 若目标高压供电轨（如 `24V` 要求电容额定耐压 $\ge 43.2\text{V}$）在嘉立创基础库中无同封装合规器件，工具会**主动拦截降级替换**并输出封装升级建议。
 - 若 `--swap-chip` 目标芯片与原芯片封装不兼容（异封装），工具会**主动拦截覆盖写入**以保护现有 PCB 走线。
-- 写入后若 `ERC` 或 `PCB DRC` 出现任何新增违规，工具会**自动从快照原子回滚**确保原 `.eprj3` 工程 100% 完好。
+- 写入后若 `ERC` 或 `PCB DRC` 出现任何新增违规，工具会从同盘快照回滚并核验 SHA-256。无法确认恢复成功时保留快照和诊断。
+
+#嘉立创EDA AI生态热身赛

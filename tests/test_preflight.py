@@ -57,6 +57,14 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(extract_json_object(text), payload)
         self.assertEqual(extract_json_object("reasoning </think> " + json.dumps(payload) + " end"), payload)
 
+    def test_host_plan_does_not_inherit_cloud_model_label(self):
+        args = cli.build_parser().parse_args(["ask", "board.eprj3", "核对", "--plan-file", "plan.json"])
+        with patch.object(cli, "LlmRouter") as router:
+            router.return_value.config = LlmConfig("https://relay.test", self.secret, "remote-model", "Remote")
+            cli._build_router_from_args(args)
+        chosen = router.call_args.kwargs["config"]
+        self.assertEqual((chosen.vendor_label, chosen.model), ("AgentHost", "未指定模型"))
+
     def test_http_error_with_echoed_key_is_not_in_trace_or_audit(self):
         router = LlmRouter(LlmConfig("https://relay.test", self.secret, "gpt-5.4-mini"), log_dir=self.root)
         body = io.BytesIO(json.dumps({"error": {"key": self.secret}}).encode())

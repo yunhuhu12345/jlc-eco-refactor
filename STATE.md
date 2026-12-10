@@ -46,6 +46,10 @@
 - [x] **公测前多页原理图与四层板闭环**
   - 逐页激活并合并原生网表与 ERC，保存所有图页。离线识别 NetFlag/NetPort，兼容带引脚附加字段的 Protel2 网表。PCB 同步后重建覆铜并校验原生层 ID、类型、物理层序与已填充层。
   - Case 6 含 Power/Control 双页和 12 件系统库器件。宿主 `ask --plan-file` 跨两页写入 C1、C5、R1，C3 触发介质保护。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。保存重开后 12 个器件位置、31 个焊盘网络、39 段走线、18 个过孔与两个内层铜面连接一致。 [实测报告](./benchmarks/report_openai_case6_4layer.md) · [离线 HTML](./benchmarks/demo_report_case6_4layer.html)
+- [x] **v0.2 公测前体检**
+  - `doctor` 检查 Python、客户端、半离线和模型配置，可在无 Key 时使用。零变更退出不创建快照，回滚核验失败保留同盘备份。
+  - 中转站 API 路径标准化，支持推理标签、代码围栏和结构化重试。请求错误、跳转和日志脱敏经过本地测试。云端跑分支持 `--vendor`、Case 4/6、独立 HTML 和 `--refresh-dashboard`。历史矩阵与统一云端实测分开。
+  - Case 6 通过官方 Gerber 与双页图面复核，调整低于工艺尺寸或压开窗的位号及原理图标注。中文和空格路径副本重跑 `ask`，格式 0 Error，ERC、PCB DRC、飞线均 0→0。 [Case 6 DFM 与实测](./benchmarks/report_openai_case6_4layer.md)
 - [ ] **M8c（硬骨头 3 — 冻结 `v1.0.0` 并执行云端 API + 宿主 10/10 统一矩阵验收）**
   - 在冻结的 `v1.0.0` 上使用 M8b 的结构化纠错、延迟、用量及费用审计，完成 10 家全球模型厂商统一实测矩阵。
 - [ ] **M8d（硬骨头 4 — 大众评审体验与社区影响力冲分）**
