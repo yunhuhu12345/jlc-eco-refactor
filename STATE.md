@@ -37,8 +37,8 @@
   - 2026-12-10 完成 DeepSeek Harness / MiniMax `MiniMax-M4` 宿主直驱 Case 4 闭环实测：由 `SMBJ24A` $V_{RWM}=24\text{V}$、`TPS26600` OVP 分压（$1.19\text{V}\times220\text{k}/10\text{k}=26.18\text{V}$ 截止）与 `MP1584EN` 反馈（$0.8\text{V}\times(1+210\text{k}/40.2\text{k})=4.979\text{V}$）独立推出 `24V / 5V / 3.3V`；写入 `R2/C2/C4/C6` 四个基础库料（`C25804`/`C14663`/`C1594`/`C15849`，省 ¥80），拦截 `C1`。`format validate --lenient true` Error=0（5 个 warning 与全新基准副本完全一致），ERC 0→0，PCB DRC 同一组 `No Connection` 57→57（新增 0 族、消失 0 族）。宿主独立解析 `PCB1.epcb2` 核对 **20/20** 器件 `(X, Y, 旋转, 层)` 零漂移；`C4`/`R2` 触发原位恢复，PCB Unique ID `gge15→gge22`、`gge4→gge21` 但坐标不变。差异说明：`C4` 命中基础库 `C1594` 源于本次运行中实时系统库检索恰好就绪（新会话冷启动时该检索为空，故前 5 家厂商拦截 `C4`），属运行时时序因素而非推理差异，跨厂商可比口径仍为 3 件 / ¥60；另 `C4` 由 C0G±5% 换为 X7R±10%，护栏未校验介质/精度，已在报告 7.4 标注人工复核。矩阵现为 **6/10**。见 [实测报告](./benchmarks/report_minimax_case4.md) 与 [审计日志](./benchmarks/logs/20261210_001156_MiniMax_MiniMax-M4.json)。
 - [x] **M8a（v1.0.0 演进 · 已布线 PCB 0→0、介质保护与 GBK 修复）**
   - Windows CLI 输出流设为 UTF-8，GBK 严格模式已通过单测和宿主直驱实测。新增 C0G/NP0 介质与精密电容容差保护，实时核验并补入 10 µF / 50 V / 1206 基础库 `C13585`。
-  - 新增 8 件系统库器件的原创双层板 `examples/case5_routed_drc0_board`，含闭合板框、32 段顶层铜线、2 个接地过孔及双面 GND 铺铜。
-  - Codex 宿主直驱成功写入 4 个基础库料，C3 触发 `DIELECTRIC_DOWNGRADE_BLOCKED`。PCB 同步恢复 R1/R2 位置并重建 2 层覆铜，格式 Error 为 0，ERC / PCB DRC / 飞线均 0→0。独立回读 8 个器件位置及 20 个焊盘的铜线接触关系全部一致。见 [实测报告](./benchmarks/report_openai_case5_routed.md)。
+  - Case 5 原创双层板使用 8 件系统库器件，已更新为带四角倒角的闭合板框、26 段顶层铜线与 12 个 45° 转折、7 个就近 12/24 mil 地孔以及无孤岛双面实心 GND 铺铜。生效规则为 10 mil 铜间距、20 mil 铜到板边，8 个同规格位号的丝印通过重开后的包围盒检查。
+  - 45° 版宿主直驱写入 4 个基础库料，C3 触发 `DIELECTRIC_DOWNGRADE_BLOCKED`。R1/R2 重建恢复原位，重建两层覆铜后格式 Error 为 0，ERC / PCB DRC / 飞线均为 0→0。替换前后独立比对 8 个器件位置、全部 26 段走线和 20 个焊盘连接一致。见 [实测报告](./benchmarks/report_openai_case5_routed.md)。
 - [ ] **M8b（硬骨头 2 — 真 AI Agent：自然语言 `jlc-eco ask` + 立创官方 PDF Datasheet 自动参数提取）**
   - 利用 `getByLcscIds` 自带的官方 PDF 手册直链，支持任意陌生芯片自动抽取 $V_{\text{ref}}$、$V_{\text{in,max}}$ 与引脚极限耐压；支持自然语言指令规划工具调用。
 - [ ] **M8c（硬骨头 3 — 冻结 `v1.0.0` 并执行云端 API + 宿主 10/10 统一矩阵验收）**

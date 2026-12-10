@@ -1,6 +1,14 @@
 # Case 5 已布线 PCB 软件闭环实测
 
-2026-12-10 在 Windows 上使用 Codex 宿主直驱（OpenAI GPT-6）和嘉立创 EDA 专业版 V4.1.126 半离线客户端。先读取已布线的 Case 5，再对 D 盘工作副本执行替换、PCB 导入、器件原位恢复、双面覆铜重建和保存。写入前后均关闭无头会话并重新打开工程回读。 [宿主审计日志](./logs/20261210_103448_OpenAI_gpt-6.json)
+2026-12-10 在 Windows 上使用 Codex 宿主直驱（OpenAI GPT-6）和嘉立创 EDA 专业版 V4.1.126 半离线客户端。对已布线工程的 D 盘副本执行替换、PCB 导入、原位恢复、双面覆铜重建和保存。写入前后均关闭无头会话并重新打开工程回读。 [45° 版宿主审计日志](./logs/20261210_110532_OpenAI_gpt-6.json)
+
+## 45° 版 PCB1
+
+- J1 竖排在板子左边。C1 紧邻 U1.VIN，C2 和 C4 靠近 U1 的输出散热焊盘。R1 与 R2 同行，C3 在 R1 下方同列，全部阻容长轴水平。
+- 对落盘的 26 段铜线逐段和逐连接点检查，12 个转折均为 45°，其余相邻相连线段共线。电源主线宽 26 mil，MON 线宽 12 mil，局部地线宽 16 mil。对 VIN 铜线图禁用接触 C1.1 的线段后，J1.1 无法到达 U1.3，证实输入确实经过电容焊盘。
+- 板框 1040 × 630 mil（约 26.42 × 16.00 mm），四角有 42 mil 的 45° 倒角。默认生效规则实测回读为铜间距至少 10 mil，铜到板边至少 20 mil。双面实心 GND 铺铜轮廓向内退 22 mil，关闭保留孤岛。
+- J1.2、C1.2、U1.1、C2.2、C4.2、R2.2、C3.2 各以一条 40–76 mil 的短线连各自的过孔。7 个 GND 通孔外径 24 mil、孔径 12 mil，将正反面的 GND 铜连通。
+- 8 个顶层位号统一为 0°、45 mil 字高、6 mil 笔宽。重开后逐个检查位号包围盒，全部在倒角板框内，字间至少 6 mil，到焊盘最近 8.09 mil。重构后的 C1、C2 对齐方式与 R1、R2 位号位置由 EDA 重新排布，重开后 8 个位号仍满足门槛，到焊盘最近 12.49 mil。 [嘉立创制造工艺要求](https://www.jlc.com/portal/1/serviceGuide) · [常规双面板 12/24 mil 过孔](https://m.jlc.com/portal/q1i37372.html)
 
 ## 验收结果
 
@@ -11,27 +19,26 @@
 | 原理图 ERC Error | 0 | 0 |
 | PCB DRC 全部 violations | 0 | 0 |
 | PCB 全部飞线 | 0 | 0 |
-| 顶层铜线段 / GND 通孔 | 32 / 2 | 32 / 2 |
-| 顶层 / 底层 GND 填充子区域 | 24 / 5 | 24 / 5 |
+| 顶层走线段数 / 45° 转折数 | 26 / 12 | 26 / 12 |
+| GND 过孔数 | 7 | 7 |
+| 顶层 / 底层 GND 填充子区域 | 25 / 5 | 25 / 5 |
 
-`format validate --lenient true` 共检查 2 个源文件。PCB DRC 取自 `pcb_Drc.checkDetailed().violations`，飞线取自 `pcb_Document.getRatlines()`。生成时，飞线接口曾读到未布线阶段的 16 条飞线。重构时 `rebuildAllCopperRegions()` 返回 2 个覆铜区域，关闭并重开后仍能读到两层的实际填充。
-
-32 段走线的端点、网络、层和线宽全部一致，其中 GND 15 段、VOUT_3V3 8 段、MON 5 段、VIN_5V 4 段。两枚 GND 过孔的位置、孔径和外径一致。逐焊盘比较 20 个焊盘的网络、层及接触到的走线和过孔，20 个均一致。独立折叠两份 `PCB1.epcb2` 的 V3 日志，复核保存后的铜线记录、过孔和器件坐标。
+`format validate --lenient true` 共检查 2 个源文件。PCB DRC 取自 `pcb_Drc.checkDetailed().violations`，飞线取自 `pcb_Document.getRatlines()`，两次均为空。`rebuildAllCopperRegions()` 返回 2 个区域。独立折叠两份 `PCB1.epcb2` V3 日志，确认 26 段走线、7 个过孔、板框和铺铜边界的图元记录一致。20 个焊盘的网络和接触到的走线及过孔逐项一致。
 
 ## PCB 器件位置
 
-| 位号 | 重构前与重构后 (X, Y, rotation, layerId) | PCB Unique ID |
+| 位号 | 重构前后 (X, Y, rotation, layerId) | PCB Unique ID |
 | :--- | :--- | :--- |
-| C1 | (560, 660, 0°, 1) | gge3 |
-| C2 | (812, 615, 0°, 1) | gge4 |
-| C3 | (910, 250, 0°, 1) | gge5 |
-| C4 | (875, 530, 180°, 1) | gge6 |
-| J1 | (350, 200, 0°, 1) | gge1 |
-| R1 | (755, 350, 0°, 1) | gge7 → gge9 |
-| R2 | (900, 350, 0°, 1) | gge8 → gge10 |
-| U1 | (555, 530, 0°, 1) | gge2 |
+| C1 | (365, 499.5, 180°, 1) | gge3 |
+| C2 | (759, 710, 180°, 1) | gge4 |
+| C3 | (790, 215, 0°, 1) | gge5 |
+| C4 | (905, 590, 180°, 1) | gge6 |
+| J1 | (190, 490, 270°, 1) | gge1 |
+| R1 | (790, 320, 0°, 1) | gge7 → gge9 |
+| R2 | (980, 320, 0°, 1) | gge8 → gge10 |
+| U1 | (580, 590, 180°, 1) | gge2 |
 
-坐标单位为 mil。R1 和 R2 在导入后均实际触发原位恢复。另在独立副本上单独调用 `sch_SourcePrimitiveComponent.replace`，确认 R1 从 `C2073738` 换到 `C25804` 会以 `REPLACE_REJECTED` 拒绝，原因为符号外框高度 10 与 8 的偏差超过 5%。完整事务走符号重建与引脚网络重绑路径，恢复 PCB 坐标后重新铺铜，R1 的两个焊盘均保持原铜线连接。
+坐标单位为 mil，J1 的负角读数按 0–360° 表示。R1 与 R2 均触发了重建及 PCB 原位恢复。此前在独立副本测得直接替换 R1 的符号高度从 10 到 8，超过 5% 阈值并返回 `REPLACE_REJECTED`。这次完整事务重新绑定了引脚，两个电阻的全部四个焊盘均保持原走线连接。 [原始闭环审计日志](./logs/20261210_103448_OpenAI_gpt-6.json)
 
 ## 供电拓扑与写入结果
 
@@ -49,7 +56,7 @@ J1 提供 5 V 输入、地、3.3 V 输出与 MON。AMS1117-3.3 的 2 脚和散�
 
 ## 复现
 
-在 D 盘仓库根目录运行以下命令。将下方宿主决策保存为 `.jlc_backups/case5.decision.json`。`PYTHONIOENCODING=gbk:strict` 用于复现 GBK 管道条件，本次 `refactor` 正常输出 `¥`、`→`、`±` 并以 0 退出。
+在 D 盘仓库根目录运行以下命令，或用 `python scripts/build_demo_projects.py --case case5_routed_drc0_board` 重新生成并验证样例。将下方宿主决策保存为 `.jlc_backups/case5.decision.json`。`PYTHONIOENCODING=gbk:strict` 用于复现 GBK 管道条件，GBK 回归验证中的 `refactor` 正常输出 `¥`、`→`、`±` 并以 0 退出。
 
 ```powershell
 Copy-Item -LiteralPath 'examples/case5_routed_drc0_board' -Destination '.jlc_backups/host_run_case5_routed' -Recurse

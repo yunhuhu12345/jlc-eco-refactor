@@ -162,16 +162,48 @@ async function openReady(uuid) {
 }
 """
 
-JS_ROUTE_CASE5 = JS_OPEN_CASE5 + r"""
+JS_CASE5_CLEARANCE = r"""
+const copperTypes = new Set([
+  'Track', 'SMD Pad', 'TH Pad', 'SMD Test Point', 'TH Test Point', 'Via', 'Fill Region/Teardrop', 'Copper/Plane Zone',
+]);
+function case5Clearance(rule, update) {
+  if (rule?.unit !== 'mm' || !rule.tables?.[1]?.content) throw new Error('Case 5 安全间距配置不可用');
+  for (const {content} of Object.values(rule.tables)) {
+    for (const [i, row] of content.entries()) {
+      for (const [j, value] of row.entries()) {
+        const a = rule.row[i], b = rule.column[j];
+        const bothCopper = copperTypes.has(a) && copperTypes.has(b);
+        const atOutline = a === 'Board Outline' && copperTypes.has(b);
+        if (!bothCopper && !atOutline) continue;
+        const minimum = atOutline ? 0.508 : 0.254; // 20 mil to outline, 10 mil copper clearance.
+        if (update) row[j] = Math.max(value, minimum);
+        else if (!(value >= minimum - 1e-6)) throw new Error('Case 5 间距规则落盘回读不符');
+      }
+    }
+  }
+}
+function activeSpacing(config) {
+  return Object.values(config?.Spacing?.['Safe Spacing'] || {}).find(rule => rule.isSetDefault);
+}
+"""
+
+JS_ROUTE_CASE5 = JS_OPEN_CASE5 + JS_CASE5_CLEARANCE + r"""
 await openReady(board.pcb.uuid);
 const top = 1, bottom = 2, boardOutline = 11;
+const {config} = await eda.pcb_Drc.getCurrentRuleConfiguration();
+case5Clearance(activeSpacing(config), true);
+if (await eda.pcb_Drc.overwriteCurrentRuleConfiguration(config) !== true) throw new Error('Case 5 间距规则保存失败');
 
-// All dimensions are in mil. J1 is along the lower edge, with the LDO and
-// decoupling capacitors above it and the monitor divider in the lower right.
+// Dimensions in mil. J1 is vertical on the left edge. The regulator
+// and its bypass capacitors sit above the horizontal monitor components.
 const placement = {
-  J1: [350, 200, 0], U1: [555, 530, 0],
-  C1: [560, 660, 0], C2: [812, 615, 0], C3: [910, 250, 0], C4: [875, 530, 180],
-  R1: [755, 350, 0], R2: [900, 350, 0],
+  J1: [190, 490, 270], U1: [580, 590, 180],
+  C1: [365, 499.5, 180], C2: [759, 710, 180], C3: [790, 215, 0], C4: [905, 590, 180],
+  R1: [790, 320, 0], R2: [980, 320, 0],
+};
+const labelPlacement = {
+  J1: [190, 720], U1: [580, 705], C1: [347, 567], C2: [837, 714],
+  C3: [790, 268], C4: [905, 685], R1: [790, 370], R2: [980, 370],
 };
 const components = await eda.pcb_PrimitiveComponent.getAll();
 if (components.length !== Object.keys(placement).length) throw new Error('PCB 封装数量不符');
@@ -197,57 +229,97 @@ function pin(name, net) {
   if (p?.net !== net) throw new Error('焊盘网络不符: ' + name + ' / ' + net);
   return [p.x, p.y];
 }
-function rectangle(x1, y1, x2, y2) {
-  const polygon = eda.pcb_MathPolygon.createPolygon([x1, y1, 'L', x2, y1, x2, y2, x1, y2, x1, y1]);
-  if (!polygon) throw new Error('矩形轮廓无效');
+for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
+  const designator = c.getState_Designator();
+  const [x, y] = labelPlacement[designator];
+  const attrs = await eda.pcb_PrimitiveAttribute.getAll(c.getState_PrimitiveId(), 3);
+  const label = attrs.find(a => a.getState_Key() === 'Designator');
+  if (!label || !await eda.pcb_PrimitiveAttribute.modify(label.getState_PrimitiveId(), {
+    x, y, rotation: 0, alignMode: 5, fontSize: 45, lineWidth: 6, keyVisible: false, valueVisible: true,
+  })) {
+    throw new Error('位号丝印写入失败: ' + designator);
+  }
+}
+
+function chamferedOutline(left, bottom, right, top, cut) {
+  const polygon = eda.pcb_MathPolygon.createPolygon([
+    left + cut, bottom, 'L', right - cut, bottom, right, bottom + cut, right, top - cut,
+    right - cut, top, left + cut, top, left, top - cut, left, bottom + cut, left + cut, bottom,
+  ]);
+  if (!polygon) throw new Error('倒角轮廓无效');
   return polygon;
 }
-const outline = await eda.pcb_PrimitivePolyline.create('', boardOutline, rectangle(110, 80, 1100, 760), 1);
+const outline = await eda.pcb_PrimitivePolyline.create('', boardOutline, chamferedOutline(110, 145, 1150, 775, 42), 1);
 if (!outline) throw new Error('板框创建失败');
 
-async function trace(net, width, ...points) {
+// Replace one orthogonal corner with two points equidistant from the vertex.
+function chamfer(from, corner, to, cut) {
+  const step = ([x, y]) => [corner[0] + Math.sign(x - corner[0]) * cut, corner[1] + Math.sign(y - corner[1]) * cut];
+  if ((from[0] !== corner[0] && from[1] !== corner[1]) || (to[0] !== corner[0] && to[1] !== corner[1])
+    || (from[0] === corner[0]) === (to[0] === corner[0])
+    || Math.hypot(from[0] - corner[0], from[1] - corner[1]) <= cut
+    || Math.hypot(to[0] - corner[0], to[1] - corner[1]) <= cut) {
+    throw new Error('倒角半径超出正交线段');
+  }
+  return [step(from), step(to)];
+}
+async function trace(net, width, points) {
   for (let i = 1; i < points.length; i++) {
     const [x1, y1] = points[i - 1], [x2, y2] = points[i];
-    if (x1 === x2 && y1 === y2) continue;
-    if (x1 !== x2 && y1 !== y2) throw new Error('走线不是正交线段: ' + net);
+    const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+    if ((dx === 0 && dy === 0) || (dx && dy && Math.abs(dx - dy) > 1e-6)) {
+      throw new Error('走线线段角度无效: ' + JSON.stringify({net, from: points[i - 1], to: points[i]}));
+    }
     if (!await eda.pcb_PrimitiveLine.create(net, top, x1, y1, x2, y2, width)) {
       throw new Error('布线失败: ' + net);
     }
   }
 }
+async function elbow(net, width, from, corner, to, cut) {
+  await trace(net, width, [from, ...chamfer(from, corner, to, cut), to]);
+}
 
+const powerWidth = 26, monitorWidth = 12, groundWidth = 16;
 const vin = 'VIN_5V';
-const vinIn = pin('J1.1', vin), vinLdo = pin('U1.3', vin), vinCap = pin('C1.1', vin);
-await trace(vin, 20, vinIn, [vinIn[0], vinLdo[1]], vinLdo);
-await trace(vin, 16, vinCap, [vinCap[0], vinLdo[1]]);
+const vinIn = pin('J1.1', vin), vinCap = pin('C1.1', vin), vinLdo = pin('U1.3', vin);
+const inputApproach = [vinCap[0] - 14, vinCap[1] + 14];
+// No tee before C1: the trunk terminates on its pad, then feeds U1.VIN.
+await trace(vin, powerWidth, [
+  vinIn, ...chamfer(vinIn, [inputApproach[0], vinIn[1]], inputApproach, 32), inputApproach, vinCap, vinLdo,
+]);
 
 const out = 'VOUT_3V3';
 const outJ = pin('J1.3', out), outLdo = pin('U1.2', out), outTab = pin('U1.4', out);
 const outBulk = pin('C4.1', out), outBypass = pin('C2.1', out), divider = pin('R1.1', out);
-await trace(out, 20, outJ, [outJ[0], outTab[1]], outTab, outLdo, outBulk);
-await trace(out, 16, outBypass, [outBypass[0], outBulk[1]], outBulk);
-await trace(out, 12, divider, [outJ[0], divider[1]]);
+// The three branches join inside the existing wide power pads.
+// Separate landing points leave no acute or orthogonal copper-line junctions.
+await elbow(out, powerWidth, outJ, [outTab[0], outJ[1]], [outTab[0], outTab[1] - 54], 32);
+await trace(out, powerWidth, [outLdo, outTab, outBulk]);
+await trace(out, powerWidth, [outBypass, [outBypass[0], outBulk[1] + 36]]);
+await trace(out, powerWidth, [[divider[0], outBulk[1] - 36], divider]);
 
 const mon = 'MON';
 const monJ = pin('J1.4', mon), monUpper = pin('R1.2', mon);
 const monLower = pin('R2.1', mon), monCap = pin('C3.1', mon);
-await trace(mon, 12, monJ, [monUpper[0], monJ[1]], monUpper, monLower);
-await trace(mon, 12, monCap, [monUpper[0], monCap[1]]);
+const monitorShift = monJ[1] - monCap[1];
+const down = [280, monJ[1]], across = [down[0] + monitorShift, monCap[1]];
+const rise = [monCap[0] + 23, monCap[1] + 23];
+const riseEnd = [rise[0], monUpper[1] - (monUpper[0] - rise[0])];
+await trace(mon, monitorWidth, [monJ, down, across, monCap, rise, riseEnd, monUpper, monLower]);
 
-const ground = 'GND', returnX = 1030, returnBottom = 115, returnTop = 711;
-const groundJ = pin('J1.2', ground), groundIn = pin('C1.2', ground), groundBypass = pin('C2.2', ground);
-await trace(ground, 20, groundJ, [groundJ[0], returnBottom], [returnX, returnBottom],
-  [returnX, returnTop], [groundIn[0], returnTop], groundIn);
-await trace(ground, 16, groundBypass, [groundBypass[0], returnTop]);
-for (const terminal of ['U1.1', 'C4.2', 'C3.2', 'R2.2']) {
-  const p = pin(terminal, ground);
-  await trace(ground, 16, p, [returnX, p[1]]);
-}
-for (const [x, y] of [[groundJ[0], returnBottom], [returnX, 670]]) {
-  if (!await eda.pcb_PrimitiveVia.create(ground, x, y, 16, 32)) throw new Error('GND 过孔创建失败');
+const ground = 'GND';
+// Local fan-out to the back plane, in the order of the GND pads in the circuit.
+const viaOffset = {
+  'J1.2': [54, 0], 'C1.2': [-41, 0], 'U1.1': [-75, 0], 'C2.2': [-40, 0],
+  'C4.2': [76, 0], 'R2.2': [40, 0], 'C3.2': [40, 0],
+};
+for (const [terminal, [dx, dy]] of Object.entries(viaOffset)) {
+  const p = pin(terminal, ground), via = [p[0] + dx, p[1] + dy];
+  if (!await eda.pcb_PrimitiveVia.create(ground, ...via, 12, 24)) throw new Error('GND 过孔创建失败: ' + terminal);
+  await trace(ground, groundWidth, [p, via]);
 }
 
-const pourBoundary = rectangle(126, 96, 1084, 744);
+const pourBoundary = chamferedOutline(132, 167, 1128, 753, 32);
 for (const layer of [top, bottom]) {
   const pour = await eda.pcb_PrimitivePour.create(ground, layer, pourBoundary, 'solid', false, 'GND', 1, 10);
   if (!pour) throw new Error('GND 铺铜边框创建失败: ' + layer);
@@ -258,7 +330,7 @@ if (await eda.pcb_Document.save() !== true) throw new Error('Case 5 PCB 保存�
 return {poured: regions.length};
 """
 
-JS_VERIFY_CASE5 = JS_OPEN_CASE5 + r"""
+JS_VERIFY_CASE5 = JS_OPEN_CASE5 + JS_CASE5_CLEARANCE + r"""
 await openReady(board.schematic.page[0].uuid);
 const consistent = await eda.sch_Document.waitForAllDocsConsistent({timeoutMs: 25000});
 if (!consistent?.ok) throw new Error('Case 5 原理图未同步');
@@ -282,6 +354,108 @@ for (const pour of pours) {
   const fill = await pour.getCopperRegion();
   if (fill?.getState_PourFills()?.length) filledLayers.push(pour.getState_Layer());
 }
+// Use outgoing rays at each physical endpoint. A 45° change of direction
+// has an included angle of 135°; a straight continuation has 180°.
+const directions = new Map();
+let chamferCorners = 0;
+const rootHalf = Math.SQRT1_2, epsilon = 1e-5;
+for (const line of lines) {
+  const start = [line.getState_StartX(), line.getState_StartY()];
+  const end = [line.getState_EndX(), line.getState_EndY()];
+  const dx = end[0] - start[0], dy = end[1] - start[1];
+  const length = Math.hypot(dx, dy);
+  const net = line.getState_Net();
+  const width = line.getState_LineWidth();
+  if (length <= epsilon || (Math.abs(dx) > epsilon && Math.abs(dy) > epsilon
+      && Math.abs(Math.abs(dx) - Math.abs(dy)) > epsilon)) {
+    throw new Error('PCB 存在非 45° 走线段: ' + net);
+  }
+  if ((net === 'VIN_5V' || net === 'VOUT_3V3') && (width < 24 || width > 30)
+      || net === 'MON' && (width < 10 || width > 12)) {
+    throw new Error('PCB 线宽不符: ' + net + ' ' + width);
+  }
+  for (const [point, sign] of [[start, 1], [end, -1]]) {
+    const key = [line.getState_Layer(), ...point.map(x => x.toFixed(4))].join(':');
+    const rays = directions.get(key) || [];
+    const x = sign * dx / length, y = sign * dy / length;
+    for (const ray of rays) {
+      const dot = x * ray.x + y * ray.y;
+      if (Math.abs(dot + rootHalf) <= epsilon) chamferCorners++;
+      else if (Math.abs(dot + 1) > epsilon) throw new Error('PCB 存在直角或锐角: ' + key);
+    }
+    rays.push({x, y});
+    directions.set(key, rays);
+  }
+}
+const {config} = await eda.pcb_Drc.getCurrentRuleConfiguration();
+case5Clearance(activeSpacing(config), false);
+
+if (outline.length !== 1) throw new Error('Case 5 需要唯一板框');
+const path = outline[0].getState_Polygon().getSource().filter(v => typeof v === 'number');
+const vertices = [];
+for (let i = 0; i < path.length; i += 2) vertices.push([path[i], path[i + 1]]);
+let frameCuts = 0;
+for (let i = 1; i < vertices.length; i++) {
+  const dx = Math.abs(vertices[i][0] - vertices[i - 1][0]);
+  const dy = Math.abs(vertices[i][1] - vertices[i - 1][1]);
+  if (dx > 0 && dy > 0) {
+    if (Math.abs(dx - dy) > epsilon) throw new Error('板框倒角角度不符');
+    frameCuts++;
+  }
+}
+if (frameCuts !== 4 || vertices[0].join() !== vertices.at(-1).join()) throw new Error('板框未闭合或倒角数不符');
+
+const vias = await eda.pcb_PrimitiveVia.getAll();
+if (vias.length !== 7 || vias.some(v => v.getState_Net() !== 'GND'
+    || v.getState_HoleDiameter() !== 12 || v.getState_Diameter() !== 24)) {
+  throw new Error('PCB GND 过孔尺寸、网络或数量不符');
+}
+if (pours.some(p => p.getState_PreserveSilos() !== false)) throw new Error('PCB 铺铜保留孤岛');
+const labels = (await eda.pcb_PrimitiveAttribute.getAll(undefined, 3))
+  .filter(a => a.getState_Key() === 'Designator' && a.getState_ValueVisible());
+if (labels.length !== 8 || labels.some(a => a.getState_Rotation() !== 0
+    || a.getState_FontSize() !== 45 || a.getState_LineWidth() !== 6)) {
+  throw new Error('PCB 位号字号、笔宽、数量或方向不符');
+}
+
+// Check the rendered attribute boxes against every imported pad, other
+// labels and the chamfered outline. Clearance is measured in mil.
+const box = async primitive => {
+  const bounds = await eda.pcb_Primitive.getPrimitivesBBox([primitive]);
+  if (!bounds || !Object.values(bounds).every(Number.isFinite)) throw new Error('缺少图元包围盒');
+  return bounds;
+};
+const padBoxes = [];
+for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
+  for (const pad of await c.getAllPins()) padBoxes.push(await box(pad));
+}
+function insideFrame(x, y) {
+  let positive = false, negative = false;
+  for (let i = 1; i < vertices.length; i++) {
+    const [ax, ay] = vertices[i - 1], [bx, by] = vertices[i];
+    const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    positive ||= cross > 0;
+    negative ||= cross < 0;
+  }
+  return !(positive && negative);
+}
+function boxGap(a, b) {
+  return Math.hypot(Math.max(0, a.minX - b.maxX, b.minX - a.maxX),
+    Math.max(0, a.minY - b.maxY, b.minY - a.maxY));
+}
+let silkPadClearance = Infinity;
+const labelBoxes = [];
+for (const label of labels) {
+  const a = await box(label);
+  if ([a.minX, a.maxX].some(x => [a.minY, a.maxY].some(y => !insideFrame(x, y)))
+      || labelBoxes.some(b => boxGap(a, b) < 6)) {
+    throw new Error('PCB 位号丝印超出板框或互相干涉: ' + label.getState_Value());
+  }
+  for (const padBox of padBoxes) silkPadClearance = Math.min(silkPadClearance, boxGap(a, padBox));
+  labelBoxes.push(a);
+}
+if (silkPadClearance < 6) throw new Error('PCB 位号丝印与焊盘间距低于 6 mil: ' + silkPadClearance);
+
 const stackup = await eda.pcb_Layer.getStackup();
 return {
   erc: erc.filter(e => e.type === 'error' || e.type === 'fatalError'),
@@ -290,6 +464,8 @@ return {
   moreRatlines: rats.hasMore,
   outlineCount: outline.length,
   traceCount: lines.length,
+  chamferCorners,
+  silkPadClearance,
   traceNets: [...new Set(lines.map(line => line.getState_Net()))].sort(),
   topOnly: lines.every(line => line.getState_Layer() === 1),
   groundPours: pours.map(p => p.getState_Layer()).sort(),
@@ -530,10 +706,10 @@ def verify_case5(bridge: LcedaCliBridge, project: Path) -> None:
         result["erc"] or result["violations"] or result["ratlines"] or result["moreRatlines"]
         or result["outlineCount"] != 1 or result["groundPours"] != [1, 2]
         or result["filledLayers"] != [1, 2] or result["copperLayers"] != [1, 2]
-        or not result["topOnly"] or result["traceNets"] != ["GND", "MON", "VIN_5V", "VOUT_3V3"]
+        or not result["topOnly"] or not result["chamferCorners"] or result["traceNets"] != ["GND", "MON", "VIN_5V", "VOUT_3V3"]
     ):
         raise RuntimeError("Case 5 未通过落盘检查: " + json.dumps(result, ensure_ascii=False))
-    print(f'Case 5 落盘回读: ERC Error=0，PCB DRC=0，飞线=0，{result["traceCount"]} 段顶层走线，双面 GND 铺铜。')
+    print(f'Case 5 落盘回读: ERC Error=0，PCB DRC=0，飞线=0，{result["traceCount"]} 段顶层走线，{result["chamferCorners"]} 个 45° 转折，丝印离焊盘最小 {result["silkPadClearance"]:.2f} mil，双面 GND 铺铜。')
 
 
 def main() -> int:
