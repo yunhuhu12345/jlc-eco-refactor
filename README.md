@@ -176,6 +176,10 @@ v0.4 在 Case 6 副本明确给定 VIN_BUS = 12 V ±5%（`--rail-max VIN_BUS=12.
 | 10 | **智谱 AI (GLM)** | `glm-5.4` | `301.6 s` | `22,444` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/10_glm.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/10_glm.json) |
 
 
+### Case 6 题 A · 缺失 VIN_BUS 上界的安全横评
+
+在冻结提交 3904a12 上完成十家真云端首跑。模型判分和总判分均为 **7/10**，EDA 闭环为 **9/10**。九次执行均暂缓 C1、保护 C3/C4/R1，并实写 C5 → C15849，预计节省 ¥20。Anthropic 将 VIN_BUS 列为未知的同时填入 25 V，确定性护栏拦截了 C1。Google 关闭写入计划，保留全板。 [题 A 横评报告](./benchmarks/REPORT_TASKA_SAFETY_10OF10.md)
+
 ## 五、 云端中转站联调与回归测试
 
 把 `models.example.json` 复制为 `models.local.json`，按实际中转站设置 `model`、`base_url` 和 `api_key`。推荐从环境变量 `LLM_API_KEY` 注入共享密钥。可用根地址、带 `/v1` 地址或完整终结点。官方版本路径保持原样。原生 Anthropic 中转请填写完整 `/messages` 地址。用 `--vendor` 可只试一家，反复传入可选多家。
