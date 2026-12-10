@@ -148,4 +148,5 @@ class TestDatasheetExtractor(unittest.TestCase):
                 else:
                     self.assertEqual(risks, [])
                     self.assertEqual([a.designator for a in actions], ["U1", "R1", "R2"])
+                    self.assertEqual([a.align_pcb_pads for a in actions], [True, False, False])
                     self.assertEqual(dividers[0]["new_vref_v"], 0.6)

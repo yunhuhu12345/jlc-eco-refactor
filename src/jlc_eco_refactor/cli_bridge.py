@@ -512,7 +512,7 @@ return (geometry?.pins || []).map(pin => [String(pin.pinNumber ?? ''), String(pi
         self,
         session_id: str,
         project_id: str,
-        replacements: list[dict[str, str]],
+        replacements: list[dict[str, Any]],
         sync_pcb: bool = True,
     ) -> dict[str, Any]:
         """批量执行 `sch_SourcePrimitiveComponent.replace`、等待落盘、强制同步 PCB 并复跑 ERC/DRC.
@@ -524,6 +524,7 @@ const { projectId, replacements, syncPcb } = __CLI__.args;
 const applied = [];
 const pcbPlacementChecks = [];
 const replacementDesignators = new Set(replacements.map(r => r.designator));
+const padAlignmentDesignators = new Set(replacements.filter(r => r.alignPcbPads).map(r => r.designator));
 
 const readPlacement = component => ({
   x: component.getState_X(),
@@ -535,7 +536,39 @@ const samePlacement = (before, after) =>
   before.layer === after.layer &&
   Math.abs(before.x - after.x) <= 1e-6 &&
   Math.abs(before.y - after.y) <= 1e-6 &&
-  Math.abs(before.rotation - after.rotation) <= 1e-6;
+  Math.abs((before.rotation - after.rotation + 540) % 360 - 180) <= 1e-6;
+
+function alignedPcbRotation(old, imported) {
+  if (!old.pads || !imported.pads || old.pads.size < 2 || old.pads.size !== imported.pads.size
+      || [...old.pads.keys()].some(number => !imported.pads.has(number))) {
+    return old.placement.rotation;
+  }
+  // Compare same-numbered pads in board coordinates, with component anchors
+  // removed. Library footprints can use different local axes for the same part.
+  function distance(rotation) {
+    const rad = (rotation - imported.placement.rotation) * Math.PI / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    let sum = 0;
+    for (const [number, [x, y]] of old.pads) {
+      const [ux, uy] = imported.pads.get(number);
+      sum += (x - (ux * cos - uy * sin)) ** 2 + (y - (ux * sin + uy * cos)) ** 2;
+    }
+    return sum;
+  }
+  const original = old.placement.rotation;
+  const originalDistance = distance(original);
+  let best = original, bestDistance = originalDistance;
+  for (const turn of [90, 180, 270]) {
+    const rotation = (original + turn + 360) % 360;
+    const measured = distance(rotation);
+    if (measured < bestDistance) {
+      best = rotation;
+      bestDistance = measured;
+    }
+  }
+  // Only compensate a clear axis mismatch. Leave ambiguous footprints to DRC.
+  return bestDistance < originalDistance / 2 ? best : original;
+}
 
 async function readReplacedPcbComponents() {
   const byDesignator = new Map();
@@ -549,7 +582,20 @@ async function readReplacedPcbComponents() {
     if (!Object.values(placement).every(Number.isFinite)) {
       throw new Error('无法读取 PCB 器件位置: ' + designator);
     }
-    byDesignator.set(designator, { id: component.getState_PrimitiveId(), placement });
+    let pads;
+    if (padAlignmentDesignators.has(designator)) {
+      pads = new Map();
+      for (const pad of await component.getAllPins()) {
+        const number = pad.getState_PadNumber();
+        const offset = [pad.getState_X() - placement.x, pad.getState_Y() - placement.y];
+        if (!number || pads.has(number) || !offset.every(Number.isFinite)) {
+          pads = undefined;
+          break;
+        }
+        pads.set(number, offset);
+      }
+    }
+    byDesignator.set(designator, { id: component.getState_PrimitiveId(), placement, pads });
   }
   return byDesignator;
 }
@@ -716,12 +762,15 @@ for (const item of (proj.data || [])) {
       pcbImported = pcbImported || Boolean(imported);
       const afterImport = await readReplacedPcbComponents();
       const restored = new Set();
+      const desired = new Map();
 
       for (const [designator, old] of before) {
         const changed = afterImport.get(designator);
         if (!changed) throw new Error('PCB 同步后找不到器件: ' + designator);
-        if (!samePlacement(old.placement, changed.placement)) {
-          await eda.pcb_PrimitiveComponent.modify(changed.id, old.placement);
+        const placement = {...old.placement, rotation: alignedPcbRotation(old, changed)};
+        desired.set(designator, placement);
+        if (!samePlacement(placement, changed.placement)) {
+          await eda.pcb_PrimitiveComponent.modify(changed.id, placement);
           restored.add(designator);
         }
       }
@@ -737,7 +786,7 @@ for (const item of (proj.data || [])) {
       const afterSave = await readReplacedPcbComponents();
       for (const [designator, old] of before) {
         const saved = afterSave.get(designator);
-        if (!saved || !samePlacement(old.placement, saved.placement)) {
+        if (!saved || !samePlacement(desired.get(designator), saved.placement)) {
           throw new Error('保存后 PCB 器件位置或层未恢复: ' + designator);
         }
         pcbPlacementChecks.push({
@@ -745,6 +794,7 @@ for (const item of (proj.data || [])) {
           designator,
           before: old.placement,
           after: saved.placement,
+          padRotationCompensated: Math.abs((old.placement.rotation - saved.placement.rotation + 540) % 360 - 180) > 1e-6,
           restored: restored.has(designator)
         });
       }

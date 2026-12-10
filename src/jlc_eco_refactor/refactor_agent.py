@@ -85,6 +85,7 @@ class PlannedAction:
     role: str
     reason: str
     pin_nets: dict[str, str] = field(default_factory=dict)
+    align_pcb_pads: bool = False
 
 
 @dataclass
@@ -338,6 +339,7 @@ class EcoRefactorAgent:
                         "libraryUuid": act.new_library_uuid,
                         "name": act.new_device_name,
                         "pinNets": act.pin_nets,
+                        "alignPcbPads": act.align_pcb_pads,
                     }
                     for act in planned
                 ]
@@ -660,6 +662,7 @@ class EcoRefactorAgent:
             reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替"
                    + (f"，资料来源 {facts.source}" if facts and facts.source else ""),
             pin_nets=dict(ic.pin_nets),
+            align_pcb_pads=facts is not None,
         )
 
         if facts and facts.vref_v is not None and req.new_vref_v is not None and abs(facts.vref_v - req.new_vref_v) > 1e-6:
@@ -1169,6 +1172,8 @@ def render_markdown_report(report: RefactorReport) -> str:
         for check in report.pcb_placement_checks:
             placement = check["after"]
             action = "恢复后回读一致" if check["restored"] else "原位回读一致"
+            if check.get("padRotationCompensated"):
+                action += "（已补偿库封装零度方向差）"
             lines.append(
                 f"| `{check['board']}` | `{check['designator']}` | "
                 f"`{placement['x']}` / `{placement['y']}` | `{placement['rotation']}` | "

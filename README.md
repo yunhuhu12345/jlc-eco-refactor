@@ -55,7 +55,21 @@ jlc-eco doctor
 
 ---
 
-## 四、 4 个可运行原创 `.eprj3` 测试案例与预期结果
+### 自然语言规划与陌生芯片手册
+
+```powershell
+jlc-eco ask .jlc_backups/board_copy "把扩展库替换为基础库，保护高频电容" --plan-file host_plan.json --report-out report.md
+jlc-eco ask .jlc_backups/buck_copy "把 U1 换成 C88474，维持 3.3 V" --datasheet chip.pdf --dry-run
+jlc-eco refactor .jlc_backups/buck_copy --swap-chip U1:C88474 --datasheet chip.pdf --decision-file decision.json
+```
+
+`ask` 首先回读网表及需求中的位号和 C 编号，再使用所配置的云端模型或 `--plan-file` 规划。宿主计划含 `run_basic_costdown`、`chip_swaps`、`rail_voltages`、`component_roles`、`feedback_dividers` 和 `explanation_zh`。`chip_swaps` 中每项写明 `designator` 与 `target_lcsc_id`，可选填 `target_vout_v`。同一套确定性事务核对引脚额定值、分压、PCB 原位、覆铜、DRC 和飞线。 [计划与实测](./benchmarks/report_openai_m8b_agent_ask.md)
+
+`--datasheet` 支持本地 PDF、文本及 Markdown。`pip install ".[pdf]"` 可启用 pypdf，核心安装保留零强制依赖。内置提取器支持普通 FlateDecode 文本流。扫描件或需要字体映射还原的复杂 PDF 可先准备可搜索文本。`--fetch-datasheet` 可读取系统库公开 PDF 直链，遇到限流或 HTML 页面会保留结构化库属性并提示本地手册。
+
+云端结构化输出最多纠错两次。审计日志汇总初始请求和纠错请求的输入、输出与总 token，并按公开常规单价及固定 7.20 CNY/USD 计算六位小数的参考费用。未知型号、用量缺失和宿主直驱的费用字段为 `null`。DeepSeek 参考取峰时未缓存单价，其他支持型号取普通文本请求单价。 [OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [xAI](https://docs.x.ai/developers/pricing)
+
+## 四、 5 个可运行原创 `.eprj3` 测试案例与预期结果
 
 仓库 [`examples/`](./examples) 收录四个原创 `.eprj3` 验收工程。运行 EDA 测试前，把样例复制到 `.jlc_backups/` 的新目录。
 
