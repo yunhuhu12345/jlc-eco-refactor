@@ -501,7 +501,7 @@ DEMO_SPECS = [
         "parts": [
             {"designator": "U1", "lcsc": "C49375221", "x": 520, "y": 515},  # MSEUP3458VIR1, 0.8 V FB
             {"designator": "R1", "lcsc": "C25967", "x": 980, "y": 535},  # 31.6 kΩ, 1%
-            {"designator": "R2", "lcsc": "C2073738", "x": 980, "y": 365},  # 10 kΩ
+            {"designator": "R2", "lcsc": "C25804", "x": 980, "y": 365},  # 10 kΩ, 1%
             {"designator": "R3", "lcsc": "C22967", "x": 165, "y": 380},  # 27 kΩ, EN divider
             {"designator": "R4", "lcsc": "C25804", "x": 165, "y": 220},  # 10 kΩ, EN divider
             {"designator": "C1", "lcsc": "C466768", "x": 170, "y": 580},  # 100 nF VIN bypass

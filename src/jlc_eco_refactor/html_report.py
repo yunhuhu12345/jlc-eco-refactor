@@ -5,6 +5,7 @@ from __future__ import annotations
 from html import escape
 from typing import TYPE_CHECKING, Iterable, Sequence
 
+from jlc_eco_refactor import __version__
 from jlc_eco_refactor.electrical_solver import compute_required_capacitor_voltage
 
 if TYPE_CHECKING:
@@ -210,7 +211,7 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
     audit = report.llm_audit
     model = audit.get("model_returned") or audit.get("model_requested")
     parts = [
-        '<header class="hero"><div class="wrap"><span class="eyebrow">嘉立创 EDA · v0.4 工程重构审计</span>',
+        f'<header class="hero"><div class="wrap"><span class="eyebrow">嘉立创 EDA · v{text(__version__)} 工程重构审计</span>',
         f'<div class="hero-title"><h1>{text(report.project_name)}</h1>{_label(mode, tone)}</div>',
         f'<p class="sub">{text(audit.get("vendor"))} · {text(model)}</p></div></header>',
         '<main class="wrap"><section class="grid" aria-label="审计摘要">',

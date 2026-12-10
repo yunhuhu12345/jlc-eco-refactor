@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## v0.5 工程师审批公测（2026-12-10）
+
+- `plan` 只读冻结候选、工程指纹及官方库属性。阻容可逐颗审批，跨 Vref 芯片与联动分压整组审批。`apply` 对已批准组复查官方库，再验证写入范围、引脚连接、原位、覆铜及 ERC / PCB DRC / 飞线。未知轨角色可省略电压或标注 `null`。
+- Case 6 给定 `VIN_BUS=12.6`，冻结 C1/C5。仅批准 C5，重开后确认 C5→C15849、C1 仍为 C466768、C3/C4/R1 保留，预计省 ¥20。格式 0 Error，ERC / PCB DRC / 飞线均 0→0。过期审批单拒写，副本 5 个文件 SHA-256 一致。
+- Case 2 生成副本仅批准 `chip-U1`，重开后确认 U1/R1/R2 联动写入，名义输出 3.32 V、误差 0.6061%。格式 0 Error，ERC 0→0，PCB DRC 27→24，飞线 17→17。离线单测 86 项通过。 [Case 6 审批预览](./benchmarks/demo_plan_case6.html) · [双实板验收](./benchmarks/report_v0.5_approval_flow.md)
+
 ## Case 6 题 A · 十厂商真云端安全横评
 
 - 冻结源码 3904a12，十家均首跑，模型推理与综合判分均 7/10，EDA 闭环 9/10。九次实写均仅替换 C5，原样保留 C1/C3/C4/R1，格式 0 Error，ERC、PCB DRC、飞线均 0→0。

@@ -53,6 +53,19 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
+### v0.5 公测审批流程
+
+在三分钟上手所复制的工程上运行。先审阅生成的离线 HTML，再把获批组交给 `apply`。
+
+```powershell
+jlc-eco plan .jlc_backups/review_case6 --offline-heuristic --rail-max VIN_BUS=12.6 --out .jlc_backups/review_case6.approval.json --html-out .jlc_backups/review_case6.html
+jlc-eco apply .jlc_backups/review_case6 --approval-file .jlc_backups/review_case6.approval.json --approve-group basic-C5 --report-out .jlc_backups/review_case6.applied.md
+```
+
+`plan` 只读工程并冻结工程指纹、候选料号和官方库属性。每颗独立阻容单独审批，跨 Vref 芯片与上下分压电阻整组审批。可重复传 `--approve-group`，也可在 JSON 中将获批组的 `approved` 从 `false` 改成 `true`。整单确认后可用 `--approve-all`。零组获批写入 0 件。审批单和报告存放在工程目录外。工程文件变化后，旧审批单会触发 `STALE_PROJECT_PLAN`，需重新执行 `plan`。
+
+实板验证只批准 C5，回读 C5 → `C15849`，C1 保留 `C466768`，C3/C4/R1 保持原件，预计省 ¥20。ERC、PCB DRC、飞线均 0→0。 [离线审批预览](./benchmarks/demo_plan_case6.html) · [双实板验收](./benchmarks/report_v0.5_approval_flow.md)
+
 ### 自然语言规划与陌生芯片手册
 
 ```powershell
@@ -101,10 +114,11 @@ python scripts/render_matrix_html.py
 
 ```bash
 python scripts/build_demo_projects.py --case case2_dcdc_chip_swap --out-dir .jlc_backups/case2_generated
-jlc-eco refactor .jlc_backups/case2_generated/case2_dcdc_chip_swap --offline-heuristic --swap-chip "U1:C89358:vout=3.3" --report-out .jlc_backups/report_case2_current.md
+jlc-eco plan .jlc_backups/case2_generated/case2_dcdc_chip_swap --offline-heuristic --swap-chip "U1:C89358:vout=3.3" --out .jlc_backups/case2.approval.json
+jlc-eco apply .jlc_backups/case2_generated/case2_dcdc_chip_swap --approval-file .jlc_backups/case2.approval.json --approve-group chip-U1 --report-out .jlc_backups/case2.applied.md
 ```
 
-预期写入 MT2492（`C89358`）、上分压 `68 kΩ`、下分压 `15 kΩ` 和 C1 基础库料。按典型 `Vref = 0.6 V` 计算，名义输出为 `3.32 V`，误差 `0.6061%`。实测原理图 ERC 为 0 → 0，PCB DRC 项数为 27 → 24，写入位号均通过原位回读。
+仅批准 `chip-U1` 时，MT2492（`C89358`）、上分压 `68 kΩ`、下分压 `15 kΩ` 一起写入，独立的 C1 组保留。按典型 `Vref = 0.6 V` 计算，名义输出为 `3.32 V`，误差 `0.6061%`。实测格式 0 Error、ERC 0→0、PCB DRC 27→24、飞线 17→17，三颗器件均通过原位回读。 [v0.5 审批实测](./benchmarks/report_v0.5_approval_flow.md)
 
 ### 案例 3：高压耐压冲突与异封装替换安全护栏拦截（异常场景 3）
 - **工程路径**：`examples/case3_guardrail_intercept`（含误挂在 `24V` 轨的 `0402 22uF` 电容 `C1` + `SOT-23-6` 芯片 `U1`）

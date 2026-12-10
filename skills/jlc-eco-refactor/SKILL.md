@@ -7,7 +7,18 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
-## v0.4 公测
+## v0.5 公测审批
+
+公测工程先在独立副本生成冻结单。把预览交给工程师审阅，收到明确的组 ID 后再应用。
+
+```powershell
+jlc-eco plan .jlc_backups/board_copy --offline-heuristic --rail-max VIN_BUS=12.6 --out .jlc_backups/approval.json --html-out .jlc_backups/approval.html
+jlc-eco apply .jlc_backups/board_copy --approval-file .jlc_backups/approval.json --approve-group basic-C5 --report-out .jlc_backups/applied.md
+```
+
+`plan` 同时支持自然语言、`--plan-file`、`--decision-file`、`--swap-chip` 与手册参数。未知供电轨写入 `unknown_supply_nets`，同时保留器件 `role`，将 `max_voltage_v` 设为 `null` 或省略。缺少可信上界的相关动作会暂缓。芯片与联动分压电阻必须整组批准。获批范围来自明确指定的组和 JSON 中 `approved: true` 的组。整单确认后才使用 `--approve-all`。遇到 `STALE_PROJECT_PLAN` 或官方库参数漂移，重新规划并送审。 [审批预览](../../benchmarks/demo_plan_case6.html) · [双实板验收](../../benchmarks/report_v0.5_approval_flow.md)
+
+## v0.4 已归档能力
 
 先在工程副本执行。自然语言“只检查 R12”仅预演，“只替换 R12”限制写入位号。外部供电使用 `--rail-max VIN_BUS=12.6` 明确给定上界（12 V ±5%）。成功写入须按图页、位号、目标 C 编号及引脚网络回读对账。Case 6 给定规格时实写 C1/C5、省 ¥40，保留 C3/C4/R1。 [v0.4 报告](../../benchmarks/demo_report_case6_4layer.html)
 
