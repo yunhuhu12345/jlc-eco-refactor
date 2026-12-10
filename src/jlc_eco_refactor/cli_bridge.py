@@ -180,12 +180,51 @@ class LcedaCliBridge:
             self.tmp_dir = repo_root / ".jlc_backups" / "tmp_js"
 
     @staticmethod
-    def _resolve_executable(explicit: str | None) -> str:
-        candidate = explicit or os.environ.get("LCEDA_PRO_BIN") or "lceda-pro"
-        found = shutil.which(candidate)
-        if found:
-            return found
-        return candidate
+    def _has_cli_docs(exe_path: str | Path) -> bool:
+        """检查安装目录是否自带 V4.1.126+ CLI 文档，用于新旧版本共存时优先选中支持 CLI 的安装."""
+        try:
+            parent = Path(exe_path).resolve().parent
+            return (parent / "docs" / "cli-for-ai.md").is_file() or (parent / "docs" / "easyeda-cli.md").is_file()
+        except OSError:
+            return False
+
+    @classmethod
+    def _resolve_executable(cls, explicit: str | None) -> str:
+        if explicit:
+            return shutil.which(explicit) or explicit
+        env_bin = os.environ.get("LCEDA_PRO_BIN", "").strip()
+        if env_bin:
+            return shutil.which(env_bin) or env_bin
+
+        candidates: list[str] = []
+        seen: set[str] = set()
+        for entry in os.environ.get("PATH", "").split(os.pathsep):
+            entry = entry.strip().strip('"')
+            if not entry:
+                continue
+            try:
+                found = shutil.which("lceda-pro", path=entry)
+            except OSError:
+                continue
+            if not found:
+                continue
+            key = os.path.normcase(os.path.abspath(found))
+            if key not in seen:
+                seen.add(key)
+                candidates.append(found)
+
+        for cand in candidates:
+            if cls._has_cli_docs(cand):
+                return cand
+        if candidates:
+            return candidates[0]
+        return shutil.which("lceda-pro") or "lceda-pro"
+
+    @staticmethod
+    def _build_subprocess_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+        """构建调用 `lceda-pro` 子进程的安全环境：剥离 Electron 宿主注入的 ELECTRON_RUN_AS_NODE."""
+        source = os.environ if base_env is None else base_env
+        return {k: v for k, v in source.items() if k.upper() != "ELECTRON_RUN_AS_NODE"}
 
     def run_cli_json(self, args: list[str], timeout_sec: int = 90) -> dict[str, Any]:
         """通过管道执行 `lceda-pro` 命令并解析顶层 JSON 响应包."""
@@ -196,6 +235,7 @@ class LcedaCliBridge:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=self._build_subprocess_env(),
             timeout=timeout_sec,
             check=False,
         )

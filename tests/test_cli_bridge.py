@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from jlc_eco_refactor.cli_bridge import (
+    LcedaCliBridge,
     LcedaCliError,
     _merge_page_netlists,
     _summarize_drc,
@@ -82,6 +87,46 @@ class TestCliBridgeHelpers(unittest.TestCase):
         self.assertEqual(snap.sch_warn_count, 1)
         self.assertEqual(snap.pcb_violation_count, 1)
         self.assertEqual(snap.pcb_ratline_count, 2)
+
+    def test_build_subprocess_env_strips_electron_run_as_node(self) -> None:
+        cleaned = LcedaCliBridge._build_subprocess_env({
+            "ELECTRON_RUN_AS_NODE": "1",
+            "electron_run_as_node": "true",
+            "PATH": "C:\\Tools",
+            "LCEDA_KEEP": "yes",
+        })
+        self.assertNotIn("ELECTRON_RUN_AS_NODE", cleaned)
+        self.assertNotIn("electron_run_as_node", cleaned)
+        self.assertEqual(cleaned["PATH"], "C:\\Tools")
+        self.assertEqual(cleaned["LCEDA_KEEP"], "yes")
+
+    def test_resolve_executable_prefers_cli_capable_install_over_legacy_path_entry(self) -> None:
+        exe_name = "lceda-pro.exe" if os.name == "nt" else "lceda-pro"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy_dir = root / "legacy"
+            modern_dir = root / "modern"
+            legacy_dir.mkdir()
+            (modern_dir / "docs").mkdir(parents=True)
+            legacy_exe = legacy_dir / exe_name
+            modern_exe = modern_dir / exe_name
+            legacy_exe.write_text("legacy", encoding="utf-8")
+            modern_exe.write_text("modern", encoding="utf-8")
+            if os.name != "nt":
+                legacy_exe.chmod(0o755)
+                modern_exe.chmod(0o755)
+            (modern_dir / "docs" / "cli-for-ai.md").write_text("# CLI", encoding="utf-8")
+
+            fake_env = {"PATH": os.pathsep.join([str(legacy_dir), str(modern_dir)])}
+            if os.name == "nt":
+                fake_env["PATHEXT"] = ".EXE;.CMD;.BAT"
+            with patch.dict(os.environ, fake_env, clear=True):
+                resolved = LcedaCliBridge._resolve_executable(None)
+                self.assertEqual(Path(resolved).resolve(), modern_exe.resolve())
+
+            with patch.dict(os.environ, {**fake_env, "LCEDA_PRO_BIN": str(legacy_exe)}, clear=True):
+                explicit_env = LcedaCliBridge._resolve_executable(None)
+                self.assertEqual(Path(explicit_env).resolve(), legacy_exe.resolve())
 
 
 if __name__ == "__main__":
