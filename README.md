@@ -17,6 +17,8 @@
 
 ---
 
+**v0.3 基础库覆盖**　内置 111 个经 EDA 系统库逐号核验的加速索引。MLCC 共 45 颗，覆盖 0402 / 0603 / 0805 / 1206，容值 10 pF～22 µF；电阻共 66 颗，覆盖 0402 / 0603 / 0805，每种封装都包含 0 Ω、10 Ω、22 Ω、100 Ω、220 Ω、330 Ω、470 Ω、1 kΩ、2.2 kΩ、4.7 kΩ、5.1 kΩ、10 kΩ、20 kΩ、47 kΩ、100 kΩ、1 MΩ。运行时重新核对库类别与参数。钽电容、铝电解电容保留原件并报告 `POLARIZED_CAP_PROTECTED`。原电阻精度在 ±1% 以内时，候选精度更松或无法确认会触发 `TOLERANCE_DOWNGRADE_BLOCKED`，分压重算也遵守该规则。Case 6 在 v0.3 实写 C1、C5 并预计节省 ¥40；R1 原件为 ±0.05%，现由新护栏保留。
+
 ## 二、 立项承诺与实测交付对照表
 
 | 立项目标项 | 实现模块与核验证据 | 验收测试案例 | 完成状态 |
@@ -32,7 +34,7 @@
 ## 三、 环境要求与安装步骤
 
 ### 1. 前置要求
-- **嘉立创 EDA 专业版桌面客户端**：`v4.1.126` 及以上版本（确保 `lceda-pro` 已加入系统 `PATH`，**启动客户端并在右上角设置中切换为【半离线模式】**）。
+- **嘉立创 EDA 专业版桌面客户端**：`v4.1.126` 及以上版本（**启动客户端并在右上角设置中切换为【半离线模式】**）。
 - **Python**：`Python 3.10+`（核心包**零第三方强制 pip 依赖**，开箱即用，避免任何环境冲突）。
 
 ### 2. 三分钟上手
@@ -47,7 +49,7 @@ Copy-Item -Recurse examples/case6_4layer_multisheet_board .jlc_backups/review_ca
 py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --offline-heuristic --html-out .jlc_backups/review_case6.html
 ```
 
-预期 `"ok": true`、`"status": "ready"`、`"mode": "HALF_OFFLINE"`。离线规则预演和宿主计划均无需 API Key。要启用 `jlc-eco` 简写，可用 `py -3 -m pip install -e .`。CLI 不在 PATH 时，在 `LCEDA_PRO_BIN` 设置实际可执行文件路径。
+预期 `"ok": true`、`"status": "ready"`、`"mode": "HALF_OFFLINE"`。离线规则预演和宿主计划均无需 API Key。要启用 `jlc-eco` 简写，可用 `py -3 -m pip install -e .`。Windows 会从当前 PATH、用户和系统注册表 PATH、D/C 盘常见安装目录中优先选择带 CLI 文档的版本。自定义安装目录也可通过 `LCEDA_PRO_BIN` 指定。
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 

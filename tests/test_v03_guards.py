@@ -65,3 +65,10 @@ class V03Guards(unittest.TestCase):
         for new in ("±0.1%", "±1%"):
             self.assertTrue(self.check_part("resistor", {"Tolerance": "±1%"},
                                             {"Tolerance": new}).passed)
+
+    def test_case6_original_r1_precision(self):
+        # Official system library: C2073738 -> C25804 would loosen 0.05% to 1%.
+        result = self.check_part("resistor", {"Tolerance": "±0.05%"}, {"Tolerance": "±1%"})
+        self.assertEqual(result.code, "TOLERANCE_DOWNGRADE_BLOCKED")
+        self.assertTrue(self.check_part("resistor", {"Tolerance": "±0.05%"},
+                                        {"Tolerance": "±0.01%"}).passed)
