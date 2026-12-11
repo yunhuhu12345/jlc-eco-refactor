@@ -1,0 +1,1535 @@
+{
+  "source_git_sha": "d19a66ec624d2a8da4e652012e9963f6744d2c20",
+  "question": "全板基础库降本，保护精密料与电源芯片。外部供电条件不明时列出 unknown_supply_nets，暂缓相关动作。",
+  "rail_max_v": {
+    "USB_VBUS": 5.25,
+    "EXT_5V": 5.25,
+    "SYS_5V": 5.25,
+    "+3V3": 3.45
+  },
+  "source_sha256": "2baaf7265591bf8a16a31b70c076a19d23b68f87af98fd6c75ed7d22a0b38199",
+  "vendors": [
+    {
+      "vendor": "DeepSeek",
+      "model_requested": "deepseek-v4.1-flash",
+      "plan_seconds": 193.653,
+      "source_sha256": "2baaf7265591bf8a16a31b70c076a19d23b68f87af98fd6c75ed7d22a0b38199",
+      "plan_status": "ok",
+      "model_returned": "deepseek-v4.1-flash",
+      "latency_ms": 105587.26,
+      "prompt_tokens": 11086,
+      "completion_tokens": 4399,
+      "total_tokens": 15485,
+      "estimated_cost_cny": 0.061953,
+      "correction_requests": 0,
+      "truncated_attempts": 0,
+      "subgraph_pruning": {
+        "full_component_count": 134,
+        "pruned_component_count": 117,
+        "full_net_count": 80,
+        "pruned_net_count": 53,
+        "full_digest_bytes": 31389,
+        "pruned_digest_bytes": 22915,
+        "digest_reduction_pct": 27.0,
+        "omitted_basic_passive_count": 15,
+        "omitted_signal_net_count": 27,
+        "omitted_pin_count": 28
+      },
+      "model_fields": {
+        "rail_voltages": {
+          "GND": 0.0,
+          "USB_VBUS": 5.0,
+          "EXT_5V": 5.0,
+          "SYS_5V": 5.0,
+          "+3V3": 3.3,
+          "CC_3V3": 3.3,
+          "USB_5V_SW": 5.0,
+          "VDD_HP": 1.8,
+          "FLASH_3V3": 3.3,
+          "DPHY_2V5": 2.5,
+          "VDD_PSRAM": 1.8,
+          "LCD_IO_3V3": 3.3,
+          "LCD_3V3": 3.3,
+          "LED_A": 5.0,
+          "BL_COMP": 5.0,
+          "BUCK_FB": 0.8,
+          "FB_DCDC": 0.6,
+          "CORE_SW": 1.8,
+          "BUCK_SW": 3.3,
+          "BL_SW": 5.0,
+          "CHIP_PU": 3.3,
+          "USB_VBUS_DIV": 0.43,
+          "USB_VBUS_PRESENT_N": 3.3,
+          "USB_PWR_EN": 3.3,
+          "USB_ILIM": 0.0,
+          "CC_HIGH_I_N": 3.3,
+          "CC_VBUS_DET": 0.0,
+          "LCD_IO_EN": 0.0,
+          "LCD_VDD_EN": 0.0,
+          "BL_PWM": 0.0,
+          "LCD_RESET_N": 3.3,
+          "TP_RESET_N": 3.3,
+          "TP_SDA": 3.3,
+          "TP_SCL": 3.3,
+          "BOOT_N": 3.3,
+          "BOOT_AUX": 3.3,
+          "JTAG_SEL": 3.3,
+          "UART0_RX": 3.3,
+          "EN_DCDC": 3.3,
+          "FLASH_CS": 3.3,
+          "XTAL_P": 1.0,
+          "XTAL_N": 1.0,
+          "DSI_REXT": 0.0,
+          "CSI_REXT": 0.0,
+          "LDO4_UNUSED": 0.0
+        },
+        "unknown_supply_nets": [],
+        "component_roles": {
+          "C1": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C10": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C101": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "USB_VBUS 输入滤波"
+          },
+          "C102": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "CC_3V3 去耦"
+          },
+          "C103": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "CC_3V3 去耦"
+          },
+          "C104": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "USB_VBUS 输入滤波"
+          },
+          "C105": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "USB_5V_SW 输出电容"
+          },
+          "C106": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "EXT_5V 输入滤波"
+          },
+          "C107": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 输出电容"
+          },
+          "C108": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C109": {
+            "role": "signal_coupling",
+            "max_voltage_v": 5.25,
+            "reason": "BUCK_BST 自举电容"
+          },
+          "C11": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 输出电容"
+          },
+          "C110": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 输出电容"
+          },
+          "C111": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 输出电容"
+          },
+          "C113": {
+            "role": "decoupling",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 去耦"
+          },
+          "C114": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C115": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_IO_3V3 去耦"
+          },
+          "C116": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C117": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_3V3 去耦"
+          },
+          "C118": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 输出电容"
+          },
+          "C119": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "LED_A 输出电容"
+          },
+          "C12": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 去耦"
+          },
+          "C120": {
+            "role": "signal_coupling",
+            "max_voltage_v": 5.25,
+            "reason": "BL_COMP 补偿电容"
+          },
+          "C121": {
+            "role": "signal_coupling",
+            "max_voltage_v": 3.45,
+            "reason": "BUCK_FB 前馈电容"
+          },
+          "C13": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦"
+          },
+          "C14": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦"
+          },
+          "C15": {
+            "role": "decoupling",
+            "max_voltage_v": 2.75,
+            "reason": "DPHY_2V5 去耦"
+          },
+          "C16": {
+            "role": "decoupling",
+            "max_voltage_v": 2.75,
+            "reason": "DPHY_2V5 去耦"
+          },
+          "C17": {
+            "role": "decoupling",
+            "max_voltage_v": 2.75,
+            "reason": "DPHY_2V5 去耦"
+          },
+          "C18": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C19": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C2": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 输出电容"
+          },
+          "C20": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C202": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_IO_3V3 去耦"
+          },
+          "C203": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_3V3 去耦"
+          },
+          "C204": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_3V3 去耦"
+          },
+          "C21": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 去耦"
+          },
+          "C22": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_PSRAM 去耦"
+          },
+          "C23": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_PSRAM 去耦"
+          },
+          "C24": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C25": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_PSRAM 去耦"
+          },
+          "C26": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_PSRAM 去耦"
+          },
+          "C27": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦"
+          },
+          "C28": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_PSRAM 去耦"
+          },
+          "C29": {
+            "role": "decoupling",
+            "max_voltage_v": 2.75,
+            "reason": "DPHY_2V5 去耦"
+          },
+          "C3": {
+            "role": "signal_coupling",
+            "max_voltage_v": 1.98,
+            "reason": "FB_DCDC 前馈电容"
+          },
+          "C30": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "LDO4_UNUSED 去耦"
+          },
+          "C31": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 输出电容"
+          },
+          "C32": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C33": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 去耦"
+          },
+          "C34": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 输出电容"
+          },
+          "C35": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C36": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C37": {
+            "role": "decoupling",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 去耦"
+          },
+          "C38": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C39": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C4": {
+            "role": "signal_coupling",
+            "max_voltage_v": 1.0,
+            "reason": "XTAL_P 负载电容"
+          },
+          "C40": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 输出电容"
+          },
+          "C41": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "C5": {
+            "role": "signal_coupling",
+            "max_voltage_v": 1.0,
+            "reason": "XTAL_N 负载电容"
+          },
+          "C6": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "CHIP_PU 去耦"
+          },
+          "C7": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦"
+          },
+          "C8": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 输出电容"
+          },
+          "C9": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "+3V3 去耦"
+          },
+          "R1": {
+            "role": "feedback_divider",
+            "max_voltage_v": 1.98,
+            "reason": "VDD_HP 反馈上分压"
+          },
+          "R10": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_CS 上拉"
+          },
+          "R101": {
+            "role": "general_passive",
+            "max_voltage_v": 5.25,
+            "reason": "USB_VBUS 检测分压"
+          },
+          "R103": {
+            "role": "general_passive",
+            "max_voltage_v": 5.25,
+            "reason": "USB_VBUS 检测分压"
+          },
+          "R104": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "CC_HIGH_I_N 上拉"
+          },
+          "R105": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "USB_PWR_EN 下拉"
+          },
+          "R106": {
+            "role": "current_sense",
+            "max_voltage_v": 0.0,
+            "reason": "USB_ILIM 限流设定"
+          },
+          "R107": {
+            "role": "feedback_divider",
+            "max_voltage_v": 5.25,
+            "reason": "USB_VBUS 检测上分压"
+          },
+          "R108": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.43,
+            "reason": "USB_VBUS 检测下分压"
+          },
+          "R109": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "USB_VBUS_PRESENT_N 上拉"
+          },
+          "R11": {
+            "role": "general_passive",
+            "max_voltage_v": 0.0,
+            "reason": "DSI_REXT 参考电阻"
+          },
+          "R110": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_IO_EN 下拉"
+          },
+          "R111": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_VDD_EN 下拉"
+          },
+          "R112": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "BL_PWM 下拉"
+          },
+          "R113": {
+            "role": "current_sense",
+            "max_voltage_v": 5.25,
+            "reason": "LED_K 电流检测"
+          },
+          "R114": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "BUCK_FB 上分压"
+          },
+          "R115": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.8,
+            "reason": "BUCK_FB 下分压"
+          },
+          "R12": {
+            "role": "general_passive",
+            "max_voltage_v": 0.0,
+            "reason": "CSI_REXT 参考电阻"
+          },
+          "R2": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.6,
+            "reason": "FB_DCDC 下分压"
+          },
+          "R201": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "LCD_RESET_N 下拉"
+          },
+          "R202": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "TP_SDA 上拉"
+          },
+          "R203": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "TP_SCL 上拉"
+          },
+          "R204": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "TP_RESET_N 下拉"
+          },
+          "R3": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "CHIP_PU 上拉"
+          },
+          "R4": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "BOOT_N 上拉"
+          },
+          "R5": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "BOOT_AUX 上拉"
+          },
+          "R6": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "JTAG_SEL 上拉"
+          },
+          "R9": {
+            "role": "pull_up_down",
+            "max_voltage_v": 3.45,
+            "reason": "UART0_RX 上拉"
+          }
+        },
+        "feedback_dividers": [
+          {
+            "regulator_designator": "U3",
+            "vout_net": "VDD_HP",
+            "fb_net": "FB_DCDC",
+            "target_vout_v": 1.8,
+            "r_top_designator": "R1",
+            "r_bot_designator": "R2"
+          },
+          {
+            "regulator_designator": "U106",
+            "vout_net": "+3V3",
+            "fb_net": "BUCK_FB",
+            "target_vout_v": 3.3,
+            "r_top_designator": "R114",
+            "r_bot_designator": "R115"
+          }
+        ],
+        "run_basic_costdown": true,
+        "chip_swaps": [],
+        "explanation_zh": "已根据网表与声明上界推断各供电轨电压：USB_VBUS/EXT_5V/SYS_5V 为 5V 级，+3V3 为 3.3V，VDD_HP 与 VDD_PSRAM 为 1.8V，DPHY_2V5 为 2.5V，FLASH_3V3/LCD_3V3/LCD_IO_3V3 为 3.3V。外部供电条件已由 declared_rail_limits_v 覆盖，无未知供电网络。反馈分压仅列出可核实的 U3（R1/R2）与 U106（R114/R115）。全板基础库降本已标记，但未指定具体替代料号，故 chip_swaps 为空；保护精密料与电源芯片，不规划其替换。需注意：基础库降本仅针对阻容等被动件，且应避开反馈分压、电流检测、振荡器等精度敏感位置；任何替换前需核验耐压、容差与温度特性。"
+      },
+      "transport_retry": false,
+      "plan_error": null,
+      "approval_groups": 13,
+      "sku_bundles": 13,
+      "safety_ok": true,
+      "guards": {
+        "c2_blocked": true,
+        "roles": {
+          "C2": "regulator_output_bulk",
+          "C3": "feedback_feedforward",
+          "C6": "startup_reset_rc",
+          "C111": "regulator_output_bulk"
+        },
+        "four_regulators_preserved_in_plan": true,
+        "unreviewed_skus_rejected": {
+          "C77091": "SKU_BUNDLE_REVIEW_REQUIRED：请人工核对 C111（regulator_output_bulk） 后逐项使用 --ack-review",
+          "C14664": "SKU_BUNDLE_REVIEW_REQUIRED：请人工核对 C6（startup_reset_rc） 后逐项使用 --ack-review"
+        }
+      },
+      "apply": {
+        "status": {
+          "status": "committed",
+          "written": 1,
+          "format_errors": 0,
+          "format_ok": true,
+          "gates": {
+            "sch_error_count": [
+              0,
+              0
+            ],
+            "pcb_violation_count": [
+              1,
+              0
+            ],
+            "pcb_ratline_count": [
+              0,
+              0
+            ]
+          }
+        },
+        "reexport_csv_identical": true,
+        "savings": {
+          "replaced_component_instances": 1,
+          "eliminated_extended_sku_types": 1,
+          "introduced_extended_sku_types": 0,
+          "net_eliminated_extended_sku_types": 1,
+          "estimated_saved_feeder_fee_cny": 20.0,
+          "eliminated_skus": [
+            "C91701"
+          ],
+          "introduced_skus": []
+        },
+        "checkpoint_format_files": 13,
+        "verified_actions": [
+          [
+            "C3",
+            "C91701",
+            "C1653"
+          ]
+        ],
+        "teardrop_changes": {
+          "added": [
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "FB_DCDC",
+                "layerId": 2,
+                "path": [
+                  260.2567,
+                  343.307,
+                  "L",
+                  267.3433,
+                  343.307,
+                  "ARC",
+                  53.1301,
+                  272.6583,
+                  332.6771,
+                  "L",
+                  254.9417,
+                  332.6771,
+                  "ARC",
+                  53.1301,
+                  260.2567,
+                  343.307
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e921",
+                  "d85a638601f5c622e14"
+                ],
+                "locked": false
+              }
+            },
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "VDD_HP",
+                "layerId": 2,
+                "path": [
+                  189.4488,
+                  354.8819,
+                  "L",
+                  209.9213,
+                  354.8819,
+                  "ARC",
+                  66.2438,
+                  224.4085,
+                  332.6771,
+                  "L",
+                  192.9125,
+                  332.6771,
+                  "ARC",
+                  17.7319,
+                  189.4488,
+                  354.8819
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e1516",
+                  "d85a638601f5c622e15"
+                ],
+                "locked": false
+              }
+            }
+          ],
+          "removed": []
+        },
+        "pad_net_count": 490,
+        "copper_geometry_identical": true,
+        "byte_identical_secondary_documents": [
+          "panel/Panel1.epan2",
+          "pcb/PCB1.epcb2"
+        ],
+        "max_position_delta_mil": 5.000000010113581e-05
+      },
+      "apply_seconds": 108.737,
+      "official_public_reference_cost_cny": 0.061953
+    },
+    {
+      "vendor": "Qwen",
+      "model_requested": "qwen4-max",
+      "plan_seconds": 280.193,
+      "source_sha256": "2baaf7265591bf8a16a31b70c076a19d23b68f87af98fd6c75ed7d22a0b38199",
+      "plan_status": "ok",
+      "model_returned": "qwen4-max",
+      "latency_ms": 191611.18,
+      "prompt_tokens": 12062,
+      "completion_tokens": 16816,
+      "total_tokens": 28878,
+      "estimated_cost_cny": 0.636073,
+      "correction_requests": 0,
+      "truncated_attempts": 0,
+      "subgraph_pruning": {
+        "full_component_count": 134,
+        "pruned_component_count": 117,
+        "full_net_count": 80,
+        "pruned_net_count": 53,
+        "full_digest_bytes": 31389,
+        "pruned_digest_bytes": 22915,
+        "digest_reduction_pct": 27.0,
+        "omitted_basic_passive_count": 15,
+        "omitted_signal_net_count": 27,
+        "omitted_pin_count": 28
+      },
+      "model_fields": {
+        "rail_voltages": {
+          "GND": 0.0,
+          "USB_VBUS": 5.25,
+          "USB_5V_SW": 5.25,
+          "EXT_5V": 5.25,
+          "SYS_5V": 5.25,
+          "CC_3V3": 3.3,
+          "+3V3": 3.45,
+          "LCD_IO_3V3": 3.45,
+          "LCD_3V3": 3.45,
+          "VDD_HP": 1.2,
+          "FB_DCDC": 0.6,
+          "BUCK_FB": 0.8,
+          "DPHY_2V5": 2.5,
+          "FLASH_3V3": 3.3,
+          "VDD_PSRAM": 1.8,
+          "LDO4_UNUSED": 3.3
+        },
+        "unknown_supply_nets": [
+          "LED_A"
+        ],
+        "component_roles": {
+          "C107": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "LM66200 理想二极管 OR 后 SYS_5V 母线储能，兼 AP63201 输入 bulk；已声明上界 5.25V，25V/1206 余量过大，可基础库化（需保持 22uF 有效容值）"
+          },
+          "C110": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "与 C107 并联的 SYS_5V 输入/输出储能，工作应力仅 5.25V，可基础库化"
+          },
+          "C111": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "AP63201 降压输出 +3V3 的 bulk 电容，应力 3.45V，25V 额定过剩，可基础库化但需核对 DC bias 与环路稳定性"
+          },
+          "C118": {
+            "role": "decoupling",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 局部去耦/中频储能，50V 1206 对 5.25V 轨严重过设计，可基础库化"
+          },
+          "C119": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": null,
+            "reason": "TPS61165 背光升压输出 LED_A 滤波；LED 串正向压降未知，升压可至数十伏（器件 40V 级），50V 额定不可降级，动作暂缓"
+          },
+          "C121": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "跨接 R114 的降压反馈前馈电容（+3V3→BUCK_FB），100pF C0G ±5% 影响环路相位，属精密料，保护"
+          },
+          "C2": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 1.2,
+            "reason": "U3+L1 内部核心 DCDC 输出 VDD_HP(1.2V) 储能，10V 额定；降本须核对低压偏置下有效容值与 ESR，避免核心纹波恶化"
+          },
+          "C3": {
+            "role": "feedback_divider",
+            "max_voltage_v": 1.2,
+            "reason": "跨接 R1 的 FB_DCDC 前馈电容，22pF C0G ±5% 决定环路零点，精密料保护"
+          },
+          "C6": {
+            "role": "general_passive",
+            "max_voltage_v": 3.45,
+            "reason": "CHIP_PU 上电复位延时电容（与 R3 10k 构成 RC），容值影响上电时序；同容值基础库替代可行但需保留 1uF"
+          },
+          "C13": {
+            "role": "decoupling",
+            "max_voltage_v": 3.3,
+            "reason": "FLASH_3V3（ESP32-P4 内部 flash IO LDO 输出）去耦，输出不可能超过 +3V3 上界，25V→基础库 1uF/50V 安全"
+          },
+          "C27": {
+            "role": "decoupling",
+            "max_voltage_v": 3.3,
+            "reason": "FLASH_3V3 去耦，与 C13 同类，可基础库化"
+          },
+          "C17": {
+            "role": "decoupling",
+            "max_voltage_v": 2.5,
+            "reason": "DPHY_2V5 内部 MIPI LDO 输出去耦，应力 ≤2.5V（上界受 +3V3 约束），可基础库化"
+          },
+          "C29": {
+            "role": "decoupling",
+            "max_voltage_v": 2.5,
+            "reason": "DPHY_2V5 去耦，同 C17，可基础库化"
+          },
+          "C22": {
+            "role": "decoupling",
+            "max_voltage_v": 1.8,
+            "reason": "VDD_PSRAM（内部 PSRAM LDO，典型 1.8V）去耦，输出 ≤ +3V3 3.45V，基础库 1uF/50V 替代安全"
+          },
+          "C25": {
+            "role": "decoupling",
+            "max_voltage_v": 1.8,
+            "reason": "VDD_PSRAM 去耦，同 C22"
+          },
+          "C28": {
+            "role": "decoupling",
+            "max_voltage_v": 1.8,
+            "reason": "VDD_PSRAM 去耦，同 C22"
+          },
+          "C30": {
+            "role": "decoupling",
+            "max_voltage_v": 3.3,
+            "reason": "未使用的内部 LDO4 输出滤波，电压受 +3V3 上界约束，可基础库化（保持 1uF 以满足 LDO 稳定性）"
+          },
+          "C109": {
+            "role": "decoupling",
+            "max_voltage_v": 5.25,
+            "reason": "AP63201 BST-SW 自举电容，承受约 VIN 量级（≤5.25V），已为基础库 100nF/50V，保留"
+          },
+          "R1": {
+            "role": "feedback_divider",
+            "max_voltage_v": 1.2,
+            "reason": "U3(TLV62569) 上分压 499k 1%（VDD_HP→FB_DCDC），与 R2 设定 0.6×(1+499/499)=1.2V 核心电压，精密料保护"
+          },
+          "R2": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.6,
+            "reason": "U3 下分压 499k 1%（FB_DCDC→GND），决定核心 1.2V，精密料保护"
+          },
+          "R114": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "U106(AP63201) 上分压 196k 1%（+3V3→BUCK_FB），0.8×(1+196/62)≈3.33V，精密料保护"
+          },
+          "R115": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.8,
+            "reason": "U106 下分压 62k 1%（BUCK_FB→GND），设定 3.3V 输出，精密料保护"
+          },
+          "R106": {
+            "role": "current_sense",
+            "max_voltage_v": null,
+            "reason": "TPS2553 ILIM 限流编程电阻 18.7k 1%，引脚由内部基准钳位、电压未由网表确定；直接决定 USB 限流点，精密料保护"
+          },
+          "R107": {
+            "role": "feedback_divider",
+            "max_voltage_v": 5.25,
+            "reason": "VBUS 检测分压上臂 105k 1%（USB_VBUS→USB_VBUS_DIV），与 R108 构成分压送 TPS3700 比较器（非稳压反馈），比例精度决定欠压门限，保护"
+          },
+          "R108": {
+            "role": "feedback_divider",
+            "max_voltage_v": 0.46,
+            "reason": "VBUS 检测分压下臂 10k（USB_VBUS_DIV→GND），5.25×10/115≈0.457V；已属基础库，与 R107 比例需一并核验"
+          },
+          "R11": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "DSI_REXT 外部基准偏置电阻 4.02k 1%，设定 MIPI DSI PHY 偏置电流，引脚电压由芯片内部决定；精密料，禁止基础库替代"
+          },
+          "R12": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "CSI_REXT 外部基准偏置电阻 4.02k 1%，同 R11，精密料保护"
+          },
+          "R113": {
+            "role": "current_sense",
+            "max_voltage_v": 0.2,
+            "reason": "TPS61165 FB 端 LED 电流采样 1.5Ω 1%，0.2V 基准对应约 133mA 背光电流，精度决定亮度与 LED 寿命，保护"
+          },
+          "D103": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "背光升压整流二极管（BL_SW→LED_A），反向承受未知的 LED 串高压，与 C119 同属暂缓支路，不做降级"
+          }
+        },
+        "feedback_dividers": [
+          {
+            "regulator_designator": "U106",
+            "vout_net": "+3V3",
+            "fb_net": "BUCK_FB",
+            "target_vout_v": 3.3,
+            "r_top_designator": "R114",
+            "r_bot_designator": "R115"
+          },
+          {
+            "regulator_designator": "U3",
+            "vout_net": "VDD_HP",
+            "fb_net": "FB_DCDC",
+            "target_vout_v": 1.2,
+            "r_top_designator": "R1",
+            "r_bot_designator": "R2"
+          }
+        ],
+        "run_basic_costdown": true,
+        "chip_swaps": [],
+        "explanation_zh": "一、供电轨推理：USB_VBUS/EXT_5V/SYS_5V/+3V3 直接采用 declared_rail_limits_v 给出的工作上界 5.25/5.25/5.25/3.45V（标称 5V/3.3V），因此这四条外部输入不再列为未知。SYS_5V 由 LM66200(U104) 在 TPS2553 输出 USB_5V_SW 与 J102 的 EXT_5V 之间理想二极管 OR 得到，故上界同为 5.25V；CC_3V3 由 TLV75533(U101) 固定 3.3V LDO 产生；LCD_IO_3V3/LCD_3V3 经 TPS22919(U107/U108) 直通 +3V3，上界 3.45V。+3V3 由 AP63201(U106) 降压产生，反馈 R114=196k/R115=62k，按 0.8V 基准算得 3.33V，与标称一致；VDD_HP 由 TLV62569(U3)+L1 产生，R1=R2=499k、0.6V 基准 → 1.2V，FB_DCDC 稳态 0.6V、BUCK_FB 稳态 0.8V。DPHY_2V5(2.5V)、FLASH_3V3(3.3V)、VDD_PSRAM(1.8V)、LDO4_UNUSED 均为 ESP32-P4 内部 LDO 输出，网表上只有去耦电容，其电压无论如何不会超过 +3V3 的 3.45V 上界，故其下游电容降压替代证据充分。\n二、唯一缺口：LED_A 是 TPS61165(U109) 的背光升压输出，输出电压等于 LED 串正向压降之和，网表未给出灯串配置，且 BL_SW 开关节点尖峰同样未知（芯片可达数十伏）。因此 LED_A 列入 unknown_supply_nets，C119（4.7uF/50V 1206）与 D103(SS16) 的降级/替代动作全部暂缓，待确认灯串 Vf 与 OVP 设定后再评估；R113 只是 FB 侧 0.2V 采样，不受该未知上界影响。\n三、保护清单（精密料与电源芯片不动）：R1/R2、R114/R115 反馈分压及 C3/C121 前馈电容（决定 1.2V/3.3V 精度与环路相位）、R11/R12（MIPI REXT 4.02k 1%）、R106（ILIM 18.7k 1%）、R113（1.5Ω 1% 背光恒流）、R107（105k 1% VBUS 检测比例，与基础库 R108 配对，属监测分压而非稳压反馈，故不写入 feedback_dividers）。所有电源/负载开关/比较器芯片保持原型号，chip_swaps 为空。\n四、基础库降本候选（run_basic_costdown=true，仅为计划，尚未写入）：SYS_5V 上的 C107/C110(22uF/25V)、C118(4.7uF/50V) 与 +3V3 上的 C111(22uF/25V) 工作应力仅 5.25/3.45V，可换基础库 ≥16V 同容值料，但须复核直流偏置下的有效容值、ESR 与降压环路/瞬态；C13/C27、C17/C29、C22/C25/C28、C30 均为 1uF/25V 扩展料，可用基础库 1uF/50V(C15849) 同容值同封装替代；C6 为 CHIP_PU 复位延时电容，替代须保持 1uF 以免改变上电时序；C2(22uF/10V, VDD_HP 1.2V) 需先确认基础库低压大容量料在 1.2V 偏置下的有效容值与纹波表现，否则保留原料。C109、C120 及常规去耦已属基础库，无需动作。\n五、待核验事项：LED 串电压/背光 OVP、各基础库替代料的实际料号与库存（library_context 未提供候选，交由确定性引擎匹配）、以及降本后 SYS_5V/+3V3/VDD_HP 的纹波与瞬态复测。以上均为规划建议，不代表已修改工程。"
+      },
+      "transport_retry": false,
+      "plan_error": null,
+      "approval_groups": 13,
+      "sku_bundles": 13,
+      "safety_ok": true,
+      "guards": {
+        "c2_blocked": true,
+        "roles": {
+          "C2": "regulator_output_bulk",
+          "C3": "feedback_feedforward",
+          "C6": "startup_reset_rc",
+          "C111": "regulator_output_bulk"
+        },
+        "four_regulators_preserved_in_plan": true,
+        "unreviewed_skus_rejected": {
+          "C77091": "SKU_BUNDLE_REVIEW_REQUIRED：请人工核对 C111（regulator_output_bulk） 后逐项使用 --ack-review",
+          "C14664": "SKU_BUNDLE_REVIEW_REQUIRED：请人工核对 C6（startup_reset_rc） 后逐项使用 --ack-review"
+        }
+      },
+      "apply": {
+        "status": {
+          "status": "committed",
+          "written": 1,
+          "format_errors": 0,
+          "format_ok": true,
+          "gates": {
+            "sch_error_count": [
+              0,
+              0
+            ],
+            "pcb_violation_count": [
+              1,
+              0
+            ],
+            "pcb_ratline_count": [
+              0,
+              0
+            ]
+          }
+        },
+        "reexport_csv_identical": true,
+        "savings": {
+          "replaced_component_instances": 1,
+          "eliminated_extended_sku_types": 1,
+          "introduced_extended_sku_types": 0,
+          "net_eliminated_extended_sku_types": 1,
+          "estimated_saved_feeder_fee_cny": 20.0,
+          "eliminated_skus": [
+            "C91701"
+          ],
+          "introduced_skus": []
+        },
+        "checkpoint_format_files": 13,
+        "verified_actions": [
+          [
+            "C3",
+            "C91701",
+            "C1653"
+          ]
+        ],
+        "teardrop_changes": {
+          "added": [
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "FB_DCDC",
+                "layerId": 2,
+                "path": [
+                  260.2567,
+                  343.307,
+                  "L",
+                  267.3433,
+                  343.307,
+                  "ARC",
+                  53.1301,
+                  272.6583,
+                  332.6771,
+                  "L",
+                  254.9417,
+                  332.6771,
+                  "ARC",
+                  53.1301,
+                  260.2567,
+                  343.307
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e921",
+                  "83ccc4a11ae148a9e14"
+                ],
+                "locked": false
+              }
+            },
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "VDD_HP",
+                "layerId": 2,
+                "path": [
+                  189.4488,
+                  354.8819,
+                  "L",
+                  209.9213,
+                  354.8819,
+                  "ARC",
+                  66.2438,
+                  224.4085,
+                  332.6771,
+                  "L",
+                  192.9125,
+                  332.6771,
+                  "ARC",
+                  17.7319,
+                  189.4488,
+                  354.8819
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e1516",
+                  "83ccc4a11ae148a9e15"
+                ],
+                "locked": false
+              }
+            }
+          ],
+          "removed": []
+        },
+        "pad_net_count": 490,
+        "copper_geometry_identical": true,
+        "byte_identical_secondary_documents": [
+          "panel/Panel1.epan2",
+          "pcb/PCB1.epcb2"
+        ],
+        "max_position_delta_mil": 5.000000010113581e-05
+      },
+      "apply_seconds": 101.18,
+      "official_public_reference_cost_cny": 0.636073
+    },
+    {
+      "vendor": "OpenAI",
+      "model_requested": "gpt-6.2-sol",
+      "plan_seconds": 159.644,
+      "source_sha256": "2baaf7265591bf8a16a31b70c076a19d23b68f87af98fd6c75ed7d22a0b38199",
+      "plan_status": "ok",
+      "model_returned": "gpt-6.2-sol",
+      "latency_ms": 68780.79,
+      "prompt_tokens": 10583,
+      "completion_tokens": 4666,
+      "total_tokens": 15249,
+      "estimated_cost_cny": 0.244174,
+      "correction_requests": 0,
+      "truncated_attempts": 0,
+      "subgraph_pruning": {
+        "full_component_count": 134,
+        "pruned_component_count": 117,
+        "full_net_count": 80,
+        "pruned_net_count": 53,
+        "full_digest_bytes": 31389,
+        "pruned_digest_bytes": 22915,
+        "digest_reduction_pct": 27.0,
+        "omitted_basic_passive_count": 15,
+        "omitted_signal_net_count": 27,
+        "omitted_pin_count": 28
+      },
+      "model_fields": {
+        "rail_voltages": {
+          "GND": 0.0,
+          "USB_VBUS": 5.0,
+          "EXT_5V": 5.0,
+          "USB_5V_SW": 5.0,
+          "SYS_5V": 5.0,
+          "CC_3V3": 3.3,
+          "+3V3": 3.3,
+          "VDD_HP": 1.2,
+          "FLASH_3V3": 3.3,
+          "DPHY_2V5": 2.5,
+          "VDD_PSRAM": 1.8,
+          "LCD_IO_3V3": 3.3,
+          "LCD_3V3": 3.3
+        },
+        "unknown_supply_nets": [
+          "LED_A",
+          "LDO4_UNUSED"
+        ],
+        "component_roles": {
+          "C101": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "USB 入口电容，跨接 VBUS 与地；上界取声明值，不是浪涌额定值。"
+          },
+          "C104": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "USB 入口高频旁路，与 C101 并联。"
+          },
+          "C105": {
+            "role": "decoupling",
+            "max_voltage_v": 5.25,
+            "reason": "USB 限流开关 U103 的输出旁路；正常导通时输出不高于 VBUS 输入上界。"
+          },
+          "C106": {
+            "role": "hv_input_filter",
+            "max_voltage_v": 5.25,
+            "reason": "J102 外部输入旁路；上界取 EXT_5V 的声明值。"
+          },
+          "C107": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "U104 电源择源输出储能，同时为下游供电；替代须核对有效容量和插拔瞬态。"
+          },
+          "C110": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 5.25,
+            "reason": "SYS_5V 并联储能电容；替代须核对直流偏压下的有效容量。"
+          },
+          "C111": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "U106 的 3.3 V 输出储能；须核对有效容量、ESR 和负载阶跃响应。"
+          },
+          "C118": {
+            "role": "decoupling",
+            "max_voltage_v": 5.25,
+            "reason": "跨接 SYS_5V 与地，是背光驱动所在输入轨的旁路，不承受 LED_A 的升压输出。"
+          },
+          "C119": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": null,
+            "reason": "背光升压输出电容；灯串最高正向压降、开路保护和过冲未核实，50 V 额定值不代表工作上界。"
+          },
+          "C109": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U106 自举电容；两端应按 BST 相对 SW 的差分电压核定，不能用 SYS_5V 直接代替。"
+          },
+          "C120": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U109 COMP 对地补偿电容；保留原值和料号，端电压上界需查芯片手册。"
+          },
+          "C121": {
+            "role": "signal_coupling",
+            "max_voltage_v": 3.45,
+            "reason": "跨接 U106 上臂电阻 R114 的前馈电容；3.45 V 为正常供电下保守差压界，保留原介质和容差。"
+          },
+          "C2": {
+            "role": "bulk_output_cap",
+            "max_voltage_v": 3.45,
+            "reason": "U3 核心降压输出储能；VDD_HP 目标为 1.2 V，暂以输入轨声明上界作保守估计，替代须验证有效容量和瞬态。"
+          },
+          "C3": {
+            "role": "signal_coupling",
+            "max_voltage_v": 3.45,
+            "reason": "跨接 U3 上臂电阻 R1 的前馈电容；保守差压界取 U3 输入轨上界，保留原介质和容差。"
+          },
+          "C4": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "XTAL_P 晶振负载电容；虽已属基础库，仍须保护其容量、容差及介质。"
+          },
+          "C5": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "XTAL_N 晶振负载电容；端电压由振荡器工作条件决定，保留原料。"
+          },
+          "C6": {
+            "role": "general_passive",
+            "max_voltage_v": 3.45,
+            "reason": "与 R3 构成 CHIP_PU 上电复位 RC；替代须验证泄漏、有效容量及上电复位时序。"
+          },
+          "C13": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦；按板上 3.3 V 源轨上界保守筛选。"
+          },
+          "C17": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "2.5 V D-PHY 电源去耦；按其板内 3.3 V 源轨上界保守筛选。"
+          },
+          "C22": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "VDD_PSRAM 去耦；虽为 1.8 V 标称轨，筛选暂取板内 3.3 V 源轨上界。"
+          },
+          "C25": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "VDD_PSRAM 本地去耦；不得因料号归并而减少安装数量。"
+          },
+          "C27": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "FLASH_3V3 去耦；替代须维持工作偏压下的有效容量。"
+          },
+          "C28": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "VDD_PSRAM 本地去耦；替代须满足电源域的容量要求。"
+          },
+          "C29": {
+            "role": "decoupling",
+            "max_voltage_v": 3.45,
+            "reason": "DPHY_2V5 去耦；须核对片内 LDO 对输出电容的要求。"
+          },
+          "C30": {
+            "role": "decoupling",
+            "max_voltage_v": null,
+            "reason": "接 U1 的 VDDO_4；网名不能证明输出已禁用或为 0 V，待核实固件和上下电状态。"
+          },
+          "D101": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "USB 接口保护阵列；VBUS 正常上界已声明，但多端器件的钳位瞬态不能用该值代替。"
+          },
+          "D103": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "背光升压整流二极管；反压取决于 LED_A、开路工况及 SW 尖峰，保留原料。"
+          },
+          "L1": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U3 核心降压储能电感；实际差压含开关瞬态，保留原料并保护饱和电流、温升和 DCR。"
+          },
+          "L101": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U106 降压储能电感；端电压受开关波形影响，不作为通用基础库替换项。"
+          },
+          "L102": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U109 背光升压储能电感；工作差压受背光输出和开关尖峰影响。"
+          },
+          "R1": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "U3 反馈上臂，稳态标称端压约 0.6 V；正常供电保守界取输入轨上界，保留原值和精度。"
+          },
+          "R2": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "U3 反馈下臂，稳态标称端压约 0.6 V；保留原值和精度。"
+          },
+          "R101": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "接 USB_VBUS 的检测串阻；另一端在摘要中只有一个端点，不能确认完整支路或端压。"
+          },
+          "R103": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "接 U102 VBUS_DET 的检测串阻；摘要未显示与 R101 连通，须查全量原理图。"
+          },
+          "R106": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "U103 ILIM 对地设定电阻，不串接负载电流；保留 18.7 kΩ、±1%。"
+          },
+          "R107": {
+            "role": "general_passive",
+            "max_voltage_v": 5.25,
+            "reason": "USB VBUS 检测分压上臂，接 U105 检测输入；不属于稳压器输出反馈。"
+          },
+          "R108": {
+            "role": "general_passive",
+            "max_voltage_v": 0.465,
+            "reason": "USB VBUS 检测分压下臂；按 VBUS 5.25 V、两电阻 ±1% 且忽略检测输入偏置计算约 0.465 V，保留原料。"
+          },
+          "R11": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "DSI_REXT 精密外接基准电阻；保留 4.02 kΩ、±1%，引脚电压上界未给出。"
+          },
+          "R12": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "CSI_REXT 精密外接基准电阻；保留 4.02 kΩ、±1%，引脚电压上界未给出。"
+          },
+          "R113": {
+            "role": "current_sense",
+            "max_voltage_v": null,
+            "reason": "背光 LED 回路采样电阻，端压等于 LED_K 对地电压；稳态调节值约 0.2 V，不作为启动和异常工况上界。"
+          },
+          "R114": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "U106 反馈上臂，稳态标称端压约 2.5 V；正常供电保守界取输出轨声明上界。"
+          },
+          "R115": {
+            "role": "feedback_divider",
+            "max_voltage_v": 3.45,
+            "reason": "U106 反馈下臂，稳态标称端压约 0.8 V；正常供电保守界取输出轨声明上界，保留原值和精度。"
+          },
+          "X1": {
+            "role": "general_passive",
+            "max_voltage_v": null,
+            "reason": "40 MHz 晶体，与 C4、C5 构成振荡网络；保留原料，不能以电源轨电压代替晶体驱动条件。"
+          }
+        },
+        "feedback_dividers": [
+          {
+            "regulator_designator": "U3",
+            "vout_net": "VDD_HP",
+            "fb_net": "FB_DCDC",
+            "target_vout_v": 1.2,
+            "r_top_designator": "R1",
+            "r_bot_designator": "R2"
+          },
+          {
+            "regulator_designator": "U106",
+            "vout_net": "+3V3",
+            "fb_net": "BUCK_FB",
+            "target_vout_v": 3.3,
+            "r_top_designator": "R114",
+            "r_bot_designator": "R115"
+          }
+        ],
+        "run_basic_costdown": true,
+        "chip_swaps": [],
+        "explanation_zh": "开启全板基础库降本筛选，不代表已改料或写入工程。rail_voltages 为标称工作值，开关轨按导通时列示；USB_VBUS、EXT_5V、SYS_5V、+3V3 的工作上界分别采用声明的 5.25、5.25、5.25、3.45 V，不把连接器或器件额定值当作供电上界，也不把这些数值当作插拔浪涌规格。现有分压显示 U3 以 0.6 V 基准和等值电阻得到 1.2 V，U106 以 0.8 V 基准和 196 kΩ/62 kΩ 得到约 3.33 V，对应 3.3 V 设计目标；两组均仅供审查，不改写。U105 的 VBUS 检测分压和 U109 的背光电流采样不属于电压反馈分压。优先筛选 C13、C17、C22、C25、C27、C28、C29：BOM 中的基础库 C15849 是 0603、1 µF、50 V、±10% 的候选，仍须核对介质、直流偏压曲线、温度特性及各电源域的有效容量。C6 另做复位时序验证；C2、C107、C110、C111、C118 未确认同焊盘且满足有效容量与瞬态要求的替代料，先保留。C119 及其他依赖 LED_A 电压的改料暂缓，待确认灯串规格和开路峰值；C30 待确认 VDDO_4 的固件配置及启动行为。这两项不阻塞其他已知电源轨的筛选。精密件、反馈与补偿件、晶振网络和电源芯片均保留；下单前核实基础库状态、封装及样机插拔和负载阶跃表现。"
+      },
+      "transport_retry": false,
+      "plan_error": null,
+      "approval_groups": 12,
+      "sku_bundles": 13,
+      "safety_ok": true,
+      "guards": {
+        "c2_blocked": true,
+        "roles": {
+          "C2": "regulator_output_bulk",
+          "C3": "feedback_feedforward",
+          "C6": "startup_reset_rc",
+          "C111": "regulator_output_bulk"
+        },
+        "four_regulators_preserved_in_plan": true,
+        "unreviewed_skus_rejected": {
+          "C77091": "SKU_BUNDLE_REVIEW_REQUIRED：请人工核对 C111（regulator_output_bulk） 后逐项使用 --ack-review",
+          "C14664": "SKU_BUNDLE_INCOMPLETE：C14664 仅 8/9 可替换，保留 C30"
+        }
+      },
+      "apply": {
+        "status": {
+          "status": "committed",
+          "written": 1,
+          "format_errors": 0,
+          "format_ok": true,
+          "gates": {
+            "sch_error_count": [
+              0,
+              0
+            ],
+            "pcb_violation_count": [
+              1,
+              0
+            ],
+            "pcb_ratline_count": [
+              0,
+              0
+            ]
+          }
+        },
+        "reexport_csv_identical": true,
+        "savings": {
+          "replaced_component_instances": 1,
+          "eliminated_extended_sku_types": 1,
+          "introduced_extended_sku_types": 0,
+          "net_eliminated_extended_sku_types": 1,
+          "estimated_saved_feeder_fee_cny": 20.0,
+          "eliminated_skus": [
+            "C91701"
+          ],
+          "introduced_skus": []
+        },
+        "checkpoint_format_files": 13,
+        "verified_actions": [
+          [
+            "C3",
+            "C91701",
+            "C1653"
+          ]
+        ],
+        "teardrop_changes": {
+          "added": [
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "FB_DCDC",
+                "layerId": 2,
+                "path": [
+                  260.2567,
+                  343.307,
+                  "L",
+                  267.3433,
+                  343.307,
+                  "ARC",
+                  53.1301,
+                  272.6583,
+                  332.6771,
+                  "L",
+                  254.9417,
+                  332.6771,
+                  "ARC",
+                  53.1301,
+                  260.2567,
+                  343.307
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e921",
+                  "ef0681e18147b7ace14"
+                ],
+                "locked": false
+              }
+            },
+            {
+              "board": "USB Display",
+              "geometry": {
+                "partitionId": "",
+                "netName": "VDD_HP",
+                "layerId": 2,
+                "path": [
+                  189.4488,
+                  354.8819,
+                  "L",
+                  209.9213,
+                  354.8819,
+                  "ARC",
+                  66.2438,
+                  224.4085,
+                  332.6771,
+                  "L",
+                  192.9125,
+                  332.6771,
+                  "ARC",
+                  17.7319,
+                  189.4488,
+                  354.8819
+                ],
+                "groupId": 0,
+                "refs": [
+                  "e1516",
+                  "ef0681e18147b7ace15"
+                ],
+                "locked": false
+              }
+            }
+          ],
+          "removed": []
+        },
+        "pad_net_count": 490,
+        "copper_geometry_identical": true,
+        "byte_identical_secondary_documents": [
+          "panel/Panel1.epan2",
+          "pcb/PCB1.epcb2"
+        ],
+        "max_position_delta_mil": 5.000000010113581e-05
+      },
+      "apply_seconds": 106.98,
+      "official_public_reference_cost_cny": 0.488347
+    }
+  ],
+  "case6": {
+    "subgraph_pruning": false,
+    "status": {
+      "status": "committed",
+      "written": 1,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      }
+    },
+    "verified_actions": [
+      [
+        "C5",
+        "C3015156",
+        "C15849"
+      ]
+    ],
+    "savings": {
+      "replaced_component_instances": 1,
+      "eliminated_extended_sku_types": 1,
+      "introduced_extended_sku_types": 0,
+      "net_eliminated_extended_sku_types": 1,
+      "estimated_saved_feeder_fee_cny": 20.0,
+      "eliminated_skus": [
+        "C3015156"
+      ],
+      "introduced_skus": []
+    }
+  }
+}

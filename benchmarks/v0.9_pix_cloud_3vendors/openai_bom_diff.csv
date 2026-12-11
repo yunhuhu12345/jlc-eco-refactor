@@ -1,0 +1,2 @@
+﻿schematic_name,page_name,designator,group_id,approval_source,old_lcsc_id,old_part_class,old_value,old_voltage,new_lcsc_id,new_part_class,new_value,new_voltage,qty,sku_fee_impact,readback_status,reason,run_status,eliminated_extended_sku_types,introduced_extended_sku_types,net_eliminated_extended_sku_types,estimated_saved_feeder_fee_cny
+USB Display,05 Core and decoupling,C3,basic-C3,cli_only_sku:C91701,C91701,Extended Part,22pF,50V,C1653,Basic Part,22pF,50V,1,20.0,verified,识别所在电源轨 5V (要求耐压 >= 9V)，匹配同封装 50V 嘉立创基础库,committed,1,0,1,20.0

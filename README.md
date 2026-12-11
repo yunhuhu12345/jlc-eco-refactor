@@ -53,6 +53,10 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
+### v0.9.0 百件级工程的云端输入裁剪
+
+器件超过 30 件时，云端规划自动聚焦供电、基础库候选、反馈与保护支路。保留相关连接器和物理引脚，将无关引脚与数字网络折叠为计数。Pix 的摘要从 31,389 字节缩到 22,915 字节，保留 117/134 个器件和 53/80 个网络。审批、同 SKU 算费和 EDA 写入继续使用完整工程。模型中断或达到输出上限时，路由器记录结束原因，并按结构化纠错上限要求重新输出。 [三家云端与实板证据](./benchmarks/report_v0.9_cloud_6layer_pix.md)
+
 ### v0.8.0 按扩展库 SKU 审批与安全复核
 
 - 用审批预览查看同一扩展 SKU 在板上的全部实例。只有替换完整、人工复核齐备时，才可以用重复的 `--only-sku C编号` 确认整包。用 `--only-group` 继续逐颗批准。两种精确模式均忽略审批文件中的旧批准。
@@ -95,7 +99,7 @@ jlc-eco refactor .jlc_backups/buck_copy --swap-chip U1:C88474 --datasheet chip.p
 
 `--datasheet` 支持本地 PDF、文本及 Markdown。`pip install ".[pdf]"` 可启用 pypdf，核心安装保留零强制依赖。内置提取器支持普通 FlateDecode 文本流。扫描件或需要字体映射还原的复杂 PDF 可先准备可搜索文本。`--fetch-datasheet` 可读取系统库公开 PDF 直链，遇到限流或 HTML 页面会保留结构化库属性并提示本地手册。
 
-云端结构化输出最多纠错两次。审计日志汇总初始请求和纠错请求的输入、输出与总 token，并按公开常规单价及固定 7.20 CNY/USD 计算六位小数的参考费用。未知型号、用量缺失和宿主直驱的费用字段为 `null`。DeepSeek 参考取峰时未缓存单价，其他支持型号取普通文本请求单价。 [OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [xAI](https://docs.x.ai/developers/pricing)
+云端结构化输出最多纠错两次。审计日志汇总初始请求和纠错请求的输入、输出与总 token，并按该软件版本的内置参考单价及固定 7.20 CNY/USD 计算六位小数的费用估算。未知型号、用量缺失和宿主直驱的费用字段为 `null`。DeepSeek 参考取峰时未缓存单价，其他支持型号取普通文本请求单价。 [OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Qwen（中国北京）](https://www.alibabacloud.com/help/en/model-studio/model-pricing) · [xAI](https://docs.x.ai/developers/pricing)
 
 ### 离线 HTML 审计与兼容看板
 

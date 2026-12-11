@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pix-esp32-p4 · 工程审批预览</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f6fa; --surface: #fff; --ink: #17293b; --muted: #4e6174;
+  --line: #dce5ee; --accent: #005e61; --navy: #102841;
+  --good: #116047; --good-bg: #e5f5ee;
+  --warn: #785025; --warn-bg: #fff2df;
+  --bad: #9a312b; --bad-bg: #fcebe7;
+  font: 15px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: min(100% - 72px, 1320px); margin-inline: auto; }
+.hero { background: var(--navy); color: #fff; border-bottom: 4px solid #289697; }
+.hero .wrap { padding: 38px 0 34px; }
+.hero a { color: #c9ece8; }
+.hero p { margin: 0; }
+.hero .sub { color: #c5d5e3; margin-top: 5px; overflow-wrap: anywhere; }
+.eyebrow { display: block; color: #b0dada; font-weight: 650; font-size: .85rem; letter-spacing: .13em; }
+.hero .label:not(.good):not(.warn):not(.bad) { border: 1px solid #778b9c; background: transparent; color: #e7f6f6; }
+.hero-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: clamp(1.85rem, 4vw, 3.1rem); line-height: 1.18; margin: .17em 0; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: 1.38rem; line-height: 1.35; margin: 0 0 15px; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+main.wrap { margin-block: 28px 60px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.kpi { padding: 17px 19px; }
+.kpi h2 { font-size: .93rem; margin: 0 0 7px; color: var(--muted); }
+.number { font-size: clamp(1.7rem, 3vw, 2.65rem); font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.currency { color: var(--accent); }
+.caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
+.panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
+.intent { border-left: 4px solid #168687; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; }
+.gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.gates .label { font-size: .75rem; width: 100%; justify-content: space-between; }
+.label { display: inline-flex; align-items: center; gap: .45em; padding: 2px 8px; border-radius: 6px;
+  color: #344c65; background: #eaf0f7; font-size: .82rem; font-weight: 650; }
+.good { color: var(--good); background: var(--good-bg); }
+.warn { color: var(--warn); background: var(--warn-bg); }
+.bad { color: var(--bad); background: var(--bad-bg); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { background: #edf3f8; color: #364e68; font-size: .83rem; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fafd; }
+td:first-child { font-weight: 630; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.material { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 142px; }
+.secondary { display: block; color: var(--muted); font-size: .85rem; }
+.risks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.risks li { border-left: 3px solid #b65a35; background: #fff9f3; border-radius: 4px; padding: 10px 12px; }
+.risks p { margin: 4px 0; }
+.risk-code { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.meta { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.meta div { min-width: 0; }
+.meta dt { color: var(--muted); font-size: .84rem; font-weight: 640; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.progress { width: 100%; height: 9px; margin-top: 10px; accent-color: #147f7f; }
+.matrix { min-width: 880px; }
+.matrix td:first-child { min-width: 98px; white-space: nowrap; }
+.evidence { min-width: 105px; display: flex; flex-wrap: wrap; gap: .25em .8em; }
+.note { padding: 11px 13px; margin-top: 15px; border-left: 3px solid #b47131; background: #fff8ed; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) {
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .hero .wrap { padding: 24px 0; }
+  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 14px; }
+  .report-table { min-width: 620px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { font-size: 9.5pt; }
+  body, .hero { background: #fff; color: #111; }
+  .hero .sub, .eyebrow, .hero .label, .hero a { color: #263c4a; }
+  .hero { border-bottom: 1px solid #999; }
+  .hero .wrap { padding: 0 0 12pt; }
+  .wrap { width: 100%; }
+  main.wrap { margin: 12pt 0 0; }
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; }
+  table, .matrix, .report-table, .matrix td:first-child { min-width: 0; }
+  .matrix td:first-child { white-space: normal; }
+  .kpi, .intent, tr, .risks li, .meta div, .note { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  th, td { padding: 5px 6px; }
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><h1>pix-esp32-p4 · 工程审批预览</h1></div></header>
+<main class="wrap">
+<p>整单预计净省 <strong>¥60.00</strong>。扩展 SKU 消除 3 / 新增 0 / 净减少 3。整单金额包含待复核候选。批准多组可重复传 --only-group，批准多包可重复传 --only-sku。</p>
+<p>工程 SHA-256 <code>2baaf7265591bf8a16a31b70c076a19d23b68f87af98fd6c75ed7d22a0b38199</code></p>
+<section class="panel"><h2>云端模型输入裁剪</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">指标</th><th scope="col">全板</th><th scope="col">送审子图</th></tr></thead><tbody>
+<tr><td>器件</td><td>134</td><td>117</td></tr>
+<tr><td>网络</td><td>80</td><td>53</td></tr>
+<tr><td>摘要字节</td><td>31389</td><td>22915</td></tr>
+</tbody></table></div><p>审批、算费和写入核验使用完整工程。</p>
+</section>
+<section class="panel"><h2>原扩展库 SKU 省费包</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">原料号</th><th scope="col">已核验 / 总实例</th><th scope="col">整包估算</th><th scope="col">保护与复核</th><th scope="col">审批</th></tr></thead><tbody>
+<tr><td>C14664</td><td>8/9</td><td>待复核 1/9，确认后预计净省 ¥20.00</td><td>C6（核对启动和复位时序、容差及实际充放电时间。）</td><td>待逐项核验后使用 --ack-review</td></tr>
+<tr><td>C14665</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>C121（DERATING_UNAVAILABLE: C121 (100pF, 0603) 位于 3.45V 供电轨，安全降额要求额定耐压 &gt;= 6.45V，但立创 SMT 基础库无同封装合规物料。）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C16840</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R107（SUPPLY_BOUND_MISSING: 缺少供电上界：USB_VBUS_DIV。）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C22769</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R113（SUPPLY_BOUND_MISSING: 缺少供电上界：LED_K。）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C22893</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R106（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C22930</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R114（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C23040</td><td>0/2</td><td>本包预计净省 ¥0.00</td><td>R11（无独立、合规的基础库替换动作）；R12（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C23221</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R115（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C26751</td><td>0/2</td><td>本包预计净省 ¥0.00</td><td>R1（无独立、合规的基础库替换动作）；R2（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C77091</td><td>2/3</td><td>待复核 1/3，确认后预计净省 ¥20.00</td><td>C111（按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。）</td><td>待逐项核验后使用 --ack-review</td></tr>
+<tr><td>C77096</td><td>0/2</td><td>本包预计净省 ¥0.00</td><td>C118（DERATING_UNAVAILABLE: C118 (4.7uF, 1206) 位于 5.25V 供电轨，安全降额要求额定耐压 &gt;= 9.45V，但立创 SMT 基础库无同封装合规物料。）；C119（SUPPLY_BOUND_MISSING: 缺少供电上界或连接证据：LED_A。）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C87996</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>C2（DIELECTRIC_DOWNGRADE_BLOCKED: 电容温区降级：X7R 上限 125 °C，X5R 上限 85 °C。更高额定耐压不能补偿温区缩小。）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C91701</td><td>0/1</td><td>待复核 1/1，确认后预计净省 ¥20.00</td><td>C3（核对原厂前馈容值、公差、介质与闭环补偿要求。）</td><td>待逐项核验后使用 --ack-review</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>basic-C107</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>02 System power</td><td>C107</td><td>C77091</td><td>C12891</td><td>Basic Part</td><td>22uF</td><td>25V</td><td>识别所在电源轨 5.25V (要求耐压 &gt;= 9.45V)，匹配同封装 25V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C107&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C110</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>02 System power</td><td>C110</td><td>C77091</td><td>C12891</td><td>Basic Part</td><td>22uF</td><td>25V</td><td>识别所在电源轨 5.25V (要求耐压 &gt;= 9.45V)，匹配同封装 25V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C110&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C111</h2>
+<p>独立阻容换料。可单独审批。 执行前须逐颗确认人工复核。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>02 System power</td><td>C111</td><td>C77091</td><td>C12891</td><td>Basic Part</td><td>22uF</td><td>25V</td><td>识别所在电源轨 3.45V (要求耐压 &gt;= 6.45V)，匹配同封装 25V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C111&#x27; --ack-review &#x27;C111&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C6</h2>
+<p>独立阻容换料。可单独审批。 执行前须逐颗确认人工复核。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>04 MCU and startup</td><td>C6</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.45V (要求耐压 &gt;= 6.45V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C6&#x27; --ack-review &#x27;C6&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C3</h2>
+<p>独立阻容换料。可单独审批。 执行前须逐颗确认人工复核。 单独应用预计净省 ¥20.00。扩展 SKU 消除 1 / 新增 0 / 净减少 1。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C3</td><td>C91701</td><td>C1653</td><td>Basic Part</td><td>22pF</td><td>50V</td><td>识别所在电源轨 5V (要求耐压 &gt;= 9V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C3&#x27; --ack-review &#x27;C3&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C22</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C22</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C22&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C25</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C25</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C25&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C28</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C28</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C28&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C13</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C13</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C13&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C27</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C27</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C27&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C17</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C17</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C17&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C29</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C29</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C29&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C30</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥0.00。扩展 SKU 消除 0 / 新增 0 / 净减少 0。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>05 Core and decoupling</td><td>C30</td><td>C14664</td><td>C15849</td><td>Basic Part</td><td>1uF</td><td>50V</td><td>识别所在电源轨 3.3V (要求耐压 &gt;= 6.3V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/pix-working&#x27; --approval-file &#x27;.jlc_backups/pix.approval.json&#x27; --only-group &#x27;basic-C30&#x27;</code></pre>
+</section>
+<section class="panel"><h2>位置级敏感电容复核</h2>
+<pre>{
+  &quot;C121&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;feedback_feedforward&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.1 (FB)&quot;,
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;核对原厂前馈容值、公差、介质与闭环补偿要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;02 System power&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;+3V3&quot;,
+      &quot;2&quot;: &quot;BUCK_FB&quot;
+    }
+  },
+  &quot;C111&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;02 System power&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;+3V3&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C5&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;crystal_load&quot;,
+    &quot;anchors&quot;: [
+      &quot;X1.3&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;核对晶体负载容值、公差和板级寄生参数。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;04 MCU and startup&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;XTAL_N&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C4&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;crystal_load&quot;,
+    &quot;anchors&quot;: [
+      &quot;X1.1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;核对晶体负载容值、公差和板级寄生参数。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;04 MCU and startup&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;XTAL_P&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C6&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;startup_reset_rc&quot;,
+    &quot;anchors&quot;: [
+      &quot;U1.103 (CHIPPU)&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;核对启动和复位时序、容差及实际充放电时间。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;04 MCU and startup&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;CHIP_PU&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C2&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U3.3 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VDD_HP&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C3&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;feedback_feedforward&quot;,
+    &quot;anchors&quot;: [
+      &quot;U3.5 (FB)&quot;,
+      &quot;U3.3 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;核对原厂前馈容值、公差、介质与闭环补偿要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VDD_HP&quot;,
+      &quot;2&quot;: &quot;FB_DCDC&quot;
+    }
+  },
+  &quot;C8&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;2&quot;: &quot;GND&quot;,
+      &quot;1&quot;: &quot;+3V3&quot;
+    }
+  },
+  &quot;C31&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;2&quot;: &quot;GND&quot;,
+      &quot;1&quot;: &quot;+3V3&quot;
+    }
+  },
+  &quot;C34&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;2&quot;: &quot;GND&quot;,
+      &quot;1&quot;: &quot;+3V3&quot;
+    }
+  },
+  &quot;C40&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U106.5 (SW) → L101&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;2&quot;: &quot;GND&quot;,
+      &quot;1&quot;: &quot;+3V3&quot;
+    }
+  },
+  &quot;C11&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U3.3 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;USB Display&quot;,
+    &quot;page_name&quot;: &quot;05 Core and decoupling&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;2&quot;: &quot;GND&quot;,
+      &quot;1&quot;: &quot;VDD_HP&quot;
+    }
+  }
+}</pre>
+</section>
+<section class="panel"><h2>已写入</h2>
+<ul></ul>
+</section>
+<section class="panel"><h2>已保护</h2>
+<ul><li>01 USB and CC / C101 · 已是基础库，保留</li><li>01 USB and CC / C102 · 已是基础库，保留</li><li>01 USB and CC / C103 · 已是基础库，保留</li><li>01 USB and CC / R104 · 已是基础库，保留</li><li>01 USB and CC / R105 · 已是基础库，保留</li><li>01 USB and CC / R101 · 已是基础库，保留</li><li>01 USB and CC / R102 · 已是基础库，保留</li><li>01 USB and CC / R103 · 已是基础库，保留</li><li>02 System power / C104 · 已是基础库，保留</li><li>02 System power / C105 · 已是基础库，保留</li><li>02 System power / C106 · 已是基础库，保留</li><li>02 System power / R108 · 已是基础库，保留</li><li>02 System power / C108 · 已是基础库，保留</li><li>02 System power / R109 · 已是基础库，保留</li><li>02 System power / C113 · 已是基础库，保留</li><li>02 System power / C109 · 已是基础库，保留</li><li>02 System power / C121 · C121 (100pF, 0603) 位于 3.45V 供电轨，安全降额要求额定耐压 &gt;= 6.45V，但立创 SMT 基础库无同封装合规物料。</li><li>03 Display power / C114 · 已是基础库，保留</li><li>03 Display power / C115 · 已是基础库，保留</li><li>03 Display power / R110 · 已是基础库，保留</li><li>03 Display power / C116 · 已是基础库，保留</li><li>03 Display power / C117 · 已是基础库，保留</li><li>03 Display power / R111 · 已是基础库，保留</li><li>03 Display power / C118 · C118 (4.7uF, 1206) 位于 5.25V 供电轨，安全降额要求额定耐压 &gt;= 9.45V，但立创 SMT 基础库无同封装合规物料。</li><li>03 Display power / R112 · 已是基础库，保留</li><li>03 Display power / C120 · 已是基础库，保留</li><li>04 MCU and startup / R5 · 已是基础库，保留</li><li>04 MCU and startup / R6 · 已是基础库，保留</li><li>04 MCU and startup / C5 · 已是基础库，保留</li><li>04 MCU and startup / C4 · 已是基础库，保留</li><li>04 MCU and startup / R3 · 已是基础库，保留</li><li>04 MCU and startup / SW1 · 已是基础库，保留</li><li>04 MCU and startup / R4 · 已是基础库，保留</li><li>04 MCU and startup / SW2 · 已是基础库，保留</li><li>05 Core and decoupling / C1 · 已是基础库，保留</li><li>05 Core and decoupling / C2 · 电容温区降级：X7R 上限 125 °C，X5R 上限 85 °C。更高额定耐压不能补偿温区缩小。</li><li>05 Core and decoupling / C8 · 已是基础库，保留</li><li>05 Core and decoupling / C9 · 已是基础库，保留</li><li>05 Core and decoupling / C10 · 已是基础库，保留</li><li>05 Core and decoupling / C24 · 已是基础库，保留</li><li>05 Core and decoupling / C31 · 已是基础库，保留</li><li>05 Core and decoupling / C32 · 已是基础库，保留</li><li>05 Core and decoupling / C34 · 已是基础库，保留</li><li>05 Core and decoupling / C35 · 已是基础库，保留</li><li>05 Core and decoupling / C36 · 已是基础库，保留</li><li>05 Core and decoupling / C38 · 已是基础库，保留</li><li>05 Core and decoupling / C39 · 已是基础库，保留</li><li>05 Core and decoupling / C40 · 已是基础库，保留</li><li>05 Core and decoupling / C41 · 已是基础库，保留</li><li>05 Core and decoupling / C11 · 已是基础库，保留</li><li>05 Core and decoupling / C12 · 已是基础库，保留</li><li>05 Core and decoupling / C21 · 已是基础库，保留</li><li>05 Core and decoupling / C33 · 已是基础库，保留</li><li>05 Core and decoupling / C37 · 已是基础库，保留</li><li>05 Core and decoupling / C23 · 已是基础库，保留</li><li>05 Core and decoupling / C26 · 已是基础库，保留</li><li>05 Core and decoupling / C14 · 已是基础库，保留</li><li>05 Core and decoupling / C15 · 已是基础库，保留</li><li>05 Core and decoupling / C16 · 已是基础库，保留</li><li>05 Core and decoupling / C18 · 已是基础库，保留</li><li>05 Core and decoupling / C19 · 已是基础库，保留</li><li>05 Core and decoupling / C20 · 已是基础库，保留</li><li>06 Flash and UART / R20 · 已是基础库，保留</li><li>06 Flash and UART / R21 · 已是基础库，保留</li><li>06 Flash and UART / R22 · 已是基础库，保留</li><li>06 Flash and UART / R23 · 已是基础库，保留</li><li>06 Flash and UART / R24 · 已是基础库，保留</li><li>06 Flash and UART / R25 · 已是基础库，保留</li><li>06 Flash and UART / R10 · 已是基础库，保留</li><li>06 Flash and UART / C7 · 已是基础库，保留</li><li>06 Flash and UART / R7 · 已是基础库，保留</li><li>06 Flash and UART / R8 · 已是基础库，保留</li><li>06 Flash and UART / R9 · 已是基础库，保留</li><li>07 LCD and touch / R16 · 已是基础库，保留</li><li>07 LCD and touch / R17 · 已是基础库，保留</li><li>07 LCD and touch / R18 · 已是基础库，保留</li><li>07 LCD and touch / R15 · 已是基础库，保留</li><li>07 LCD and touch / R14 · 已是基础库，保留</li><li>07 LCD and touch / R19 · 已是基础库，保留</li><li>07 LCD and touch / C203 · 已是基础库，保留</li><li>07 LCD and touch / C202 · 已是基础库，保留</li><li>07 LCD and touch / R201 · 已是基础库，保留</li><li>07 LCD and touch / R202 · 已是基础库，保留</li><li>07 LCD and touch / R203 · 已是基础库，保留</li><li>07 LCD and touch / R204 · 已是基础库，保留</li><li>07 LCD and touch / C204 · 已是基础库，保留</li></ul>
+</section>
+<section class="panel"><h2>资料不足 / 条件缺失</h2>
+<ul><li>02 System power / R106 · 预演、作用域限制或缺少合规候选</li><li>02 System power / R107 · 缺少供电上界：USB_VBUS_DIV。</li><li>02 System power / R114 · 预演、作用域限制或缺少合规候选</li><li>02 System power / R115 · 预演、作用域限制或缺少合规候选</li><li>03 Display power / R113 · 缺少供电上界：LED_K。</li><li>03 Display power / C119 · 缺少供电上界或连接证据：LED_A。</li><li>04 MCU and startup / R11 · 预演、作用域限制或缺少合规候选</li><li>04 MCU and startup / R12 · 预演、作用域限制或缺少合规候选</li><li>05 Core and decoupling / R1 · 预演、作用域限制或缺少合规候选</li><li>05 Core and decoupling / R2 · 预演、作用域限制或缺少合规候选</li></ul>
+</section>
+<section class="panel"><h2>类型未覆盖</h2>
+<ul><li>01 USB and CC / J101 · 未参与本次自动替换</li><li>01 USB and CC / D101 · 未参与本次自动替换</li><li>01 USB and CC / U101 · 未参与本次自动替换</li><li>01 USB and CC / D102 · 未参与本次自动替换</li><li>01 USB and CC / U102 · 未参与本次自动替换</li><li>01 USB and CC / Q101 · 未参与本次自动替换</li><li>02 System power / U103 · 未参与本次自动替换</li><li>02 System power / U104 · 未参与本次自动替换</li><li>02 System power / J102 · 未参与本次自动替换</li><li>02 System power / U105 · 未参与本次自动替换</li><li>02 System power / U106 · 未参与本次自动替换</li><li>02 System power / L101 · 未参与本次自动替换</li><li>03 Display power / U107 · 未参与本次自动替换</li><li>03 Display power / U108 · 未参与本次自动替换</li><li>03 Display power / U109 · 未参与本次自动替换</li><li>03 Display power / L102 · 未参与本次自动替换</li><li>03 Display power / D103 · 未参与本次自动替换</li><li>04 MCU and startup / U1 · 未参与本次自动替换</li><li>04 MCU and startup / X1 · 未参与本次自动替换</li><li>05 Core and decoupling / U3 · 未参与本次自动替换</li><li>05 Core and decoupling / L1 · 未参与本次自动替换</li><li>06 Flash and UART / U2 · 未参与本次自动替换</li><li>06 Flash and UART / J5 · 未参与本次自动替换</li><li>07 LCD and touch / J201 · 未参与本次自动替换</li><li>07 LCD and touch / J202 · 未参与本次自动替换</li></ul>
+</section>
+</main>
+</body>
+</html>
