@@ -504,6 +504,34 @@ def build_llm_topology_digest(model: Eprj3ProjectModel) -> dict[str, Any]:
     }
 
 
+def native_manifest_migration(original: bytes, current: bytes) -> bool:
+    """Allow the editor's lossless conversion of a legacy CONFIG log to settings."""
+    if original == current:
+        return False
+    try:
+        before, after = json.loads(original), json.loads(current)
+        legacy = before.pop("config", None)
+        if not isinstance(legacy, str) or not isinstance(after.get("config"), dict):
+            return False
+        configs = [doc for doc in parse_v3_log_stream(legacy) if doc.doc_type == "CONFIG"]
+        if len(configs) != 1:
+            return False
+        settings = {}
+        default_sheet = before.get("default_sheet") or ""
+        for (kind, _), (_, item) in configs[0].records.items():
+            if kind == "META":
+                default_sheet = item.get("defaultSheet") or default_sheet
+            elif kind not in settings:
+                settings[kind] = {"dataType": kind, "data": item}
+            else:
+                return False
+        before["config"] = {"defaultSheet": default_sheet, "settings": settings}
+        before["default_sheet"] = default_sheet
+        return before == after
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
 class ProjectSnapshot:
     """`.eprj3` 同盘原子备份与一键回滚事务护栏（默认存于工程同盘 `.jlc_backups`，不占 C 盘）."""
 
@@ -517,7 +545,7 @@ class ProjectSnapshot:
         self.snapshot_dir: Path | None = None
         self.before_digest: str = ""
 
-    def compute_tree_digest(self, target_dir: Path | None = None) -> str:
+    def compute_tree_digest(self, target_dir: Path | None = None, *, legacy_manifest: bytes | None = None) -> str:
         """计算工程目录下所有源码文件的 SHA-256 聚合指纹，用于验证回滚前后 100% 字节级一致."""
         root = target_dir or self.project_dir
         hasher = hashlib.sha256()
@@ -525,7 +553,10 @@ class ProjectSnapshot:
             rel = file_path.relative_to(root).as_posix()
             hasher.update(rel.encode("utf-8"))
             hasher.update(b"\0")
-            hasher.update(file_path.read_bytes())
+            data = file_path.read_bytes()
+            if legacy_manifest is not None and file_path == self.manifest_path and native_manifest_migration(legacy_manifest, data):
+                data = legacy_manifest
+            hasher.update(data)
             hasher.update(b"\0")
         return hasher.hexdigest()
 

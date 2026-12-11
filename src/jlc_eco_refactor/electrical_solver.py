@@ -312,6 +312,54 @@ def _part_tolerance(properties: dict[str, Any]) -> float | None:
     return None
 
 
+RESISTOR_POWER_DERATING = 0.5
+RESISTOR_VOLTAGE_DERATING = 0.8
+
+
+def parse_resistor_power_w(raw: str) -> float | None:
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(?:\s*/\s*([0-9]+(?:\.[0-9]+)?))?\s*(m?w)",
+                         raw.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    top, bottom, unit = match.groups()
+    divisor = float(bottom or 1)
+    if not divisor:
+        return None
+    watts = float(top) / divisor / (1000 if unit.lower() == "mw" else 1)
+    return watts if math.isfinite(watts) and watts > 0 else None
+
+
+def verify_resistor_stress(resistance_ohm: float, delta_v: float | None,
+                           properties: dict[str, Any]) -> SafetyCheckResult:
+    if resistance_ohm <= 0:
+        return SafetyCheckResult(True, "0 Ω 跳线，跳过压差功率门禁，按电流能力另行核验。")
+    if delta_v is None or not math.isfinite(delta_v):
+        return SafetyCheckResult(True, "两端直流压差未证实，跳过功率与工作电压门禁。")
+    delta_v = abs(delta_v)
+    normalized = {re.sub(r"[^a-z0-9]", "", key.lower()): value for key, value in properties.items()}
+    power_values = [parse_resistor_power_w(str(normalized.get(key, ""))) for key in
+                    ("powerrating", "powerwatts", "ratedpower", "power", "wattage")]
+    voltage_values = [parse_voltage_volts(str(normalized.get(key, ""))) for key in
+                      ("maximumworkingvoltage", "maxworkingvoltage", "workingvoltage",
+                       "limitingelementvoltage", "voltagerating", "voltageworking", "voltagesupplymax")]
+    rated_power = min((v for v in power_values if v), default=None)
+    rated_voltage = min((v for v in voltage_values if v and v > 0), default=None)
+    actual = delta_v**2 / resistance_ohm
+    stress = f"稳态 ΔV={delta_v:g} V，P={actual:.4g} W"
+    if rated_power is not None and actual > RESISTOR_POWER_DERATING * rated_power:
+        return SafetyCheckResult(False, f"{stress}，超过额定功率 {rated_power:g} W 的 50%。",
+                                 code="RESISTOR_POWER_EXCEEDED")
+    if rated_voltage is not None and delta_v > RESISTOR_VOLTAGE_DERATING * rated_voltage:
+        return SafetyCheckResult(False, f"{stress}，超过最大工作电压 {rated_voltage:g} V 的 80%。",
+                                 code="RESISTOR_VOLTAGE_EXCEEDED")
+    missing = [name for name, value in (("额定功率", rated_power), ("最大工作电压", rated_voltage)) if value is None]
+    if missing:
+        return SafetyCheckResult(not delta_v, f"{stress}，系统库缺少{'、'.join(missing)}，对应门禁未核验。",
+                                 code="RESISTOR_RATING_UNVERIFIED" if delta_v else None)
+    return SafetyCheckResult(True, f"{stress}，满足额定功率 {rated_power:g} W 的 50% "
+                             f"和最大工作电压 {rated_voltage:g} V 的 80%。")
+
+
 def verify_candidate_safety(
     *,
     component_kind: str,  # "capacitor" | "resistor" | "other"

@@ -17,6 +17,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
+from contextlib import contextmanager
 import re
 from typing import Any
 
@@ -41,6 +44,7 @@ from jlc_eco_refactor.electrical_solver import (
     solve_feedback_divider,
     SafetyCheckResult,
     verify_candidate_safety,
+    verify_resistor_stress,
     polarized_capacitor,
 )
 from jlc_eco_refactor.eprj3_parser import (
@@ -53,6 +57,7 @@ from jlc_eco_refactor.eprj3_parser import (
     load_eprj3_project,
     resolve_eprj3_dir,
     merge_cli_topology_into_model,
+    native_manifest_migration,
 )
 from jlc_eco_refactor.llm_router import (
     LlmRouter,
@@ -188,7 +193,7 @@ def _ask_mentions(question: str, digest: dict[str, Any]) -> tuple[set[str], set[
     return references, targets
 
 
-def declared_rail_limits(question, nets, supplied):
+def declared_rail_limits(question, nets, supplied, *, minimums=None):
     """Accept named, explicit design conditions from the caller, never model guesses."""
     limits = dict(supplied or {})
     for net in nets:
@@ -200,6 +205,8 @@ def declared_rail_limits(question, nets, supplied):
             if net in limits and abs(upper - limits[net]) > 1e-6:
                 raise ValueError(f"{net} 的外部输入规格相互冲突")
             limits[net] = round(upper, 9)
+            if minimums is not None and float(tolerance) <= 100:
+                minimums[net] = round(float(nominal) * (1 - float(tolerance) / 100), 9)
     if any(net not in nets or not 0 < v < 1000 for net, v in limits.items()):
         raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
     return limits
@@ -213,7 +220,8 @@ _FIXED_REGULATOR_OUTPUTS = {
 
 
 def qualify_rail_limits(model, decision, question, supplied):
-    limits = declared_rail_limits(question, model.nets, supplied)
+    minimums = {}
+    limits = declared_rail_limits(question, model.nets, supplied, minimums=minimums)
     rails = decision.setdefault("rail_voltages", {})
     fixed = {}
     for component in model.components:
@@ -249,10 +257,66 @@ def qualify_rail_limits(model, decision, question, supplied):
             rails[net] = max(upper, nominal or 0.0)
         evidence[net] = {
             "source": source, "nominal_hint_v": nominal, "confirmed_upper_v": upper,
+            "confirmed_lower_v": 0.0 if source == "ground_reference" else minimums.get(net),
             "inferred_v": proposed, "regulator": detail,
         }
     decision["unverified_external_nets"] = missing
     decision["rail_evidence"] = evidence
+
+
+def dc_resistor_delta(pin_nets, rail_evidence):
+    """Find a bound on differential voltage, never subtract two upper limits."""
+    if len(pin_nets) != 2 or not all(pin_nets.values()):
+        return None
+    a, b = pin_nets.values()
+    if a == b:
+        return 0.0
+    bounds = [rail_evidence.get(net, {}) for net in (a, b)]
+    upper_a, upper_b = (item.get("confirmed_upper_v") for item in bounds)
+    if upper_a is None or upper_b is None:
+        return None
+    minimum_a, minimum_b = (item.get("confirmed_lower_v") for item in bounds)
+    if upper_a == 0 or upper_b == 0:
+        return max(abs(upper_a), abs(upper_b))
+    if minimum_a is None or minimum_b is None:
+        return None
+    return max(abs(upper_a - minimum_b), abs(upper_b - minimum_a))
+
+
+def feedback_resistor_deltas(components, decision):
+    """Resolve existing feedback arms only with a known device and matching physical nets."""
+    by_ref = {component.designator.upper(): component for component in components}
+    result = {}
+    for row in decision.get("feedback_dividers") or []:
+        chip = by_ref.get(row.get("regulator_designator", "").upper())
+        top = by_ref.get(row.get("r_top_designator", "").upper())
+        bottom = by_ref.get(row.get("r_bot_designator", "").upper())
+        if chip is None or top is None or bottom is None:
+            continue
+        spec = CHIP_KNOWLEDGE.get(chip.supplier_part)
+        # Known feedback references for stress checks. This table does not authorize a chip swap.
+        known_feedback = {"C141836": ("5", 0.6), "C2071044": ("1", 0.8)}
+        known = known_feedback.get(chip.supplier_part)
+        if known:
+            pin, vref = known
+        elif spec and spec.vref_v:
+            pin = next((str(n) for n, label in enumerate(spec.pin_functions, 1) if label == "FB"), "")
+            vref = spec.vref_v
+        else:
+            continue
+        feedback, restored_output = row.get("fb_net"), row.get("vout_net")
+        if not feedback or not restored_output or chip.pin_nets.get(pin) != feedback:
+            continue
+        if set(top.pin_nets.values()) != {feedback, restored_output} or len(bottom.pin_nets) != 2:
+            continue
+        other = set(bottom.pin_nets.values()) - {feedback}
+        if feedback not in bottom.pin_nets.values() or len(other) != 1 or infer_net_voltage_from_name(next(iter(other))) != 0:
+            continue
+        top_r, bottom_r = (parse_resistance_ohms(res.value) for res in (top, bottom))
+        if top_r and bottom_r:
+            result[top.designator] = vref * top_r / bottom_r
+            result[bottom.designator] = vref
+    return result
 
 
 def execution_scope(question, digest):
@@ -364,6 +428,20 @@ def _validate_ask_scope(
     return plan
 
 
+@contextmanager
+def read_only_project(path):
+    """The native editor can migrate legacy manifest metadata on open."""
+    directory, manifest = resolve_eprj3_dir(path)
+    original = manifest.read_bytes()
+    if not isinstance(json.loads(original).get("config"), str):
+        yield directory
+        return
+    with TemporaryDirectory(prefix=".jlc-legacy-read-", dir=directory.parent) as temporary:
+        copied = Path(temporary) / directory.name
+        shutil.copytree(directory, copied)
+        yield copied
+
+
 class EcoRefactorAgent:
     """面向 `.eprj3` 的拓扑感知降本与芯片平替主控智能体."""
 
@@ -384,19 +462,18 @@ class EcoRefactorAgent:
         """仅提取 `.eprj3` 极简拓扑摘要 JSON（供 Google Antigravity / Claude Code 等 Agent 宿主直接阅读推理）."""
         self.bridge.doctor()
         self.bridge.ensure_half_offline_mode()
-        model = load_eprj3_project(project_path)
-        session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
-        try:
-            live_info = self.bridge.inspect_full_project(session_id)
-            merge_cli_topology_into_model(
-                model,
-                cli_components=live_info["components"],
-                netlist_connections=live_info["nets"],
-            )
-            return build_llm_topology_digest(model)
-        finally:
-            if created_by_cli:
-                self.bridge.close_session(session_id, destroy=True)
+        with read_only_project(project_path) as readable:
+            model = load_eprj3_project(readable)
+            session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
+            try:
+                live_info = self.bridge.inspect_full_project(session_id)
+                merge_cli_topology_into_model(
+                    model, cli_components=live_info["components"], netlist_connections=live_info["nets"],
+                )
+                return build_llm_topology_digest(model)
+            finally:
+                if created_by_cli:
+                    self.bridge.close_session(session_id, destroy=True)
 
     def ask(
         self,
@@ -421,9 +498,14 @@ class EcoRefactorAgent:
         )
 
     def plan(self, project_path: str | Path, **kwargs) -> dict[str, Any]:
-        report = self.run(project_path, dry_run=True, freeze_approval=True, **kwargs)
-        plan = report.approval_plan
-        assert plan is not None
+        with read_only_project(project_path) as readable:
+            work = ProjectSnapshot(readable)
+            original = work.manifest_path.read_bytes()
+            report = self.run(readable, dry_run=True, freeze_approval=True, **kwargs)
+            plan = report.approval_plan
+            assert plan is not None
+            if work.compute_tree_digest(legacy_manifest=original) != plan["project_sha256"]:
+                raise ValueError("STALE_PROJECT_PLAN：规划期间工程文件发生变化，请重新规划")
         if ProjectSnapshot(project_path).compute_tree_digest() != plan["project_sha256"]:
             raise ValueError("STALE_PROJECT_PLAN：规划期间工程文件发生变化，请重新规划")
         return plan
@@ -441,8 +523,8 @@ class EcoRefactorAgent:
                 manifest.stem, directory.as_posix(), False, False, selection.audit(), {},
                 explanation_zh="没有获批的审批组，实际写入 0 件。",
             )
-        if "rail_evidence" not in selection.plan:
-            raise ValueError("APPROVAL_REPLAN_REQUIRED：请用 v0.6 重新冻结供电上界证据")
+        if "rail_evidence" not in selection.plan or selection.plan.get("resistor_stress_revision") != 1:
+            raise ValueError("APPROVAL_REPLAN_REQUIRED：请用 v0.7 重新冻结供电与电阻应力证据")
         return self.run(project_path, frozen_selection=selection, preserve_pours=selection.plan["preserve_pours"])
 
     def run(
@@ -472,10 +554,15 @@ class EcoRefactorAgent:
         snapshot = ProjectSnapshot(model.project_dir)
         keep_snapshot = False
         draft_sha = snapshot.compute_tree_digest() if freeze_approval else None
-
-        session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
+        legacy_manifest = None
+        if not dry_run and isinstance(model.manifest.get("config"), str):
+            legacy_manifest = model.manifest_path.read_bytes()
+            snapshot.create()
+        created_by_cli = False
         rolled_back = False
+        verified = []
         try:
+            session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
             live_info = self.bridge.inspect_full_project(session_id)
             project_id = str(live_info["projectId"])
             before_drc: DrcSnapshot = live_info["drc"]
@@ -596,6 +683,8 @@ class EcoRefactorAgent:
                         prefetched_facts=library_facts.get(req.target_lcsc_id),
                     )
 
+                decision["feedback_delta_v"] = feedback_resistor_deltas(eligible, decision)
+
                 # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
                 if run_basic_costdown:
                     self._plan_passive_basic_replacements(
@@ -612,7 +701,6 @@ class EcoRefactorAgent:
                     divider_logs.clear()
                 if scope == "target_designators" and any(a.designator not in allowed for a in planned):
                     raise ValueError("写入计划波及授权范围外的位号")
-            verified = []
             final_info = live_info
             after_drc = before_drc
             fmt_reports: list[dict[str, Any]] = []
@@ -647,9 +735,12 @@ class EcoRefactorAgent:
                         device = fresh[record["target_lcsc_id"]]
                         if fingerprint(device) != record["target_library_sha256"]:
                             raise ValueError(f"TARGET_LIBRARY_DRIFT：{record['designator']} 官方库参数已变化")
-                    if snapshot.compute_tree_digest() != frozen_selection.plan["project_sha256"]:
+                    current = (snapshot.compute_tree_digest(legacy_manifest=legacy_manifest) if legacy_manifest is not None
+                               else snapshot.compute_tree_digest())
+                    if current != frozen_selection.plan["project_sha256"]:
                         raise ValueError("STALE_PROJECT_PLAN：应用前工程文件发生变化")
-                snapshot.create()
+                if snapshot.snapshot_dir is None:
+                    snapshot.create()
                 if frozen_selection is not None and snapshot.before_digest != frozen_selection.plan["project_sha256"]:
                     raise ValueError("STALE_PROJECT_PLAN：创建快照期间工程发生变化")
                 replace_payload = [
@@ -786,7 +877,7 @@ class EcoRefactorAgent:
                 approval_plan = {
                     "schema_version": "1.0", "project_name": model.project_name,
                     "project_manifest": model.manifest_path.name, "project_sha256": draft_sha,
-                    "preserve_pours": preserve_pours,
+                    "preserve_pours": preserve_pours, "resistor_stress_revision": 1,
                     "approval_groups": group_actions(entries, divider_logs, old_bom),
                     "protected_and_skipped": coverage, "estimated_bom_diff": estimated_diff(old_bom, entries),
                     "intercepted_risks": [asdict(risk) for risk in risks],
@@ -819,6 +910,10 @@ class EcoRefactorAgent:
         finally:
             if created_by_cli:
                 self.bridge.close_session(session_id, destroy=True)
+            if legacy_manifest is not None and not verified and not rolled_back and not keep_snapshot:
+                if (snapshot.compute_tree_digest(legacy_manifest=legacy_manifest) == snapshot.before_digest
+                    and native_manifest_migration(legacy_manifest, model.manifest_path.read_bytes())):
+                    model.manifest_path.write_bytes(legacy_manifest)
             if not dry_run and not keep_snapshot and snapshot.snapshot_dir is not None:
                 snapshot.cleanup()
 
@@ -913,6 +1008,14 @@ class EcoRefactorAgent:
                     recommendation="请核对原理图中的准确芯片位号。",
                 )
             )
+            return
+
+        unsuitable_topologies = {"C58756": "恒流 LED 驱动", "C404027": "固定输出 LDO"}
+        unsuitable = unsuitable_topologies.get(ic.supplier_part) or unsuitable_topologies.get(req.target_lcsc_id)
+        if unsuitable:
+            risks.append(InterceptedRisk(ic.designator, "CHIP_TOPOLOGY_UNSUPPORTED", "HIGH",
+                                         f"{unsuitable}缺少适用的电压反馈分压拓扑，保留原件。",
+                                         "按实际电源拓扑和负载需求人工审核替换。"))
             return
 
         fetched = [library_device] if library_device else self.bridge.get_devices_by_lcsc_ids(
@@ -1168,7 +1271,9 @@ class EcoRefactorAgent:
 
         sol = solve_feedback_divider(v_target=float(output_v), v_ref_new=vref_v)
         actions: list[PlannedAction] = []
-        for resistor, new_label in ((top, sol.r_top_label), (bottom, sol.r_bot_label)):
+        for resistor, new_label, delta_v in (
+            (top, sol.r_top_label, abs(sol.v_actual - vref_v)), (bottom, sol.r_bot_label, vref_v),
+        ):
             pkg = _extract_smd_size(resistor.footprint) or "0603"
             candidate, blocked = self._find_verified_basic_resistor(
                 session_id=session_id,
@@ -1176,6 +1281,7 @@ class EcoRefactorAgent:
                 footprint=pkg,
                 role="feedback_divider",
                 original_props=resistor.raw_properties,
+                delta_v=delta_v,
             )
             if candidate is None:
                 risks.append(
@@ -1189,6 +1295,7 @@ class EcoRefactorAgent:
                 )
                 return None
             properties = candidate["otherProperty"]
+            stress = verify_resistor_stress(parse_resistance_ohms(new_label), delta_v, properties)
             actions.append(
                 PlannedAction(
                     designator=resistor.designator,
@@ -1209,7 +1316,7 @@ class EcoRefactorAgent:
                     role="feedback_divider",
                     reason=(
                         f"随 {ic.designator} 平替 (Vref={vref_v}V) 联动重算分压："
-                        f"{resistor.value} → {new_label} (±1%)，Vout={sol.v_actual}V (误差 {sol.error_pct}%)"
+                        f"{resistor.value} → {new_label} (±1%)，Vout={sol.v_actual}V (误差 {sol.error_pct}%)。{stress.reason}"
                     ),
                     pin_nets=dict(resistor.pin_nets),
                 )
@@ -1364,12 +1471,16 @@ class EcoRefactorAgent:
                 if res_ohm is None:
                     continue
                 val_label = format_resistance_label(res_ohm)
+                delta_v = (decision.get("feedback_delta_v") or {}).get(comp.designator)
+                if delta_v is None and not (role == "current_sense" and res_ohm <= 1.0):
+                    delta_v = dc_resistor_delta(comp.pin_nets, decision.get("rail_evidence", {}))
                 cand, blocked = self._find_verified_basic_resistor(
                     session_id=session_id,
                     target_value_label=val_label,
                     footprint=pkg,
                     role=role,
                     original_props=comp.raw_properties,
+                    delta_v=delta_v,
                 )
                 if cand is None and blocked:
                     risks.append(InterceptedRisk(
@@ -1385,6 +1496,7 @@ class EcoRefactorAgent:
                 if cand is None:
                     continue
                 c_props = cand["otherProperty"]
+                stress = verify_resistor_stress(res_ohm, delta_v, c_props)
                 planned.append(
                     PlannedAction(
                         designator=comp.designator,
@@ -1403,7 +1515,7 @@ class EcoRefactorAgent:
                         new_device_name=str(cand["name"]),
                         rail_voltage_v=rail_v,
                         role=role,
-                        reason=f"角色 {role}，匹配同封装 ({pkg}) {c_props.get('Tolerance', '±1%')} 嘉立创基础库",
+                        reason=f"角色 {role}，匹配同封装 ({pkg}) {c_props.get('Tolerance', '±1%')} 嘉立创基础库。{stress.reason}",
                         pin_nets=dict(comp.pin_nets),
                     )
                 )
@@ -1465,6 +1577,7 @@ class EcoRefactorAgent:
         footprint: str,
         role: str,
         original_props: dict[str, Any],
+        delta_v: float | None = None,
     ) -> tuple[dict[str, Any] | None, SafetyCheckResult | None]:
         blocked = None
         queries = [
@@ -1489,8 +1602,12 @@ class EcoRefactorAgent:
                     original_props=original_props,
                 )
                 if chk.passed:
-                    return item, None
-                if chk.code:
+                    resistance = parse_resistance_ohms(str(props.get("Value") or ""))
+                    stress = verify_resistor_stress(resistance, delta_v, props)
+                    if stress.passed:
+                        return item, None
+                    blocked = stress
+                if chk.code and blocked is None:
                     blocked = chk
         return None, blocked
 

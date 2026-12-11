@@ -173,7 +173,10 @@ function projectDocuments(project) {
   // Standalone PCB documents can be mechanical variants. Read them, but
   // never import changes from an unrelated schematic or rebuild their copper.
   const standalone = (project.data || []).filter(item => item.itemType === 'PCB' && !assigned.has(item.uuid));
-  return [...linked, ...standalone.map(pcb => ({pcb}))];
+  const assignedSchematics = new Set(linked.map(item => item.schematic?.uuid));
+  const unboundSchematics = (project.data || []).filter(item =>
+    item.itemType === 'Schematic' && !assignedSchematics.has(item.uuid) && Array.isArray(item.page));
+  return [...linked, ...standalone.map(pcb => ({pcb})), ...unboundSchematics.map(schematic => ({schematic}))];
 }
 """
 
@@ -462,9 +465,10 @@ class LcedaCliBridge:
             script_file.unlink(missing_ok=True)
 
     def validate_eprj3_sources(self, project_dir: str | Path) -> list[dict[str, Any]]:
-        """调用官方内置 `lceda-pro format validate` 校验工程下全部 `.esch2` 与 `.epcb2` 源文件."""
+        """调用官方内置 `lceda-pro format validate` 校验工程下所有支持原生校验的设计源文件."""
         p_dir, _ = resolve_eprj3_dir(project_dir)
-        targets = sorted(list(p_dir.rglob("*.esch2")) + list(p_dir.rglob("*.epcb2")))
+        targets = sorted(path for path in p_dir.rglob("*")
+                         if path.is_file() and path.suffix.lower() in {".esch2", ".epcb2", ".epan2", ".ecfg"})
         reports: list[dict[str, Any]] = []
         for target in targets:
             # 编辑器原生保存的 .epcb2 省略部分缺省 UI 字段 (如 preferenceConfig/display)，官方规范需开启 --lenient true
@@ -503,6 +507,8 @@ const projectId = proj.uuid;
 const components = [];
 const pageNetlists = [];
 const schErrors = [];
+const schChecks = [];
+const pcbChecks = [];
 const pcbViolations = [];
 let pcbRatlineCount = 0;
 const pcbRatlinesByBoard = {};
@@ -550,7 +556,9 @@ for (const item of projectDocuments(proj)) {
       const protel = await eda.sch_Netlist.getNetlist('Protel2');
       const jlc = await eda.sch_Netlist.getNetlist('JLCEDA');
       pageNetlists.push({protel, jlc});
-      schErrors.push(...await readPageErc(sch, page));
+      const pageErrors = await readPageErc(sch, page);
+      schChecks.push({schematic: sch.name, page: page.name, components: primIds.length});
+      schErrors.push(...pageErrors);
     }
   }
   if (item.pcb && item.pcb.uuid) {
@@ -559,6 +567,7 @@ for (const item of projectDocuments(proj)) {
     pcbViolations.push(...pcbDrc.violations.map(e => ({...e, board: item.pcb.uuid})));
     pcbRatlineCount += pcbDrc.ratlineCount;
     pcbRatlinesByBoard[item.pcb.uuid] = pcbDrc.ratlineCount;
+    pcbChecks.push({name: item.pcb.name, uuid: item.pcb.uuid});
   }
 }
 
@@ -568,6 +577,7 @@ return {
   components,
   pageNetlists,
   schErrors,
+  schChecks, pcbChecks,
   pcbViolations,
   pcbRatlineCount, pcbRatlinesByBoard
 };
@@ -581,6 +591,8 @@ return {
             "components": data.get("components") or [],
             "nets": nets,
             "drc": drc,
+            "schematic_pages": data.get("schChecks", []),
+            "pcb_documents": data.get("pcbChecks", []),
         }
 
     def search_basic_library_candidates(
