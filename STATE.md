@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## v0.8.0 敏感电容、SKU 精确审批与失败回执（2026-12-11）
+
+- 前馈、复位、稳压输出储能、晶振负载从物理连接识别，敏感位号须逐一确认。X7R → X5R 保留原件。按旧扩展 SKU 汇总全板实例，支持精确整包批准，保留原有逐组审批和净费差集算法。
+- 官方 Pix 六层板三次规划同一封存摘要，均为 13 组，耗时中位 88.48 s，每次 22 次远程关键词请求、3 批按料号查询、17 次原始候选池命中。C77091 与 C14664 未确认时拒绝整包。仅确认并写入 C3 → C1653，预计净省 ¥20。13 份源格式 0 Error，ERC 与飞线 0→0，PCB DRC 1→0。490 焊盘连接与核心铜几何一致，单列两处原生泪滴。
+- 回执保存、重开和回滚阶段独立记录，支持 ERC 同数换项差集。Pix 重开后的注入警告定位到 C3.2 / FB_DCDC，回滚恢复 15/15 文件 SHA-256。Markdown、HTML、CSV 可凭回执离线逐字节重导。Case 6 首跑在重开时发现 PCB1 Netlist Error，回滚恢复 5/5 文件；干净副本复验只写 C5，净省 ¥20，ERC、PCB DRC、飞线均 0→0。119 项单测通过。 [实板验收](./benchmarks/report_v0.8_sensitive_roles_and_sku_approval.md) · [SKU 审批预览](./benchmarks/demo_plan_pix_esp32_p4_v0.8.html) · [执行报告](./benchmarks/demo_report_pix_esp32_p4_v0.8.html) · [采购差异](./benchmarks/demo_bom_diff_pix_esp32_p4_v0.8.csv)
+
 ## v0.7.0 官方百件级六层板与电阻稳态门禁（2026-12-11）
 
 - 电阻稳态门禁按两端压差计算功率，阈值为额定功率 50% 和最大工作电压 80%。跨 Vref 分压按上下臂分别核验。

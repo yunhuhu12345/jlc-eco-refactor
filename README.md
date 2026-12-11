@@ -53,6 +53,12 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
+### v0.8.0 按扩展库 SKU 审批与安全复核
+
+- 用审批预览查看同一扩展 SKU 在板上的全部实例。只有替换完整、人工复核齐备时，才可以用重复的 `--only-sku C编号` 确认整包。用 `--only-group` 继续逐颗批准。两种精确模式均忽略审批文件中的旧批准。
+- 前馈、启动/复位、稳压输出储能和晶振负载电容由物理连线识别。复核具体原料与目标料后，为每个敏感位号传入 `--ack-review 位号`。X7R 降为 X5R 仍被门禁拦截。换料费以重开回读的整板 SKU 差集核算。
+- 执行回执分别记录基线、保存、重开与回滚，保留 ERC/DRC 增删项。保铜模式单列 EDA 生成的泪滴及其位置。 [v0.8 实板验收](./benchmarks/report_v0.8_sensitive_roles_and_sku_approval.md) · [Pix 审批预览](./benchmarks/demo_plan_pix_esp32_p4_v0.8.html) · [执行报告](./benchmarks/demo_report_pix_esp32_p4_v0.8.html) · [采购差异 CSV](./benchmarks/demo_bom_diff_pix_esp32_p4_v0.8.csv)
+
 ### v0.7.0 电阻稳态门禁与百件级六层板
 
 基础库电阻候选及联动分压电阻，只有在两端压差有依据时才核对 `ΔV²/R` 和最大工作电压。默认采用额定功率的 50% 和最大工作电压的 80%，用于约 25°C、器件处于额定功率不降温区的稳态选料。超出器件的温度额定条件要重新降额。反馈下臂用 Vref，上臂用 Vout 与 Vref 的差。0 Ω、无可信压差的信号支路及缺少独立压差证据的低阻采样支路会明确标注跳过。已知压差但额定字段缺失的候选保留原料。升级后请重新生成旧审批单。
@@ -71,7 +77,7 @@ jlc-eco export --receipt .jlc_backups/review_case6.receipt.json --html-out .jlc_
 
 `plan` 冻结候选、工程指纹和供电证据。网名里的 `VIN_12V` 只提供标称值。外部上界由 `--rail-max` 或明确的输入规格提供，已识别的板内固定稳压输出独立处理。升级后请重新生成旧版本冻结单。
 
-`--only-group` 严格批准本次列出的组，可重复传入，忽略文件中的旧批准。`--approve-group` 仍合并 JSON 中的 `approved: true`，`--approve-all` 批准全部组。两者均与 `--only-group` 互斥。回执记录最终选组与逐组批准来源。
+`--only-group` 严格批准本次列出的组，可重复传入，忽略文件中的旧批准。`--approve-group` 仍合并 JSON 中的 `approved: true`，`--approve-all` 批准全部组。`--only-group` 和 `--only-sku` 彼此互斥，也与上述两种兼容模式互斥。回执记录最终选组、逐组批准来源和人工复核确认。
 
 `--bom-diff-out` 生成 UTF-8 BOM 编码的采购复核用 ECO 差异表。贴装平台整板 BOM 请从工程另行导出。实际写入行由保存重开的料号回读确认。净换料费按整板消除的扩展 SKU 数减去新引入的 SKU 数估算。
 
