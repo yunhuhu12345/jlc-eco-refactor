@@ -31,6 +31,7 @@ from jlc_eco_refactor.electrical_solver import (
     ChipPinLimit,
     compute_required_capacitor_voltage,
     estimate_smt_fee_savings,
+    feeder_sku_summary,
     find_chip_pin_overvoltages,
     format_capacitance_label,
     format_resistance_label,
@@ -153,6 +154,8 @@ class RefactorReport:
     coverage: dict[str, list[str]] = field(default_factory=dict)
     explanation_zh: str = ""
     approval_plan: dict[str, Any] | None = None
+    rail_evidence: dict[str, dict[str, Any]] = field(default_factory=dict)
+    export_failed: bool = False
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -200,6 +203,56 @@ def declared_rail_limits(question, nets, supplied):
     if any(net not in nets or not 0 < v < 1000 for net, v in limits.items()):
         raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
     return limits
+
+
+# Fixed-output library parts with reviewed output terminals and operating ceilings.
+_FIXED_REGULATOR_OUTPUTS = {
+    "C58069": ("L78M05ABDT-TR", "3", 5.2),
+    "C6186": ("AMS1117-3.3", "2", 3.4),
+}
+
+
+def qualify_rail_limits(model, decision, question, supplied):
+    limits = declared_rail_limits(question, model.nets, supplied)
+    rails = decision.setdefault("rail_voltages", {})
+    fixed = {}
+    for component in model.components:
+        spec = _FIXED_REGULATOR_OUTPUTS.get(component.supplier_part)
+        if spec and component.manufacturer_part.upper() == spec[0]:
+            net = component.pin_nets.get(spec[1])
+            if net in model.nets:
+                fixed.setdefault(net, []).append((component.designator, spec[2]))
+
+    missing = set()
+    evidence = {}
+    for net, endpoints in model.nets.items():
+        nominal = infer_net_voltage_from_name(net)
+        external = (any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
+                    or bool(re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)))
+        proposed = rails.get(net)
+        upper = None
+        detail = None
+        if nominal == 0:
+            source, upper = "ground_reference", 0.0
+        elif net in limits:
+            source, upper = "declared_rail_limit", limits[net]
+        elif len(fixed.get(net, [])) == 1:
+            source = "regulator_output_verified"
+            detail, upper = fixed[net][0]
+        elif external or net in (decision.get("unknown_supply_nets") or []):
+            source = "unverified_external" if external else "unknown_supply"
+            missing.add(net)
+            rails.pop(net, None)
+        else:
+            source = "model_inferred" if proposed is not None else "unverified"
+        if upper is not None:
+            rails[net] = max(upper, nominal or 0.0)
+        evidence[net] = {
+            "source": source, "nominal_hint_v": nominal, "confirmed_upper_v": upper,
+            "inferred_v": proposed, "regulator": detail,
+        }
+    decision["unverified_external_nets"] = missing
+    decision["rail_evidence"] = evidence
 
 
 def execution_scope(question, digest):
@@ -376,8 +429,8 @@ class EcoRefactorAgent:
         return plan
 
     def apply(self, project_path: str | Path, approval_file: str | Path, *,
-              approve_groups=(), approve_all: bool = False) -> RefactorReport:
-        selection = load_approval(approval_file, approve_groups, approve_all)
+              approve_groups=(), approve_all: bool = False, only_groups=()) -> RefactorReport:
+        selection = load_approval(approval_file, approve_groups, approve_all, only_ids=only_groups)
         directory, manifest = resolve_eprj3_dir(project_path)
         snapshot = ProjectSnapshot(directory)
         if (manifest.name != selection.plan["project_manifest"]
@@ -385,9 +438,11 @@ class EcoRefactorAgent:
             raise ValueError("STALE_PROJECT_PLAN：工程文件已变化，请重新生成审批单")
         if not selection.groups:
             return RefactorReport(
-                manifest.stem, directory.as_posix(), False, False, {"mode": "approval_apply"}, {},
+                manifest.stem, directory.as_posix(), False, False, selection.audit(), {},
                 explanation_zh="没有获批的审批组，实际写入 0 件。",
             )
+        if "rail_evidence" not in selection.plan:
+            raise ValueError("APPROVAL_REPLAN_REQUIRED：请用 v0.6 重新冻结供电上界证据")
         return self.run(project_path, frozen_selection=selection, preserve_pours=selection.plan["preserve_pours"])
 
     def run(
@@ -435,9 +490,8 @@ class EcoRefactorAgent:
                 approved_records = [action for group in frozen_selection.groups for action in group["actions"]]
                 planned = [_approved_action(record) for record in approved_records]
                 divider_logs = [group["divider"] for group in frozen_selection.groups if group["divider"] is not None]
-                decision = {"rail_voltages": frozen_selection.plan["rail_voltages"]}
-                llm_audit = {"mode": "approval_apply", "plan_sha256": frozen_selection.plan["plan_sha256"],
-                             "approved_group_ids": [group["group_id"] for group in frozen_selection.groups]}
+                decision = {key: frozen_selection.plan.get(key, {}) for key in ("rail_voltages", "rail_evidence")}
+                llm_audit = frozen_selection.audit()
                 risks = [InterceptedRisk(**risk) for risk in frozen_selection.plan["intercepted_risks"]]
                 datasheet_checks = {}
                 explanation_zh = "仅执行审批单中已批准的冻结动作。"
@@ -497,18 +551,7 @@ class EcoRefactorAgent:
                         use_offline_heuristic=use_offline_heuristic,
                     )
 
-                limits = declared_rail_limits(question, model.nets, rail_limits)
-                external = {net for net, endpoints in model.nets.items()
-                            if any(re.match(r"(?:J|P|CN)[0-9]+[.]", ep, re.I) for ep in endpoints)
-                            or re.search(r"VIN|VBUS|PWR_IN|VBAT", net, re.I)}
-                missing = {net for net in external if net not in limits and infer_net_voltage_from_name(net) is None}
-                missing.update(set(decision.get("unknown_supply_nets") or []) & model.nets.keys() - limits.keys())
-                decision["unverified_external_nets"] = missing
-                rails = decision.setdefault("rail_voltages", {})
-                for net in missing:
-                    rails.pop(net, None)
-                for net, voltage in limits.items():
-                    rails[net] = max(voltage, infer_net_voltage_from_name(net) or 0)
+                qualify_rail_limits(model, decision, question, rail_limits)
 
                 planned: list[PlannedAction] = []
                 risks: list[InterceptedRisk] = []
@@ -647,6 +690,11 @@ class EcoRefactorAgent:
                         )
                     updated_pads = saved_pad_identities(model.pcb_files) if drc_pads is not None else None
                     check_drc_regression(before_drc, after_drc, before_pads=drc_pads, after_pads=updated_pads)
+                    self.bridge.close_session(session_id, destroy=True)
+                    created_by_cli = False
+                    session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
+                    if not created_by_cli:
+                        raise ValueError("保存后的工程被其他会话占用，无法完成独立回读")
                     readback = self.bridge.inspect_full_project(session_id)
                     check_drc_regression(before_drc, readback["drc"], before_pads=drc_pads, after_pads=updated_pads)
                     reconcile(planned, exec_res["applied"], live_info, readback)
@@ -693,6 +741,11 @@ class EcoRefactorAgent:
                       old_supplier_part=a.old_supplier_part) for a in verified],
                 before_bom=old_bom.values(), after_bom=new_bom.values(),
             )
+            if dry_run and planned:
+                changes = [dict(schematic_name=a.schematic_name, page_name=a.page_name, designator=a.designator,
+                                old_supplier_part=a.old_supplier_part, old_part_class=a.old_part_class,
+                                target_lcsc_id=a.new_supplier_part, target_part_class=a.new_part_class) for a in planned]
+                savings = estimated_diff(old_bom, changes)
             coverage = {k: [] for k in ("已写入", "已保护", "资料不足 / 条件缺失", "类型未覆盖")}
             planned_refs = {action.designator for action in planned}
             unapproved_refs = {action["designator"] for group in frozen_selection.plan["approval_groups"]
@@ -738,6 +791,7 @@ class EcoRefactorAgent:
                     "protected_and_skipped": coverage, "estimated_bom_diff": estimated_diff(old_bom, entries),
                     "intercepted_risks": [asdict(risk) for risk in risks],
                     "rail_voltages": decision.get("rail_voltages") or {},
+                    "rail_evidence": decision.get("rail_evidence") or {},
                 }
                 approval_plan["plan_sha256"] = plan_seal(approval_plan)
                 select_groups(approval_plan)
@@ -760,6 +814,7 @@ class EcoRefactorAgent:
                 pcb_rebuilt_pour_count=pcb_rebuilt_pour_count if not rolled_back else 0,
                 datasheet_checks=datasheet_checks,
                 explanation_zh=explanation_zh, approval_plan=approval_plan,
+                rail_evidence=decision.get("rail_evidence") or {},
             )
         finally:
             if created_by_cli:
@@ -1217,11 +1272,6 @@ class EcoRefactorAgent:
                 continue
             nets = set(comp.pin_nets.values())
             missing = nets & set(decision.get("unverified_external_nets", ()))
-            if "max_voltage_v" in role_info and role_info["max_voltage_v"] is None and missing:
-                risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
-                                             f"缺少供电上界：{', '.join(sorted(missing))}。",
-                                             "用 --rail-max NET=V 提供工作电压上界。"))
-                continue
             pkg = _extract_smd_size(comp.footprint)
             if not pkg:
                 continue
@@ -1321,12 +1371,18 @@ class EcoRefactorAgent:
                     role=role,
                     original_props=comp.raw_properties,
                 )
+                if cand is None and blocked:
+                    risks.append(InterceptedRisk(
+                        designator=comp.designator, code=blocked.code, severity="HIGH",
+                        message=blocked.reason, recommendation="保留原料或选用相同或更高精度的电阻。",
+                    ))
+                    continue
+                if missing:
+                    risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
+                                                 f"缺少供电上界：{', '.join(sorted(missing))}。",
+                                                 "用 --rail-max NET=V 提供工作电压上界。"))
+                    continue
                 if cand is None:
-                    if blocked:
-                        risks.append(InterceptedRisk(
-                            designator=comp.designator, code=blocked.code, severity="HIGH",
-                            message=blocked.reason, recommendation="保留原料或选用相同或更高精度的电阻。",
-                        ))
                     continue
                 c_props = cand["otherProperty"]
                 planned.append(
@@ -1461,16 +1517,37 @@ def _dynamic_chip_knowledge(
     return ChipKnowledge(model, (), limits, facts.vref_v)
 
 
+GATE_FIELDS = (("ERC", "sch_error_count"), ("PCB DRC", "pcb_violation_count"), ("飞线", "pcb_ratline_count"))
+RESULT_LABELS = {
+    "baseline_only": "仅基线",
+    "committed": "已提交并核验通过",
+    "rolled_back": "已回滚恢复",
+    "committed_export_failed": "工程已提交，报告导出失败",
+}
+BOM_DIFF_PURPOSE = "采购复核用 ECO 差异表。贴装平台整板 BOM 请单独导出。"
+
+
+def result_summary(report: RefactorReport) -> dict[str, Any]:
+    written = 0 if report.dry_run or report.rolled_back else len(report.verified_actions)
+    status = ("rolled_back" if report.rolled_back else
+              "committed_export_failed" if written and report.export_failed else
+              "committed" if written else "baseline_only")
+    return {
+        "status": status,
+        "written": written,
+        "format_errors": sum(row["errors"] for row in report.format_validation) if report.format_validation else None,
+        "format_ok": all(row.get("ok", True) and not row["errors"] for row in report.format_validation)
+        if report.format_validation else None,
+        "gates": {key: [getattr(report.before_drc, key, None),
+                        getattr(report.after_drc, key, None) if written or report.rolled_back else None]
+                  for _, key in GATE_FIELDS},
+    }
+
+
 def render_markdown_report(report: RefactorReport) -> str:
     """生成人类可读的中文《工程降本与平替安全核验报告》."""
-    if report.dry_run:
-        mode = "Dry-Run 仅预览"
-    elif report.rolled_back:
-        mode = "已触发事务回滚"
-    elif (report.planned_actions if report.dry_run else report.verified_actions):
-        mode = "已写入并闭环验证"
-    else:
-        mode = "仅核验，无可写入更改"
+    summary = result_summary(report)
+    mode = "Dry-Run 仅预演" if report.dry_run else RESULT_LABELS[summary["status"]]
     elapsed = report.llm_audit.get("latency_ms")
     host = str(report.llm_audit.get("mode") or "").startswith("agent_host")
     channel = "宿主直驱" if host else "模型推理"
@@ -1479,22 +1556,42 @@ def render_markdown_report(report: RefactorReport) -> str:
         f"# 工程重构与安全降额核验报告：`{report.project_name}`",
         "",
         f"- **工程路径**：`{report.project_dir}`",
-        f"- **执行模式**：`{mode}`",
+        f"- **执行模式**：`{mode}`（`{summary['status']}`）",
         f"- **{channel}**：`{report.llm_audit.get('vendor') or '—'} / "
         f"{report.llm_audit.get('model_returned') or '—'}`{duration}",
-        f"- **预计单次 SMT 节省扩展库换料费**：**¥{report.smt_savings.get('estimated_saved_feeder_fee_cny', 0.0):.2f}** "
-        f"（消除 `{report.smt_savings.get('eliminated_extended_sku_types', 0)}` 种扩展库物料，共替换 `{len(report.verified_actions)}` 个位号）",
+        f"- **预计单次 SMT 净省扩展库换料费**：**¥{report.smt_savings.get('estimated_saved_feeder_fee_cny', 0.0):.2f}** "
+        f"（{feeder_sku_summary(report.smt_savings)}，实际写入 `{summary['written']}` 个位号）",
+        f"- **CSV** {BOM_DIFF_PURPOSE}",
         "",
         "## 1. 拓扑供电轨电压推理结果",
         "",
         "| 网络名称 | 推理工作电压 (V) | 安全电容额定耐压下限 (V) |",
         "| :--- | :---: | :---: |",
     ]
+    audit = report.llm_audit
+    if audit.get("selection_mode"):
+        lines[2:2] = [
+            f"- 审批单 SHA-256 `{audit['plan_sha256']}`，工程 SHA-256 `{audit['project_sha256']}`",
+            f"- 选组模式 `{audit['selection_mode']}`，批准来源 `{audit['approval_sources']}`",
+            f"- 忽略的旧文件批准组 `{', '.join(audit['ignored_file_approved_groups']) or '—'}`", "",
+        ]
     if report.explanation_zh:
         lines[2:2] = ["## 工程答复", "", report.explanation_zh.strip(), ""]
     for net, v in sorted(report.rail_voltages.items()):
         min_c_v = compute_required_capacitor_voltage(v) if v > 0 else 0.0
         lines.append(f"| `{net}` | `{v:g}V` | `{min_c_v:g}V` |")
+
+    if report.rail_evidence:
+        lines.extend(["", "### 供电依据", "",
+                      "| 网络 | 网名标称 (V) | 已确认工作上界 (V) | 依据 |",
+                      "| --- | ---: | ---: | --- |"])
+        for net, entry in sorted(report.rail_evidence.items()):
+            nominal, upper = entry["nominal_hint_v"], entry["confirmed_upper_v"]
+            source = entry["source"]
+            if entry["regulator"]:
+                source += " · " + entry["regulator"]
+            lines.append(f"| `{net}` | {nominal if nominal is not None else '—'} | "
+                         f"{upper if upper is not None else '—'} | {source} |")
 
     if report.datasheet_checks:
         lines.extend(["", "### 芯片手册参数", ""])
@@ -1554,19 +1651,18 @@ def render_markdown_report(report: RefactorReport) -> str:
         for r in report.intercepted_risks:
             lines.append(f"| `{r.designator}` | `{r.code}` | {r.message} | {r.recommendation} |")
 
-    if report.before_drc and report.after_drc:
-        lines.extend(
-            [
-                "",
-                "## 5. `format validate` 与无头 ERC / PCB DRC 闭环核验",
-                "",
-                f"- **`.eprj3` 源文件格式校验**：共校验 `{len(report.format_validation)}` 个源文件，格式 Error 数 = `0`",
-                f"- **原理图 ERC Error 数**：重构前 `{report.before_drc.sch_error_count}` $\\rightarrow$ 重构后 `{report.after_drc.sch_error_count}`",
-                f"- **PCB 飞线数**：{report.before_drc.pcb_ratline_count} → {report.after_drc.pcb_ratline_count}",
-                f"- **PCB 覆铜重建区域数**：{report.pcb_rebuilt_pour_count}",
-                f"- **PCB DRC 违规项数**：重构前 `{report.before_drc.pcb_violation_count}` $\\rightarrow$ 重构后 `{report.after_drc.pcb_violation_count}`",
-            ]
-        )
+    errors = summary["format_errors"]
+    fmt = "未核验" if errors is None else f"`{errors}`" + ("（校验失败）" if not summary["format_ok"] else "")
+    lines.extend([
+        "", "## 5. 格式与 EDA 门禁核验", "",
+        *(["下列写后数据来自触发回滚的尝试。", ""] if report.rolled_back else []),
+        f"- **格式 Error 数** {fmt}",
+        f"- **PCB 覆铜重建区域数** {report.pcb_rebuilt_pour_count}",
+    ])
+    for label, key in GATE_FIELDS:
+        before, after = summary["gates"][key]
+        value = f"{before} → {after}" if after is not None else f"{before} 基线" if before is not None else "未核验"
+        lines.append(f"- **{label}** {value}")
 
     if report.pcb_placement_checks:
         lines.extend(

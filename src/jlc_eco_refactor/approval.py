@@ -35,7 +35,7 @@ def estimated_diff(bom, actions):
         projected[action_key(action)] = (action["target_lcsc_id"], action["target_part_class"])
     return estimate_smt_fee_savings(
         [{"old_part_class": action["old_part_class"], "new_part_class": action["target_part_class"],
-          "old_supplier_part": action["old_supplier_part"]} for action in actions],
+          "old_supplier_part": action["old_supplier_part"], "new_supplier_part": action["target_lcsc_id"]} for action in actions],
         before_bom=bom.values(), after_bom=projected.values(),
     )
 
@@ -81,9 +81,25 @@ def _unique_fields(pairs):
 class ApprovalSelection:
     plan: dict[str, Any]
     groups: list[dict[str, Any]]
+    selection_mode: str
+    approval_sources: dict[str, list[str]]
+    ignored_file_approved_groups: list[str]
+
+    def audit(self) -> dict[str, Any]:
+        return {
+            "mode": "approval_apply",
+            "plan_sha256": self.plan["plan_sha256"],
+            "project_sha256": self.plan["project_sha256"],
+            "selection_mode": self.selection_mode,
+            "approved_group_ids": list(self.approval_sources),
+            "approval_sources": self.approval_sources,
+            "ignored_file_approved_groups": self.ignored_file_approved_groups,
+            "approval_action_groups": {action["designator"]: group["group_id"]
+                                       for group in self.groups for action in group["actions"]},
+        }
 
 
-def select_groups(plan: dict[str, Any], ids=(), approve_all=False) -> ApprovalSelection:
+def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *, only_ids=()) -> ApprovalSelection:
     groups = plan.get("approval_groups") if isinstance(plan, dict) else None
     if not isinstance(groups, list) or plan.get("schema_version") != "1.0":
         raise ValueError("INVALID_APPROVAL_PLAN：审批单格式或版本无效")
@@ -132,13 +148,32 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False) -> ApprovalSe
             raise ValueError
     except (KeyError, TypeError, IndexError, AttributeError, ValueError):
         raise ValueError("INVALID_APPROVAL_PLAN：完整性校验失败或原子审批组结构不完整") from None
-    selected = set(ids)
-    if selected - seen_ids:
-        raise ValueError("UNKNOWN_APPROVAL_GROUP：" + "、".join(sorted(selected - seen_ids)))
-    return ApprovalSelection(plan, [group for group in groups
-                                    if approve_all or group["approved"] or group["group_id"] in selected])
+    selected, only = set(ids), set(only_ids)
+    if only and (selected or approve_all):
+        raise ValueError("--only-group 与 --approve-group / --approve-all 互斥")
+    if unknown := (selected | only) - seen_ids:
+        raise ValueError("UNKNOWN_APPROVAL_GROUP：" + "、".join(sorted(unknown)))
+    mode = "only_groups" if only else "approve_all" if approve_all else "merge_groups" if selected else "plan_file_only"
+    sources = {}
+    approved = []
+    ignored = []
+    for group in groups:
+        key = group["group_id"]
+        if only:
+            reasons = ["cli_only_group"] if key in only else []
+            if not reasons and group["approved"]:
+                ignored.append(key)
+        else:
+            reasons = [source for source, active in (
+                ("cli_approve_all", approve_all), ("cli_approve_group", key in selected),
+                ("plan_file", group["approved"]),
+            ) if active]
+        if reasons:
+            sources[key] = reasons
+            approved.append(group)
+    return ApprovalSelection(plan, approved, mode, sources, ignored)
 
 
-def load_approval(path: str | Path, ids=(), approve_all=False) -> ApprovalSelection:
+def load_approval(path: str | Path, ids=(), approve_all=False, *, only_ids=()) -> ApprovalSelection:
     with Path(path).open(encoding="utf-8-sig") as stream:
-        return select_groups(json.load(stream, object_pairs_hook=_unique_fields), ids, approve_all)
+        return select_groups(json.load(stream, object_pairs_hook=_unique_fields), ids, approve_all, only_ids=only_ids)

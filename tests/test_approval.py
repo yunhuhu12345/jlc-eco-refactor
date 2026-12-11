@@ -87,10 +87,35 @@ class ApprovalTests(unittest.TestCase):
         self.router.analyze_topology.assert_not_called()
         self.agent._plan_passive_basic_replacements.assert_not_called()
         self.assertEqual([a.designator for a in report.verified_actions], ["C5"])
+        self.assertEqual(self.bridge.open_project_session.call_count, 3)  # plan, apply, saved-board reopen
         self.assertEqual(report.smt_savings["estimated_saved_feeder_fee_cny"], 20)
         args = self.bridge.execute_replacements_and_sync.call_args.kwargs
         self.assertEqual([(a["designator"],a["name"]) for a in args["replacements"]], [("C5","C5-new")])
         self.assertEqual(self.bridge.refresh_planned_library_devices.call_args.args[1], ["C105"])
+
+    def test_only_group_ignores_old_approval_during_actual_write(self):
+        plan = self.freeze()
+        next(g for g in plan["approval_groups"] if g["group_id"] == "basic-C1")["approved"] = True
+        self.file.write_text(json.dumps(plan), encoding="utf-8")
+        after = self.info(("C5", "C105"))
+        self.bridge.inspect_full_project.side_effect = [self.before, after]
+        self.bridge.execute_replacements_and_sync.return_value = {
+            "drc": self.before["drc"],
+            "applied": [{"schematicName": "S", "pageName": "P", "designator": "C5", "supplierPart": "C105"}],
+        }
+        report = self.agent.apply(self.board, self.file, only_groups=["basic-C5"])
+        self.assertEqual([a.designator for a in report.verified_actions], ["C5"])
+        self.assertEqual(report.llm_audit["ignored_file_approved_groups"], ["basic-C1"])
+        self.assertEqual([a["designator"] for a in self.bridge.execute_replacements_and_sync.call_args.kwargs["replacements"]], ["C5"])
+
+    def test_legacy_approval_requires_current_rail_evidence(self):
+        plan = self.freeze()
+        del plan["rail_evidence"]
+        plan["plan_sha256"] = plan_seal(plan)
+        self.file.write_text(json.dumps(plan), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "APPROVAL_REPLAN_REQUIRED"):
+            self.agent.apply(self.board, self.file, only_groups=["basic-C5"])
+        self.bridge.execute_replacements_and_sync.assert_not_called()
 
     def test_zero_approval_and_manual_group_approval(self):
         plan = self.freeze()
@@ -145,7 +170,7 @@ class ApprovalTests(unittest.TestCase):
         plan["approval_groups"][0]["actions"][0]["reason"] = hostile
         page = render_approval_preview(plan, project=hostile, approval_file="approval.json")
         self.assertIn(escape(hostile), page)
-        self.assertIn("--approve-group", page)
+        self.assertIn("--only-group", page)
         self.assertNotIn("<script", page)
         self.assertNotIn("<link", page)
         self.assertIn("¥40.00", page)
@@ -163,7 +188,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(normalize_topology_decision(decision, digest), normalized)
         normalized["unverified_external_nets"] = {"VIN_BUS"}
         agent = EcoRefactorAgent(bridge=Mock(), router=Mock())
-        agent._find_verified_basic_capacitor = Mock()
+        agent._find_verified_basic_capacitor = Mock(return_value=(None, None))
         actions, risks = [], []
         agent._plan_passive_basic_replacements(
             session_id="s", components=[ComponentNode("p","C1","S","P",value="1uF",footprint="0603",
@@ -172,7 +197,7 @@ class ApprovalTests(unittest.TestCase):
         )
         self.assertEqual([risk.code for risk in risks], ["SUPPLY_BOUND_MISSING"])
         self.assertFalse(actions)
-        agent._find_verified_basic_capacitor.assert_not_called()
+        agent._find_verified_basic_capacitor.assert_called_once()
 
     def test_unrouted_pad_drc_uses_pin_and_net_after_footprint_move(self):
         old = {"board": "pcb", "ruleName": "Common", "errorType": "No Connection",

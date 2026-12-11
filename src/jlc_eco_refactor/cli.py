@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, replace
+from dataclasses import replace
 import json
 from pathlib import Path
 import os
@@ -13,11 +13,15 @@ from subprocess import TimeoutExpired
 
 from jlc_eco_refactor.cli_bridge import LcedaCliBridge, LcedaCliError
 from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
-from jlc_eco_refactor.html_report import render_approval_preview, render_html_report
+from jlc_eco_refactor.html_report import render_approval_preview
 from jlc_eco_refactor.llm_router import (
     LlmRouter, infer_vendor_from_model_name, load_dotenv_file, load_model_configs, usable_api_key,
 )
-from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg, render_markdown_report
+from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg, render_markdown_report, result_summary
+from jlc_eco_refactor.report_export import (
+    OUTPUT_FIELDS, export_reports, read_receipt, recovery_receipt, save_receipt,
+    validate_output_paths, write_artifact,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -74,8 +78,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--approval-file", type=Path, required=True)
     p_apply.add_argument("--approve-group", action="append", default=[], metavar="ID")
     p_apply.add_argument("--approve-all", action="store_true")
+    p_apply.add_argument("--only-group", action="append", default=[], metavar="ID",
+                         help="仅批准本次指定的组，可重复，忽略文件中的旧批准")
+    p_export = sub.add_parser("export", help="按执行回执离线重导出报告")
+    p_export.add_argument("--receipt", type=Path, required=True)
+    for action in (p_ref, p_ask, p_apply):
+        for option in ("--receipt-out", "--bom-diff-out"):
+            action.add_argument(option, type=Path)
     for option in ("--report-out", "--html-out", "--json-out"):
         p_apply.add_argument(option, type=Path)
+    for option in ("--report-out", "--html-out", "--bom-diff-out"):
+        p_export.add_argument(option, type=Path)
 
     for action in (p_ref, p_ask, p_plan):
         action.add_argument("--rail-max", action="append", default=[], metavar="NET=V", help="可信外部供电上界，可重复")
@@ -102,9 +115,23 @@ def main(argv: list[str] | None = None) -> int:
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="replace")
 
-    load_dotenv_file()
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "apply" and args.only_group and (args.approve_group or args.approve_all):
+        parser.error("--only-group 与 --approve-group / --approve-all 互斥")
+    if args.command == "export":
+        if not any(getattr(args, key, None) for key in OUTPUT_FIELDS):
+            parser.error("export 需要指定至少一个输出文件")
+        try:
+            report, query = read_receipt(args.receipt)
+            validate_output_paths(report.project_dir, _output_paths(args), inputs=(args.receipt,))
+            export_reports(report, args, user_query=query)
+        except (ValueError, OSError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        return 0
+
+    load_dotenv_file()
     if args.command == "doctor":
         return run_doctor(args.models_config)
 
@@ -132,6 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("refactor", "ask"):
         agent = EcoRefactorAgent(bridge=bridge, router=_build_router_from_args(args))
         try:
+            directory, _ = resolve_eprj3_dir(args.project)
+            validate_output_paths(directory, _output_paths(args),
+                                  inputs=(getattr(args, "plan_file", None), getattr(args, "decision_file", None), args.datasheet))
             limits = {net: float(value) for net, value in (s.split("=", 1) for s in args.rail_max)}
             if args.command == "ask":
                 report = agent.ask(
@@ -148,23 +178,41 @@ def main(argv: list[str] | None = None) -> int:
         except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
             print(agent.router.redact(str(exc)), file=sys.stderr)
             return 1
-        md = render_markdown_report(report)
-        if args.report_out:
-            out_md = Path(args.report_out)
-            out_md.parent.mkdir(parents=True, exist_ok=True)
-            out_md.write_text(md, encoding="utf-8")
-        if args.json_out:
-            out_js = Path(args.json_out)
-            out_js.parent.mkdir(parents=True, exist_ok=True)
-            out_js.write_text(json.dumps(asdict(report), ensure_ascii=False, indent=2), encoding="utf-8")
-        if args.html_out:
-            args.html_out.parent.mkdir(parents=True, exist_ok=True)
-            user_query = args.question if args.command == "ask" else ""
-            args.html_out.write_text(render_html_report(report, user_query=user_query), encoding="utf-8")
-        print(md)
-        return 1 if report.rolled_back else 0
+        return _finish_run(report, args, agent.router, user_query=getattr(args, "question", ""))
 
     return 0
+
+
+def _output_paths(args):
+    return [getattr(args, key, None) for key in OUTPUT_FIELDS]
+
+
+def _finish_run(report, args, router, *, user_query=""):
+    completed = []
+    try:
+        if args.receipt_out:
+            save_receipt(args.receipt_out, report, user_query)
+        export_reports(report, args, user_query=user_query, completed=completed)
+    except (OSError, ValueError) as exc:
+        if result_summary(report)["status"] != "committed":
+            print(router.redact(str(exc)), file=sys.stderr)
+            return 1
+        report.export_failed = True
+        receipt = recovery_receipt(report, args, user_query)
+        for field in completed:
+            try:
+                export_reports(report, argparse.Namespace(**{field: getattr(args, field)}), user_query=user_query)
+            except (OSError, ValueError):
+                pass
+        print(f"COMMITTED_REPORT_EXPORT_FAILED：工程已提交。{router.redact(str(exc))}", file=sys.stderr)
+        if receipt:
+            quoted = str(receipt.resolve()).replace("'", "''")
+            print(f"jlc-eco export --receipt '{quoted}' --report-out eco-report.md", file=sys.stderr)
+        else:
+            print("回执保存失败。工程写入已提交，请核对存储权限。", file=sys.stderr)
+        return 2
+    print(render_markdown_report(report))
+    return int(report.rolled_back)
 
 
 def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> int:
@@ -172,13 +220,10 @@ def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> in
     agent = EcoRefactorAgent(bridge=bridge, router=router)
     try:
         directory, _ = resolve_eprj3_dir(args.project)
-        outputs = [getattr(args, key, None) for key in ("out", "html_out", "report_out", "json_out")]
-        outputs = [path for path in outputs if path]
-        paths = [path.resolve() for path in outputs]
-        if any(path.is_relative_to(directory) for path in paths):
-            raise ValueError("审批单和报告请保存到工程目录之外，以免污染工程指纹")
-        if len(set(paths)) != len(paths) or (args.command == "apply" and args.approval_file.resolve() in paths):
-            raise ValueError("审批单与各报告需要不同的输出路径")
+        validate_output_paths(
+            directory, [getattr(args, "out", None), *_output_paths(args)],
+            inputs=tuple(getattr(args, key, None) for key in ("approval_file", "plan_file", "decision_file", "datasheet")),
+        )
         if args.command == "plan":
             limits = {net: float(value) for net, value in (item.split("=", 1) for item in args.rail_max)}
             question = args.question or ("全板基础库降本" if args.plan_file else None)
@@ -194,24 +239,15 @@ def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> in
                 outputs.append((args.html_out, render_approval_preview(
                     approval, project=args.project, approval_file=str(args.out),
                 )))
-            status = 0
-            message = f"冻结审批组 {len(approval['approval_groups'])} 个，工程写入 0 件。"
-        else:
-            result = agent.apply(args.project, args.approval_file,
-                                 approve_groups=args.approve_group, approve_all=args.approve_all)
-            message = render_markdown_report(result)
-            status = int(result.rolled_back)
-            outputs = [
-                (args.report_out, message),
-                (args.json_out, json.dumps(asdict(result), ensure_ascii=False, indent=2) + "\n"),
-                (args.html_out, render_html_report(result) if args.html_out else ""),
-            ]
-        for path, content in outputs:
-            if path:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-        print(message)
-        return status
+            for path, content in outputs:
+                write_artifact(path, content)
+            print(f"冻结审批组 {len(approval['approval_groups'])} 个，工程写入 0 件。")
+            return 0
+
+        result = agent.apply(args.project, args.approval_file,
+                             approve_groups=args.approve_group, approve_all=args.approve_all,
+                             only_groups=args.only_group)
+        return _finish_run(result, args, router)
     except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
         print(router.redact(str(exc)), file=sys.stderr)
         return 1

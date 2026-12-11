@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from html import escape
-from typing import TYPE_CHECKING, Iterable, Sequence
+from typing import Iterable, Sequence
 
 from jlc_eco_refactor import __version__
-from jlc_eco_refactor.electrical_solver import compute_required_capacitor_voltage
+from jlc_eco_refactor.electrical_solver import compute_required_capacitor_voltage, feeder_sku_summary
 
-if TYPE_CHECKING:
-    from jlc_eco_refactor.refactor_agent import RefactorReport
+from jlc_eco_refactor.refactor_agent import BOM_DIFF_PURPOSE, GATE_FIELDS, RESULT_LABELS, RefactorReport, result_summary
 
 
 _CSS = """
@@ -156,18 +155,16 @@ def _gate(label: str, value: str, tone: str = "") -> str:
     return f'<li><span class="label {escape(tone)}"><span>{text(label)}</span><strong>{text(value)}</strong></span></li>'
 
 
-def _gates(report: RefactorReport, *, compared: bool) -> str:
-    if report.format_validation:
-        errors = sum(item["errors"] for item in report.format_validation)
-        failed = errors > 0 or any(item.get("ok") is False for item in report.format_validation)
-        value = f"{errors} 错误" if errors or not failed else "失败"
-        gates = [_gate("format validate", value, "bad" if failed else "good")]
-    else:
+def _gates(summary: dict) -> str:
+    errors = summary["format_errors"]
+    if errors is None:
         gates = [_gate("format validate", "未核验")]
-    for label, attribute in (("ERC", "sch_error_count"), ("PCB DRC", "pcb_violation_count"), ("飞线", "pcb_ratline_count")):
-        before = getattr(report.before_drc, attribute, None)
-        after = getattr(report.after_drc, attribute, None)
-        if compared and before is not None and after is not None:
+    else:
+        label = f"{errors} 错误" + ("（校验失败）" if not summary["format_ok"] else "")
+        gates = [_gate("format validate", label, "good" if summary["format_ok"] else "bad")]
+    for label, key in GATE_FIELDS:
+        before, after = summary["gates"][key]
+        if after is not None:
             gates.append(_gate(label, f"{before} → {after}", "bad" if after > before else "good"))
         elif before is not None:
             gates.append(_gate(label, f"{before} 基线"))
@@ -194,32 +191,28 @@ def _placement(values: dict) -> str:
 
 def render_html_report(report: RefactorReport, *, user_query: str = "", explanation_zh: str = "") -> str:
     """Render an offline UTF-8 audit page for a completed, previewed or rolled-back run."""
-    actions = report.planned_actions if report.dry_run else report.verified_actions
+    summary = result_summary(report)
+    status = summary["status"]
+    actions = report.planned_actions if report.dry_run else report.verified_actions if summary["written"] else []
     fee = report.smt_savings.get("estimated_saved_feeder_fee_cny", 0)
-    compared = not report.dry_run and bool(report.planned_actions) and (
-        not report.rolled_back or report.before_drc is not report.after_drc
-    )
-    if report.rolled_back:
-        mode, tone, written, write_label = "已回滚", "bad", 0, "实际写入"
-    elif report.dry_run:
-        mode, tone, written, write_label = "仅预演", "warn", len(actions), "计划写入"
-    elif actions:
-        mode, tone, written, write_label = "已写入", "good", len(actions), "实际写入"
-    else:
-        mode, tone, written, write_label = "仅核验", "", 0, "实际写入"
+    mode = "仅预演" if report.dry_run else RESULT_LABELS[status]
+    tone = {"committed": "good", "rolled_back": "bad", "committed_export_failed": "warn"}.get(status, "")
+    written, write_label = (len(actions), "计划写入") if report.dry_run else (summary["written"], "实际写入")
 
     audit = report.llm_audit
     model = audit.get("model_returned") or audit.get("model_requested")
     parts = [
         f'<header class="hero"><div class="wrap"><span class="eyebrow">嘉立创 EDA · v{text(__version__)} 工程重构审计</span>',
-        f'<div class="hero-title"><h1>{text(report.project_name)}</h1>{_label(mode, tone)}</div>',
+        f'<div class="hero-title"><h1>{text(report.project_name)}</h1>{_label(mode, tone)} <code>{text(status)}</code></div>',
         f'<p class="sub">{text(audit.get("vendor"))} · {text(model)}</p></div></header>',
         '<main class="wrap"><section class="grid" aria-label="审计摘要">',
-        _kpi("预计单次 SMT 节省换料费", f'<div class="number currency">¥{text(f"{fee:.2f}")}</div>'),
+        _kpi("预计单次 SMT 净省换料费", f'<div class="number currency">¥{text(f"{fee:.2f}")}</div><p>{text(feeder_sku_summary(report.smt_savings))}</p>'),
         _kpi(f"基础库 / 平替{write_label}", f'<div class="number">{text(written)}<span class="caption"> 个位号</span></div>'),
         _kpi("安全护栏拦截", f'<div class="number">{text(len(report.intercepted_risks))}<span class="caption"> 项</span></div>'),
-        _kpi("闭环门禁", _gates(report, compared=compared)),
+        _kpi("闭环门禁", _gates(summary)),
         "</section>",
+        f"<p>{text(BOM_DIFF_PURPOSE)}</p>",
+        "<p>门禁写后数据来自触发回滚的尝试。</p>" if report.rolled_back else "",
     ]
     answer = explanation_zh or report.explanation_zh
     if user_query or answer:
@@ -236,6 +229,13 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
     parts.append(_section("供电轨与 MLCC 耐压降额", table(
         ("网络", "推理工作电压", "额定耐压下限"), rails,
     ) if report.rail_voltages else '<p class="text">未取得供电轨。</p>'))
+
+    if report.rail_evidence:
+        parts.append(_section("供电依据", table(("网络", "网名标称", "确认上界", "依据"), (
+            (text(net), _metric(entry["nominal_hint_v"], " V"), _metric(entry["confirmed_upper_v"], " V"),
+             text(entry["source"] + (" · " + entry["regulator"] if entry["regulator"] else "")))
+            for net, entry in sorted(report.rail_evidence.items())
+        ))))
 
     if report.divider_recalculations:
         rows = (
@@ -302,7 +302,11 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
     )
     if audit.get("mode") == "approval_apply":
         metadata += (("获批组", text("、".join(audit.get("approved_group_ids", ())))),
-                     ("冻结单 SHA-256", text(audit.get("plan_sha256"))))
+                     ("冻结单 SHA-256", text(audit.get("plan_sha256"))),
+                     ("工程 SHA-256", text(audit.get("project_sha256"))),
+                     ("选组模式", text(audit.get("selection_mode"))),
+                     ("批准来源", text(audit.get("approval_sources"))),
+                     ("忽略的旧文件批准组", text("、".join(audit.get("ignored_file_approved_groups", ())))))
     parts.append(_section("模型与审计元数据", '<dl class="meta">' + "".join(
         f"<div><dt>{text(label)}</dt><dd>{value}</dd></div>" for label, value in metadata
     ) + "</dl>"))
@@ -323,7 +327,7 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
     parts = [
         f'<header class="hero"><div class="wrap"><h1>{text(title)}</h1></div></header>',
         '<main class="wrap">',
-        f"<p>整单预计节省 <strong>¥{text(f'{total:.2f}')}</strong>。仅应用明确获批的组。</p>",
+        f"<p>整单预计净省 <strong>¥{text(f'{total:.2f}')}</strong>。{text(feeder_sku_summary(plan['estimated_bom_diff']))}。批准多组时可重复传 --only-group。</p>",
         f"<p>工程 SHA-256 <code>{text(plan['project_sha256'])}</code></p>",
     ]
     for group in plan["approval_groups"]:
@@ -343,9 +347,9 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
             binding += f" 名义输出 {divider['actual_vout_v']:.4g} V，误差 {divider['error_pct']:.4f}%。"
         parts.append(_section(
             group_id,
-            f"<p>{text(label)}。{text(binding)} 单独应用预计节省 ¥{text(f'{amount:.2f}')}。</p>"
+            f"<p>{text(label)}。{text(binding)} 单独应用预计净省 ¥{text(f'{amount:.2f}')}。{text(feeder_sku_summary(group['estimated_bom_diff']))}。</p>"
             + table(("图页", "位号", "原料号", "目标料号", "类别", "值", "耐压", "依据"), rows)
-            + f"<p>选择此组</p><pre><code>{text(command + ' --approve-group ' + quote(group_id))}</code></pre>",
+            + f"<p>选择此组</p><pre><code>{text(command + ' --only-group ' + quote(group_id))}</code></pre>",
         ))
     for label, items in plan["protected_and_skipped"].items():
         parts.append(_section(label, "<ul>" + "".join(f"<li>{text(item)}</li>" for item in items) + "</ul>"))

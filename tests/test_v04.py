@@ -78,7 +78,9 @@ class ReleaseGuards(unittest.TestCase):
         agent = EcoRefactorAgent(bridge=bridge, router=Mock())
         plan = {"chip_swaps":[], "explanation_zh":"测试", "run_basic_costdown":True}
         def propose(**kw):
-            kw["planned"].append(SimpleNamespace(designator="R2"))
+            kw["planned"].append(SimpleNamespace(designator="R2", schematic_name="S", page_name="P",
+                                                 old_supplier_part="C1", old_part_class="Extended Part",
+                                                 new_supplier_part="C2", new_part_class="Basic Part"))
         with patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model), \
              patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot"), patch.object(agent, "_plan_ask", return_value=(plan, {}, {}, {})), \
              patch.object(agent, "_plan_passive_basic_replacements", side_effect=propose):

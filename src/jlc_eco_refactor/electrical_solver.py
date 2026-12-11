@@ -343,15 +343,6 @@ def verify_candidate_safety(
             or parse_voltage_volts(str(candidate_props.get("LCSC Part Name") or ""))
             or parse_voltage_volts(str(candidate_props.get("Description") or ""))
         )
-        if cand_v is None:
-            return SafetyCheckResult(False, "候选电容缺少额定耐压参数，安全门禁拒绝放行", req_v, 0.0)
-        if cand_v + 1e-6 < req_v:
-            return SafetyCheckResult(
-                False,
-                f"耐压降额不足: {rail_voltage_v:g}V 供电轨要求额定耐压 >= {req_v:g}V，候选仅 {cand_v:g}V",
-                req_v,
-                cand_v,
-            )
         exp_c = parse_capacitance_farads(expected_value_str)
         cand_c = parse_capacitance_farads(str(candidate_props.get("Value") or ""))
         if exp_c is None or cand_c is None:
@@ -359,14 +350,14 @@ def verify_candidate_safety(
                 False,
                 f"无法解析容值参数: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
                 req_v,
-                cand_v,
+                cand_v or 0.0,
             )
         if abs(cand_c - exp_c) / max(exp_c, 1e-18) > 0.05:
             return SafetyCheckResult(
                 False,
                 f"容值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
                 req_v,
-                cand_v,
+                cand_v or 0.0,
             )
         if original_props:
             original_class_one, _ = _capacitor_dielectric(original_props)
@@ -378,7 +369,7 @@ def verify_candidate_safety(
                     f"电容介质防降级: 原件为 {original_class_one} 一类介质，候选为 {candidate_dielectric}。"
                     "环路补偿与高频精度要求保留 C0G/NP0。",
                     req_v,
-                    cand_v,
+                    cand_v or 0.0,
                     code="DIELECTRIC_DOWNGRADE_BLOCKED",
                 )
 
@@ -391,10 +382,19 @@ def verify_candidate_safety(
                         f"电容精度防降级: {role} 原件为 ±{original_tol:g}%，"
                         f"候选精度为 {f'±{candidate_tol:g}%' if candidate_tol is not None else '未知'}。",
                         req_v,
-                        cand_v,
+                        cand_v or 0.0,
                         code="CAPACITOR_TOLERANCE_DOWNGRADE_BLOCKED",
                     )
 
+        if cand_v is None:
+            return SafetyCheckResult(False, "候选电容缺少额定耐压参数，安全门禁拒绝放行", req_v, 0.0)
+        if cand_v + 1e-6 < req_v:
+            return SafetyCheckResult(
+                False,
+                f"耐压降额不足: {rail_voltage_v:g}V 供电轨要求额定耐压 >= {req_v:g}V，候选仅 {cand_v:g}V",
+                req_v,
+                cand_v,
+            )
         return SafetyCheckResult(True, f"通过耐压降额核验 ({cand_v:g}V >= {req_v:g}V)", req_v, cand_v)
 
     if component_kind == "resistor":
@@ -486,29 +486,33 @@ def solve_feedback_divider(
 
 
 def estimate_smt_fee_savings(replaced_items: list[dict[str, Any]], *, before_bom=None, after_bom=None) -> dict[str, Any]:
-    """统计将扩展库（Extended Part）替换为嘉立创基础库（Basic Part）后节省的换料费.
+    """Estimate the net change in unique Extended Part feeder charges."""
+    def extended(bom):
+        return {sku for sku, cls in bom if sku and cls == "Extended Part"}
 
-    注意：嘉立创 SMT 换料费按整板【不同扩展库物料种类（Unique SKU）】计费，同种扩展库贴多个只收一次换料费。
-    """
-    eliminated_extended_skus: set[str] = set()
-    replaced_instance_count = 0
-    for item in replaced_items:
-        old_class = str(item.get("old_part_class") or "")
-        new_class = str(item.get("new_part_class") or "")
-        if old_class == "Extended Part" and new_class == "Basic Part":
-            replaced_instance_count += 1
-            sku_key = str(item.get("old_supplier_part") or item.get("designator") or "")
-            if sku_key:
-                eliminated_extended_skus.add(sku_key)
-
-    if before_bom is not None and after_bom is not None:
-        eliminated_extended_skus = ({sku for sku, cls in before_bom if sku and cls == "Extended Part"}
-                                    - {sku for sku, cls in after_bom if sku and cls == "Extended Part"})
-    unique_count = len(eliminated_extended_skus)
-    saved_cny = round(unique_count * JLC_EXTENDED_FEEDER_FEE_CNY, 2)
+    if before_bom is None or after_bom is None:
+        before_bom = [(item.get("old_supplier_part") or item.get("designator"), item.get("old_part_class"))
+                      for item in replaced_items]
+        after_bom = [(item.get("new_supplier_part") or item.get("target_lcsc_id") or item.get("designator"),
+                      item.get("new_part_class")) for item in replaced_items]
+    before, after = extended(before_bom), extended(after_bom)
+    eliminated, introduced = before - after, after - before
+    net = len(eliminated) - len(introduced)
     return {
-        "replaced_component_instances": replaced_instance_count,
-        "eliminated_extended_sku_types": unique_count,
-        "estimated_saved_feeder_fee_cny": saved_cny,
-        "eliminated_skus": sorted(eliminated_extended_skus),
+        "replaced_component_instances": sum(item.get("old_part_class") == "Extended Part"
+                                            and item.get("new_part_class") == "Basic Part"
+                                            for item in replaced_items),
+        "eliminated_extended_sku_types": len(eliminated),
+        "introduced_extended_sku_types": len(introduced),
+        "net_eliminated_extended_sku_types": net,
+        "estimated_saved_feeder_fee_cny": round(net * JLC_EXTENDED_FEEDER_FEE_CNY, 2),
+        "eliminated_skus": sorted(eliminated),
+        "introduced_skus": sorted(introduced),
     }
+
+
+def feeder_sku_summary(savings: dict[str, Any]) -> str:
+    removed = savings.get("eliminated_extended_sku_types", 0)
+    added = savings.get("introduced_extended_sku_types", 0)
+    net = savings.get("net_eliminated_extended_sku_types", removed - added)
+    return f"扩展 SKU 消除 {removed} / 新增 {added} / 净减少 {net}"

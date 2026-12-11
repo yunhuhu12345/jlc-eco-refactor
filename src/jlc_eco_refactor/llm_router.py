@@ -63,7 +63,7 @@ TOPOLOGY_SYSTEM_PROMPT = """你是一名资深硬件电路与可靠性审计专�
     }
   ]
 }
-未知供电轨应列入 unknown_supply_nets，并从 rail_voltages 中省略。即使电压未知也要填写器件 role。
+未知供电轨应列入 unknown_supply_nets，并从 rail_voltages 中省略。网名中的数字是标称线索，不证明外部供电上界。即使电压未知也要填写器件 role。
 只有依赖该未知上界的动作需要暂缓；对已具备充分证据的下游器件继续规划。器件额定值不能充当实际供电上界。
 """
 

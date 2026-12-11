@@ -118,7 +118,7 @@ class TestHtmlReports(unittest.TestCase):
         self.assertIn("已回滚", rollback)
         self.assertIn('<span class="label bad"><span>PCB DRC</span><strong>0 → 2</strong>', rollback)
         self.assertIn('<span class="label bad"><span>飞线</span><strong>0 → 1</strong>', rollback)
-        self.assertIn('<span class="label bad"><span>format validate</span><strong>2 错误</strong>', rollback)
+        self.assertIn('<span class="label bad"><span>format validate</span><strong>2 错误（校验失败）</strong>', rollback)
         self.assertIn('<div class="number">0<span', rollback)
 
     def test_cli_writes_html_for_both_commands(self):
@@ -128,6 +128,9 @@ class TestHtmlReports(unittest.TestCase):
         for command, wording in (("refactor", []), ("ask", ["保护 C0G & NP0"])):
             with self.subTest(command=command):
                 output = self.temp / command / "report.html"
+                board = self.temp / "board"
+                board.mkdir(exist_ok=True)
+                (board / "board.eprj3").touch()
                 with (
                     patch.object(cli, "LcedaCliBridge"),
                     patch.object(cli, "EcoRefactorAgent", return_value=agent),
@@ -135,7 +138,7 @@ class TestHtmlReports(unittest.TestCase):
                     patch("sys.stdout", new=io.StringIO()),
                     patch("sys.stderr", new=io.StringIO()),
                 ):
-                    self.assertEqual(cli.main([command, "board.eprj3", *wording, "--html-out", str(output)]), 0)
+                    self.assertEqual(cli.main([command, str(board / "board.eprj3"), *wording, "--html-out", str(output)]), 0)
                 page = output.read_text(encoding="utf-8")
                 self.assert_offline_document(page)
                 if command == "ask":
