@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>case7_routed_dcdc_chip_swap · ECO 审计报告</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f6fa; --surface: #fff; --ink: #17293b; --muted: #4e6174;
+  --line: #dce5ee; --accent: #005e61; --navy: #102841;
+  --good: #116047; --good-bg: #e5f5ee;
+  --warn: #785025; --warn-bg: #fff2df;
+  --bad: #9a312b; --bad-bg: #fcebe7;
+  font: 15px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: min(100% - 72px, 1320px); margin-inline: auto; }
+.hero { background: var(--navy); color: #fff; border-bottom: 4px solid #289697; }
+.hero .wrap { padding: 38px 0 34px; }
+.hero a { color: #c9ece8; }
+.hero p { margin: 0; }
+.hero .sub { color: #c5d5e3; margin-top: 5px; overflow-wrap: anywhere; }
+.eyebrow { display: block; color: #b0dada; font-weight: 650; font-size: .85rem; letter-spacing: .13em; }
+.hero .label:not(.good):not(.warn):not(.bad) { border: 1px solid #778b9c; background: transparent; color: #e7f6f6; }
+.hero-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: clamp(1.85rem, 4vw, 3.1rem); line-height: 1.18; margin: .17em 0; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: 1.38rem; line-height: 1.35; margin: 0 0 15px; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+main.wrap { margin-block: 28px 60px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.kpi { padding: 17px 19px; }
+.kpi h2 { font-size: .93rem; margin: 0 0 7px; color: var(--muted); }
+.number { font-size: clamp(1.7rem, 3vw, 2.65rem); font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.currency { color: var(--accent); }
+.caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
+.panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
+.intent { border-left: 4px solid #168687; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; }
+.gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.gates .label { font-size: .75rem; width: 100%; justify-content: space-between; }
+.label { display: inline-flex; align-items: center; gap: .45em; padding: 2px 8px; border-radius: 6px;
+  color: #344c65; background: #eaf0f7; font-size: .82rem; font-weight: 650; }
+.good { color: var(--good); background: var(--good-bg); }
+.warn { color: var(--warn); background: var(--warn-bg); }
+.bad { color: var(--bad); background: var(--bad-bg); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { background: #edf3f8; color: #364e68; font-size: .83rem; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fafd; }
+td:first-child { font-weight: 630; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.material { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 142px; }
+.secondary { display: block; color: var(--muted); font-size: .85rem; }
+.risks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.risks li { border-left: 3px solid #b65a35; background: #fff9f3; border-radius: 4px; padding: 10px 12px; }
+.risks p { margin: 4px 0; }
+.risk-code { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.meta { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.meta div { min-width: 0; }
+.meta dt { color: var(--muted); font-size: .84rem; font-weight: 640; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.progress { width: 100%; height: 9px; margin-top: 10px; accent-color: #147f7f; }
+.matrix { min-width: 880px; }
+.matrix td:first-child { min-width: 98px; white-space: nowrap; }
+.evidence { min-width: 105px; display: flex; flex-wrap: wrap; gap: .25em .8em; }
+.note { padding: 11px 13px; margin-top: 15px; border-left: 3px solid #b47131; background: #fff8ed; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) {
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .hero .wrap { padding: 24px 0; }
+  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 14px; }
+  .report-table { min-width: 620px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { font-size: 9.5pt; }
+  body, .hero { background: #fff; color: #111; }
+  .hero .sub, .eyebrow, .hero .label, .hero a { color: #263c4a; }
+  .hero { border-bottom: 1px solid #999; }
+  .hero .wrap { padding: 0 0 12pt; }
+  .wrap { width: 100%; }
+  main.wrap { margin: 12pt 0 0; }
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; }
+  table, .matrix, .report-table, .matrix td:first-child { min-width: 0; }
+  .matrix td:first-child { white-space: normal; }
+  .kpi, .intent, tr, .risks li, .meta div, .note { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  th, td { padding: 5px 6px; }
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><span class="eyebrow">嘉立创 EDA · v0.10.0 工程重构审计</span>
+<div class="hero-title"><h1>case7_routed_dcdc_chip_swap</h1><span class="label good">已提交并核验通过</span> <code>committed</code></div>
+<p class="sub">DeepSeek · deepseek-v4.1-flash</p></div></header>
+<main class="wrap"><section class="grid" aria-label="审计摘要">
+<article class="kpi"><h2>预计单次 SMT 净省换料费</h2><div class="number currency">¥20.00</div><p>扩展 SKU 消除 2 / 新增 1 / 净减少 1</p></article>
+<article class="kpi"><h2>基础库 / 平替实际写入</h2><div class="number">3<span class="caption"> 个位号</span></div></article>
+<article class="kpi"><h2>安全护栏拦截</h2><div class="number">0<span class="caption"> 项</span></div></article>
+<article class="kpi"><h2>闭环门禁</h2><ul class="gates"><li><span class="label good"><span>format validate</span><strong>0 错误</strong></span></li><li><span class="label good"><span>ERC</span><strong>0 → 0</strong></span></li><li><span class="label good"><span>PCB DRC</span><strong>0 → 0</strong></span></li><li><span class="label good"><span>飞线</span><strong>0 → 0</strong></span></li></ul></article>
+</section>
+<p>采购复核用 ECO 差异表。贴装平台整板 BOM 请单独导出。</p>
+
+<section class="panel intent"><h2>自然语言意图与 AI 工程答复</h2><div class="split"><div><h3>AI 工程答复</h3><p class="text preserve">仅执行审批单中已批准的冻结动作。</p></div></div></section>
+<section class="panel"><h2>供电轨与 MLCC 耐压降额</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">网络</th><th scope="col">推理工作电压</th><th scope="col">额定耐压下限</th></tr></thead><tbody>
+<tr><td>DCDC_SW</td><td>3.3 V</td><td>6.3 V</td></tr>
+<tr><td>EN_3V3</td><td>3.5 V</td><td>6.5 V</td></tr>
+<tr><td>GND</td><td>0 V</td><td>—</td></tr>
+<tr><td>SW_BST</td><td>6.6 V</td><td>11.88 V</td></tr>
+<tr><td>VIN_12V</td><td>12.6 V</td><td>22.68 V</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>供电依据</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">网络</th><th scope="col">网名标称</th><th scope="col">确认上界</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>DCDC_FB</td><td>—</td><td>—</td><td>unverified_external</td></tr>
+<tr><td>DCDC_SW</td><td>—</td><td>—</td><td>model_inferred</td></tr>
+<tr><td>EN_3V3</td><td>3.3 V</td><td>3.5 V</td><td>declared_rail_limit</td></tr>
+<tr><td>GND</td><td>0 V</td><td>0 V</td><td>ground_reference</td></tr>
+<tr><td>SW_BST</td><td>—</td><td>—</td><td>model_inferred</td></tr>
+<tr><td>VIN_12V</td><td>12 V</td><td>12.6 V</td><td>declared_rail_limit</td></tr>
+<tr><td>VOUT_3V3</td><td>3.3 V</td><td>—</td><td>unverified_external</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>芯片平替与反馈分压重算</h2>
+<div class="table-wrap"><table class="report-table"><thead><tr><th scope="col">稳压芯片</th><th scope="col">目标 C 编号</th><th scope="col">反馈基准</th><th scope="col">目标输出</th><th scope="col">上臂 / 下臂</th><th scope="col">理论输出</th><th scope="col">相对误差</th></tr></thead><tbody>
+<tr><td>U1</td><td>C89358</td><td>0.6 V</td><td>3.3 V</td><td>R1 68kΩΩ / R2 15kΩΩ</td><td>3.32 V</td><td>0.606061%</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>嘉立创基础库与平替清单</h2>
+<div class="table-wrap"><table class="report-table"><thead><tr><th scope="col">位号</th><th scope="col">原物料</th><th scope="col">目标物料</th><th scope="col">工程依据</th></tr></thead><tbody>
+<tr><td>U1</td><td><span class="material"><strong class="mono">C49375221</strong><span class="label warn">Extended Part</span></span><span class="secondary">MSEUP3458VIR1 · —</span></td><td><span class="material"><span aria-hidden="true">→</span><strong class="mono">C89358</strong><span class="label warn">Extended Part</span></span><span class="secondary">MT2492 · —</span></td><td>同封装 (SOT-23-6) 芯片国产平替</td></tr>
+<tr><td>R1</td><td><span class="material"><strong class="mono">C25967</strong><span class="label warn">Extended Part</span></span><span class="secondary">31.6kΩ · —</span></td><td><span class="material"><span aria-hidden="true">→</span><strong class="mono">C23231</strong><span class="label good">Basic Part</span></span><span class="secondary">68kΩ · —</span></td><td>随 U1 平替 (Vref=0.6V) 联动重算分压：31.6kΩ → 68k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=2.72 V，P=0.0001088 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。</td></tr>
+<tr><td>R2</td><td><span class="material"><strong class="mono">C25804</strong><span class="label good">Basic Part</span></span><span class="secondary">10kΩ · —</span></td><td><span class="material"><span aria-hidden="true">→</span><strong class="mono">C22809</strong><span class="label good">Basic Part</span></span><span class="secondary">15kΩ · —</span></td><td>随 U1 平替 (Vref=0.6V) 联动重算分压：10kΩ → 15k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=0.6 V，P=2.4e-05 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。</td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>PCB 原位坐标核验</h2>
+<div class="table-wrap"><table class="report-table"><thead><tr><th scope="col">PCB</th><th scope="col">位号</th><th scope="col">写入前 X / Y</th><th scope="col">保存后 X / Y</th><th scope="col">位置核验</th></tr></thead><tbody>
+<tr><td>PCB1</td><td>R1</td><td>958 / 592 mil<span class="secondary">90° · 层 1</span></td><td>958 / 592 mil<span class="secondary">90° · 层 1</span></td><td><span class="label good">原位一致</span></td></tr>
+<tr><td>PCB1</td><td>R2</td><td>1040 / 725 mil<span class="secondary">0° · 层 1</span></td><td>1040 / 725 mil<span class="secondary">0° · 层 1</span></td><td><span class="label good">原位一致</span></td></tr>
+<tr><td>PCB1</td><td>U1</td><td>760 / 580 mil<span class="secondary">0° · 层 1</span></td><td>760 / 580 mil<span class="secondary">90° · 层 1</span></td><td><span class="label good">封装方向补偿</span></td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>模型与审计元数据</h2>
+<dl class="meta"><div><dt>厂商</dt><dd>DeepSeek</dd></div><div><dt>返回模型版本</dt><dd>deepseek-v4.1-flash</dd></div><div><dt>模型耗时</dt><dd>40353.2 ms</dd></div><div><dt>执行通道</dt><dd>冻结审批执行</dd></div><div><dt>输入 Token</dt><dd>3477</dd></div><div><dt>输出 Token</dt><dd>1635</dd></div><div><dt>总 Token</dt><dd>5112</dd></div><div><dt>估算费用</dt><dd>¥0.021637</dd></div><div><dt>审计时间</dt><dd>—</dd></div><div><dt>重建覆铜区域</dt><dd>2</dd></div><div><dt>获批组</dt><dd>chip-U1</dd></div><div><dt>冻结单 SHA-256</dt><dd>0e663fc8e2ebc62c0d8a7f0af4137b144de93523ba2202efc61fa79771dfabdd</dd></div><div><dt>工程 SHA-256</dt><dd>a31ce2d2dfc4ff3e4789f321903da3c071e765de21ba80afe38ae09bc5a4dcca</dd></div><div><dt>选组模式</dt><dd>only_groups</dd></div><div><dt>批准来源</dt><dd>{&#x27;chip-U1&#x27;: [&#x27;cli_only_group&#x27;]}</dd></div><div><dt>忽略的旧文件批准组</dt><dd>—</dd></div></dl>
+</section>
+<section class="panel"><h2>已写入</h2>
+<ul><li>P1 / U1 · 保存后回读通过</li><li>P1 / R1 · 保存后回读通过</li><li>P1 / R2 · 保存后回读通过</li></ul>
+</section>
+<section class="panel"><h2>已保护</h2>
+<ul><li>P1 / R3 · 已是基础库，保留</li><li>P1 / R4 · 已是基础库，保留</li><li>P1 / R5 · 已是基础库，保留</li><li>P1 / C1 · 审批组未获批准，保留</li><li>P1 / C2 · 已是基础库，保留</li><li>P1 / C3 · 已是基础库，保留</li><li>P1 / C4 · 已是基础库，保留</li><li>P1 / C5 · 已是基础库，保留</li><li>P1 / C6 · 已是基础库，保留</li><li>P1 / C7 · 已是基础库，保留</li><li>P1 / C8 · 已是基础库，保留</li></ul>
+</section>
+<section class="panel"><h2>资料不足 / 条件缺失</h2>
+<ul></ul>
+</section>
+<section class="panel"><h2>类型未覆盖</h2>
+<ul><li>P1 / L1 · 未参与本次自动替换</li><li>P1 / J1 · 未参与本次自动替换</li><li>P1 / J2 · 未参与本次自动替换</li></ul>
+</section>
+<section class="panel"><h2>分阶段门禁</h2>
+<pre>{
+  &quot;baseline&quot;: {
+    &quot;observed&quot;: true,
+    &quot;ERC&quot;: 0,
+    &quot;PCB DRC&quot;: 0,
+    &quot;飞线&quot;: 0
+  },
+  &quot;after_save&quot;: {
+    &quot;observed&quot;: true,
+    &quot;format&quot;: {
+      &quot;ok&quot;: true,
+      &quot;expected_files&quot;: [
+        &quot;pcb/PCB1.epcb2&quot;,
+        &quot;sch/Schematic1/P1.esch2&quot;,
+        &quot;sch/Schematic1/Schematic1.ecfg&quot;
+      ],
+      &quot;validated_files&quot;: [
+        &quot;pcb/PCB1.epcb2&quot;,
+        &quot;sch/Schematic1/P1.esch2&quot;,
+        &quot;sch/Schematic1/Schematic1.ecfg&quot;
+      ],
+      &quot;files&quot;: [
+        {
+          &quot;file&quot;: &quot;pcb/PCB1.epcb2&quot;,
+          &quot;ok&quot;: true,
+          &quot;errors&quot;: 0,
+          &quot;warnings&quot;: 4,
+          &quot;problems&quot;: [
+            {
+              &quot;severity&quot;: &quot;warning&quot;,
+              &quot;code&quot;: &quot;SCHEMA_REQUIRED&quot;,
+              &quot;message&quot;: &quot;缺少必填字段 \&quot;preferenceConfig\&quot;&quot;,
+              &quot;expected&quot;: &quot;该字段必填（类型里没有 ? 或 | undefined）&quot;,
+              &quot;field&quot;: &quot;preferenceConfig&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;216ef0b055cd4045&quot;,
+              &quot;docType&quot;: &quot;PCB&quot;,
+              &quot;recordIndex&quot;: 842,
+              &quot;fileLine&quot;: 843,
+              &quot;offset&quot;: 229055,
+              &quot;type&quot;: &quot;PREFERENCE&quot;,
+              &quot;id&quot;: &quot;PREFERENCE&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;warning&quot;,
+              &quot;code&quot;: &quot;SCHEMA_REQUIRED&quot;,
+              &quot;message&quot;: &quot;缺少必填字段 \&quot;display\&quot;&quot;,
+              &quot;expected&quot;: &quot;该字段必填（类型里没有 ? 或 | undefined）&quot;,
+              &quot;field&quot;: &quot;display&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;216ef0b055cd4045&quot;,
+              &quot;docType&quot;: &quot;PCB&quot;,
+              &quot;recordIndex&quot;: 847,
+              &quot;fileLine&quot;: 848,
+              &quot;offset&quot;: 231026,
+              &quot;type&quot;: &quot;PRIMITIVE&quot;,
+              &quot;id&quot;: &quot;[\&quot;PRIMITIVE\&quot;,\&quot;DRC\&quot;,0]&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;warning&quot;,
+              &quot;code&quot;: &quot;SCHEMA_REQUIRED&quot;,
+              &quot;message&quot;: &quot;缺少必填字段 \&quot;display\&quot;&quot;,
+              &quot;expected&quot;: &quot;该字段必填（类型里没有 ? 或 | undefined）&quot;,
+              &quot;field&quot;: &quot;display&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;216ef0b055cd4045&quot;,
+              &quot;docType&quot;: &quot;PCB&quot;,
+              &quot;recordIndex&quot;: 848,
+              &quot;fileLine&quot;: 849,
+              &quot;offset&quot;: 231115,
+              &quot;type&quot;: &quot;PRIMITIVE&quot;,
+              &quot;id&quot;: &quot;[\&quot;PRIMITIVE\&quot;,\&quot;PROHIBITEDREGION\&quot;,0]&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;warning&quot;,
+              &quot;code&quot;: &quot;SCHEMA_REQUIRED&quot;,
+              &quot;message&quot;: &quot;缺少必填字段 \&quot;display\&quot;&quot;,
+              &quot;expected&quot;: &quot;该字段必填（类型里没有 ? 或 | undefined）&quot;,
+              &quot;field&quot;: &quot;display&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;216ef0b055cd4045&quot;,
+              &quot;docType&quot;: &quot;PCB&quot;,
+              &quot;recordIndex&quot;: 849,
+              &quot;fileLine&quot;: 850,
+              &quot;offset&quot;: 231217,
+              &quot;type&quot;: &quot;PRIMITIVE&quot;,
+              &quot;id&quot;: &quot;[\&quot;PRIMITIVE\&quot;,\&quot;PARTITION\&quot;,0]&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;info&quot;,
+              &quot;code&quot;: &quot;REF_UNVERIFIABLE&quot;,
+              &quot;message&quot;: &quot;META.board=\&quot;14b5f33c128146ae\&quot; 指向工程内另一份文档；本文件不含该文档，无法校验&quot;,
+              &quot;field&quot;: &quot;board&quot;,
+              &quot;value&quot;: &quot;14b5f33c128146ae&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;216ef0b055cd4045&quot;,
+              &quot;docType&quot;: &quot;PCB&quot;,
+              &quot;recordIndex&quot;: 710,
+              &quot;fileLine&quot;: 711,
+              &quot;offset&quot;: 200927,
+              &quot;type&quot;: &quot;META&quot;,
+              &quot;id&quot;: &quot;META&quot;
+            }
+          ]
+        },
+        {
+          &quot;file&quot;: &quot;sch/Schematic1/P1.esch2&quot;,
+          &quot;ok&quot;: true,
+          &quot;errors&quot;: 0,
+          &quot;warnings&quot;: 1,
+          &quot;problems&quot;: [
+            {
+              &quot;severity&quot;: &quot;warning&quot;,
+              &quot;code&quot;: &quot;COMPANION_MISSING&quot;,
+              &quot;message&quot;: &quot;SCH_PAGE 文档段缺少 CANVAS&quot;,
+              &quot;hint&quot;: &quot;生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;b4e9229025d6487e&quot;,
+              &quot;docType&quot;: &quot;SCH_PAGE&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;info&quot;,
+              &quot;code&quot;: &quot;REF_UNVERIFIABLE&quot;,
+              &quot;message&quot;: &quot;META.schematic=\&quot;600a00a988ec465b\&quot; 指向工程内另一份文档；本文件不含该文档，无法校验&quot;,
+              &quot;field&quot;: &quot;schematic&quot;,
+              &quot;value&quot;: &quot;600a00a988ec465b&quot;,
+              &quot;docIndex&quot;: 33,
+              &quot;docUuid&quot;: &quot;b4e9229025d6487e&quot;,
+              &quot;docType&quot;: &quot;SCH_PAGE&quot;,
+              &quot;recordIndex&quot;: 710,
+              &quot;fileLine&quot;: 711,
+              &quot;offset&quot;: 200322,
+              &quot;type&quot;: &quot;META&quot;,
+              &quot;id&quot;: &quot;META&quot;
+            }
+          ]
+        },
+        {
+          &quot;file&quot;: &quot;sch/Schematic1/Schematic1.ecfg&quot;,
+          &quot;ok&quot;: true,
+          &quot;errors&quot;: 0,
+          &quot;warnings&quot;: 0,
+          &quot;problems&quot;: [
+            {
+              &quot;severity&quot;: &quot;info&quot;,
+              &quot;code&quot;: &quot;CRLF_DETECTED&quot;,
+              &quot;message&quot;: &quot;文件使用 CRLF 行尾&quot;,
+              &quot;hint&quot;: &quot;读取端兼容 CRLF，但协议写出恒为 LF（\&quot;|\\n\&quot;）；外部工具改写文件后建议归一。&quot;
+            },
+            {
+              &quot;severity&quot;: &quot;info&quot;,
+              &quot;code&quot;: &quot;REF_UNVERIFIABLE&quot;,
+              &quot;message&quot;: &quot;META.board=\&quot;14b5f33c128146ae\&quot; 指向工程内另一份文档；本文件不含该文档，无法校验&quot;,
+              &quot;field&quot;: &quot;board&quot;,
+              &quot;value&quot;: &quot;14b5f33c128146ae&quot;,
+              &quot;docIndex&quot;: 0,
+              &quot;docUuid&quot;: &quot;600a00a988ec465b&quot;,
+              &quot;docType&quot;: &quot;SCH&quot;,
+              &quot;recordIndex&quot;: 1,
+              &quot;fileLine&quot;: 2,
+              &quot;offset&quot;: 208,
+              &quot;type&quot;: &quot;META&quot;,
+              &quot;id&quot;: &quot;META&quot;
+            }
+          ]
+        }
+      ]
+    },
+    &quot;ERC&quot;: 0,
+    &quot;PCB DRC&quot;: 0,
+    &quot;飞线&quot;: 0
+  },
+  &quot;after_reopen&quot;: {
+    &quot;observed&quot;: true,
+    &quot;ERC&quot;: 0,
+    &quot;PCB DRC&quot;: 0,
+    &quot;飞线&quot;: 0
+  },
+  &quot;after_rollback&quot;: {
+    &quot;observed&quot;: false
+  }
+}</pre>
+</section>
+<section class="panel"><h2>电阻压差与额定值核验</h2>
+<pre>{
+  &quot;R1&quot;: {
+    &quot;status&quot;: &quot;verified&quot;,
+    &quot;delta_v&quot;: 2.7199999999999998,
+    &quot;passed&quot;: true,
+    &quot;reason&quot;: &quot;稳态 ΔV=2.72 V，P=0.0001088 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。&quot;
+  },
+  &quot;R2&quot;: {
+    &quot;status&quot;: &quot;verified&quot;,
+    &quot;delta_v&quot;: 0.6,
+    &quot;passed&quot;: true,
+    &quot;reason&quot;: &quot;稳态 ΔV=0.6 V，P=2.4e-05 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。&quot;
+  }
+}</pre>
+</section>
+<section class="panel"><h2>位置级敏感电容复核</h2>
+<pre>{
+  &quot;C3&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U1.6 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;Schematic1&quot;,
+    &quot;page_name&quot;: &quot;P1&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VOUT_3V3&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C8&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U1.6 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;Schematic1&quot;,
+    &quot;page_name&quot;: &quot;P1&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VOUT_3V3&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  }
+}</pre>
+</section>
+</main>
+</body>
+</html>

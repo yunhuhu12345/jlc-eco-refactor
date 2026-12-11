@@ -7,6 +7,10 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
+## v0.10.0 全布通跨 Vref 联合 ECO
+
+在 Case 7 副本先冻结 `chip-U1`，核对其同时包含 U1 和两颗反馈电阻。声明 `VIN_12V=12.6` 与测试端高阻条件下的 `EN_3V3=3.5` 上界。用 `--only-group chip-U1` 只批准芯片组。若同时批准 C1，另传 `--only-group basic-C1`。芯片同名封装也要核对物理脚号及焊盘方向。保存重开后检查焊盘网络、铜几何、位号丝印与三项零门禁，再导出采购差异或用回执离线重导。 [Case 7 操作与制造文件复核](../../benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md)
+
 ## v0.9.0 大板云端规划
 
 云端 plan、ask 和 refactor 遇到超过 30 件的工程时自动裁剪送模摘要。查看审计日志的 subgraph_pruning 和模型的结束原因，核对输入范围、输出截断与纠错轮次。子图保留供电、候选阻容、反馈和敏感连接，冻结审批和应用使用完整工程。对缺上界的外部电源提供可信的 --rail-max，逐项确认需人工复核的位号再应用。 [Pix 六层板云端验收](../../benchmarks/report_v0.9_cloud_6layer_pix.md)

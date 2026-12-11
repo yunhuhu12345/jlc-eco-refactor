@@ -1,0 +1,1274 @@
+{
+  "schema_version": "1.0",
+  "release": "0.10.0",
+  "base_commit": "ec6e96e",
+  "capture_date": "2026-12-11",
+  "eda_cli_version": "4.1.126",
+  "source_document_count": 4,
+  "native_validatable_document_count": 3,
+  "unit_tests_passed": 137,
+  "baseline": {
+    "board_mm": [
+      39.878,
+      25.019
+    ],
+    "copper_to_edge_mm": 0.6095999999999979,
+    "mask_web_mm": 0.2479499999999976,
+    "silk_to_mask_mm": 0.3285599999999984,
+    "silk_to_mask_nearest": [
+      [
+        [
+          37.41928,
+          4.75742
+        ],
+        [
+          37.37356,
+          4.84886
+        ]
+      ],
+      [
+        [
+          35.217999999999996,
+          4.23
+        ],
+        [
+          36.918,
+          4.23
+        ],
+        [
+          36.918,
+          5.93
+        ],
+        [
+          35.217999999999996,
+          5.93
+        ]
+      ]
+    ],
+    "min_drawn_text_height_mm": 1.1175999999999995,
+    "text_heights_mm": {
+      "C1@16.95,18.36": 1.1175999999999995,
+      "C2@5.93,11.86": 1.1176000000000013,
+      "C3@19.31,6.65": 1.1175999999999995,
+      "C4@18.35,9.09": 1.1175999999999995,
+      "C5@8.34,11.86": 1.1176000000000013,
+      "C6@10.78,11.86": 1.1176000000000013,
+      "C7@13.12,21.97": 1.117600000000003,
+      "C8@26.88,9.80": 1.1176000000000013,
+      "J1@3.05,18.80": 1.1175999999999995,
+      "J2@35.25,2.11": 1.1176,
+      "L1@12.25,7.95": 1.1176000000000013,
+      "R1@25.38,13.87": 1.1175999999999995,
+      "R2@25.51,19.48": 1.117600000000003,
+      "R3@6.08,22.05": 1.117600000000003,
+      "R4@10.25,22.05": 1.117600000000003,
+      "R5@30.84,6.17": 1.1176000000000004,
+      "U1@19.31,16.71": 1.1175999999999995,
+      "12 V TO 3.3 V BUCK@12.06,23.83": 1.1175999999999995,
+      "1@21.98,12.45": 1.1175999999999995,
+      "12V +@1.46,11.48": 1.36144,
+      "GND@2.24,20.85": 1.1175999999999995,
+      "3V3@37.30,4.27": 1.1175999999999995,
+      "GND@37.32,6.81": 1.1175999999999995,
+      "FB@37.88,9.35": 1.1176000000000013,
+      "EN@37.88,11.89": 1.1175999999999995
+    },
+    "min_drill_mm": 0.3048,
+    "tracks": 65,
+    "bends_45": 27,
+    "vias": 17,
+    "ground_vias": 11,
+    "pad_nets": 40,
+    "positive_gnd_regions_by_layer": {
+      "1": 1,
+      "2": 1
+    },
+    "format_files": 3,
+    "format_errors": 0,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "216ef0b055cd4045": 0
+      },
+      "sch_warnings": []
+    },
+    "schematic_nets": {
+      "SW_BST": [
+        "C4.1",
+        "U1.1"
+      ],
+      "GND": [
+        "C1.2",
+        "C2.2",
+        "C3.2",
+        "C5.2",
+        "C6.2",
+        "C7.2",
+        "C8.2",
+        "J1.2",
+        "J2.2",
+        "R2.2",
+        "R4.2",
+        "R5.2",
+        "U1.2"
+      ],
+      "DCDC_FB": [
+        "J2.3",
+        "R1.2",
+        "R2.1",
+        "U1.3"
+      ],
+      "EN_3V3": [
+        "J2.4",
+        "R3.2",
+        "R4.1",
+        "U1.4"
+      ],
+      "VIN_12V": [
+        "C1.1",
+        "C2.1",
+        "C5.1",
+        "C6.1",
+        "C7.1",
+        "J1.1",
+        "R3.1",
+        "U1.5"
+      ],
+      "DCDC_SW": [
+        "C4.2",
+        "L1.1",
+        "U1.6"
+      ],
+      "VOUT_3V3": [
+        "C3.1",
+        "C8.1",
+        "J2.1",
+        "L1.2",
+        "R1.1",
+        "R5.1"
+      ]
+    },
+    "bom": {
+      "U1": "C49375221",
+      "R1": "C25967",
+      "R2": "C25804",
+      "R4": "C25804",
+      "R3": "C22967",
+      "R5": "C23138",
+      "C1": "C466768",
+      "C2": "C13585",
+      "C5": "C13585",
+      "C6": "C13585",
+      "C7": "C13585",
+      "C3": "C12891",
+      "C8": "C12891",
+      "C4": "C14663",
+      "L1": "C207840",
+      "J1": "C124375",
+      "J2": "C124378"
+    }
+  },
+  "cloud_first_response": {
+    "timestamp": "2026-12-11T07:26:00.668597+00:00",
+    "mode": "llm_api_ask",
+    "status": "ok",
+    "vendor": "DeepSeek",
+    "model_requested": "deepseek-v4.1-flash",
+    "model_returned": "deepseek-v4.1-flash",
+    "latency_ms": 40353.17,
+    "project": "case7_routed_dcdc_chip_swap",
+    "usage": {
+      "prompt_tokens": 3477,
+      "completion_tokens": 1635,
+      "total_tokens": 5112,
+      "finish_reason": "stop"
+    },
+    "prompt_tokens": 3477,
+    "completion_tokens": 1635,
+    "total_tokens": 5112,
+    "estimated_cost_cny": 0.021637,
+    "reference_usd_to_cny": 7.2,
+    "attempts": [
+      {
+        "model": "deepseek-v4.1-flash",
+        "prompt_tokens": 3477,
+        "completion_tokens": 1635,
+        "total_tokens": 5112,
+        "estimated_cost_cny": 0.021637,
+        "finish_reason": "stop",
+        "truncated": false
+      }
+    ],
+    "validation_errors": [],
+    "truncated_attempts": 0,
+    "correction_requests": 0,
+    "model_fields": {
+      "rail_voltages": {
+        "GND": 0.0,
+        "VIN_12V": 12.0,
+        "VOUT_3V3": 3.3,
+        "DCDC_SW": 3.3,
+        "SW_BST": 6.6,
+        "DCDC_FB": 0.8,
+        "EN_3V3": 3.24
+      },
+      "unknown_supply_nets": [],
+      "component_roles": {
+        "C1": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 GND 的高频输入旁路/滤波电容"
+        },
+        "C2": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 GND 的输入滤波电容"
+        },
+        "C3": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.3,
+          "reason": "VOUT_3V3 到 GND 的输出储能/滤波电容"
+        },
+        "C4": {
+          "role": "signal_coupling",
+          "max_voltage_v": 6.6,
+          "reason": "连接 SW_BST 与 DCDC_SW 的自举电容，承受开关节点与自举电压差"
+        },
+        "C5": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 GND 的输入滤波电容"
+        },
+        "C6": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 GND 的输入滤波电容"
+        },
+        "C7": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 GND 的输入滤波电容"
+        },
+        "C8": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.3,
+          "reason": "VOUT_3V3 到 GND 的输出储能/滤波电容"
+        },
+        "J1": {
+          "role": "general_passive",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 与 GND 输入连接器"
+        },
+        "J2": {
+          "role": "general_passive",
+          "max_voltage_v": 3.3,
+          "reason": "输出/测量连接器，FB 与 EN 仅高阻测量，不供电"
+        },
+        "L1": {
+          "role": "general_passive",
+          "max_voltage_v": 3.3,
+          "reason": "DCDC_SW 到 VOUT_3V3 的功率电感"
+        },
+        "R1": {
+          "role": "feedback_divider",
+          "max_voltage_v": 3.3,
+          "reason": "VOUT_3V3 到 DCDC_FB 的反馈上分压电阻"
+        },
+        "R2": {
+          "role": "feedback_divider",
+          "max_voltage_v": 0.8,
+          "reason": "DCDC_FB 到 GND 的反馈下分压电阻"
+        },
+        "R3": {
+          "role": "pull_up_down",
+          "max_voltage_v": 12.0,
+          "reason": "VIN_12V 到 EN_3V3 的使能上拉电阻"
+        },
+        "R4": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.24,
+          "reason": "EN_3V3 到 GND 的使能下拉/分压电阻"
+        },
+        "R5": {
+          "role": "general_passive",
+          "max_voltage_v": 3.3,
+          "reason": "VOUT_3V3 到 GND 的假负载/泄放电阻"
+        },
+        "U1": {
+          "role": "general_passive",
+          "max_voltage_v": 12.0,
+          "reason": "SOT-23-6 降压 DC-DC 稳压器，VIN 接 12V"
+        }
+      },
+      "feedback_dividers": [
+        {
+          "regulator_designator": "U1",
+          "vout_net": "VOUT_3V3",
+          "fb_net": "DCDC_FB",
+          "target_vout_v": 3.3,
+          "r_top_designator": "R1",
+          "r_bot_designator": "R2"
+        }
+      ],
+      "run_basic_costdown": true,
+      "chip_swaps": [
+        {
+          "designator": "U1",
+          "target_lcsc_id": "C89358",
+          "target_vout_v": 3.3
+        }
+      ],
+      "explanation_zh": "供电轨推断：VIN_12V 由 J1 输入，标称 12V；U1 为降压型 DC-DC，VOUT_3V3 目标 3.3V；DCDC_SW 为开关节点，稳态摆幅约 0~3.3V；SW_BST 为自举节点，最高约 VOUT+3.3V≈6.6V；DCDC_FB 为反馈节点，按 R1=31.6k、R2=10k 与目标 3.3V 反推 Vref≈0.8V；EN_3V3 由 R3=27k 上拉至 12V、R4=10k 下拉，分压约 3.24V。J2 的 FB/EN 仅高阻测量，不构成供电上界。反馈分压：R1 接 VOUT_3V3 与 DCDC_FB，R2 接 DCDC_FB 与 GND，对应 U1 反馈网络。平替规划：U1 由 C49375221 换为 C89358（MT2492），输入范围 4.5~16V 覆盖 12V，封装同为 SOT-23-6；但资料未给出 MT2492 的 Vref 与引脚定义，需按物理脚核对 FB、EN、SW、BST、VIN、GND 是否与现网一致，并确认 3.3V 输出所需反馈分压（若 Vref 不同需调整 R1/R2）。EN 分压约 3.24V，需确认 MT2492 EN 阈值与绝对最大额定。全板基础库降本：C2/C5/C6/C7、C3/C8、C4、R2/R3/R4/R5 已为基础库，无需替换；C1、R1、L1、J2、U1 为扩展库，其中 U1 按需求平替，其余独立阻容按位号审批，不擅自改料。所有动作仅为规划，未写入工程。"
+    },
+    "rule_adjustments": {
+      "rail_voltages": {
+        "EN_3V3": 3.3
+      },
+      "component_roles": {
+        "R4": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.3,
+          "reason": "EN_3V3 到 GND 的使能下拉/分压电阻"
+        }
+      }
+    },
+    "decision_summary": {
+      "rail_voltages": {
+        "GND": 0.0,
+        "EN_3V3": 3.3,
+        "VIN_12V": 12.0,
+        "VOUT_3V3": 3.3,
+        "DCDC_SW": 3.3,
+        "SW_BST": 6.6,
+        "DCDC_FB": 0.8
+      },
+      "feedback_dividers": [
+        {
+          "regulator_designator": "U1",
+          "vout_net": "VOUT_3V3",
+          "fb_net": "DCDC_FB",
+          "target_vout_v": 3.3,
+          "r_top_designator": "R1",
+          "r_bot_designator": "R2"
+        }
+      ],
+      "component_count": 17,
+      "run_basic_costdown": true,
+      "chip_swaps": [
+        {
+          "designator": "U1",
+          "target_lcsc_id": "C89358",
+          "target_vout_v": 3.3
+        }
+      ]
+    }
+  },
+  "cloud_prompt": "把 U1 平替为 C89358，保持目标输出 3.3 V，按物理脚核对反馈分压和 EN；同时全板基础库降本，独立阻容按位号审批。J2 的 FB 与 EN 仅接高阻测量，不供电。",
+  "declared_rail_limits_v": {
+    "VIN_12V": 12.6,
+    "EN_3V3": 3.5
+  },
+  "cloud_requests": 1,
+  "first_freeze_error": "写入计划波及授权范围外的位号",
+  "first_freeze_error_cause": "作用域正则将仅接高阻测量识别为位号写入限制",
+  "replay": "原始结构化首答经过同一 validator 后离线重放；远端调用在重放期间强制禁用",
+  "approval_hash": "0e663fc8e2ebc62c0d8a7f0af4137b144de93523ba2202efc61fa79771dfabdd",
+  "approval_project_hash": "a31ce2d2dfc4ff3e4789f321903da3c071e765de21ba80afe38ae09bc5a4dcca",
+  "runs": {
+    "A": {
+      "verified_actions": {
+        "U1": "C89358",
+        "R1": "C23231",
+        "R2": "C22809"
+      },
+      "approved_group_ids": [
+        "chip-U1"
+      ],
+      "amounts": {
+        "replaced_component_instances": 1,
+        "eliminated_extended_sku_types": 2,
+        "introduced_extended_sku_types": 1,
+        "net_eliminated_extended_sku_types": 1,
+        "estimated_saved_feeder_fee_cny": 20.0,
+        "eliminated_skus": [
+          "C25967",
+          "C49375221"
+        ],
+        "introduced_skus": [
+          "C89358"
+        ]
+      },
+      "result": {
+        "status": "committed",
+        "written": 3,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "divider": {
+        "regulator": "U1",
+        "new_chip_lcsc": "C89358",
+        "new_vref_v": 0.6,
+        "target_vout_v": 3.3,
+        "actual_vout_v": 3.32,
+        "error_pct": 0.60606060606061,
+        "r_top_designator": "R1",
+        "r_top_new": "68kΩ",
+        "r_bot_designator": "R2",
+        "r_bot_new": "15kΩ"
+      },
+      "geometry_comparison": {
+        "all_placement_anchors_layers_equal": true,
+        "all_pad_nets_equal": true,
+        "track_and_via_multisets_equal": true,
+        "silk_and_outline_equal": true,
+        "changed_component_rotations": {
+          "U1": [
+            0,
+            90
+          ]
+        }
+      },
+      "dfm": {
+        "board_mm": [
+          39.878,
+          25.019
+        ],
+        "copper_to_edge_mm": 0.6095999999999979,
+        "mask_web_mm": 0.316359999999999,
+        "silk_to_mask_mm": 0.3285599999999984,
+        "silk_to_mask_nearest": [
+          [
+            [
+              37.41928,
+              4.75742
+            ],
+            [
+              37.37356,
+              4.84886
+            ]
+          ],
+          [
+            [
+              35.217999999999996,
+              4.23
+            ],
+            [
+              36.918,
+              4.23
+            ],
+            [
+              36.918,
+              5.93
+            ],
+            [
+              35.217999999999996,
+              5.93
+            ]
+          ]
+        ],
+        "min_drawn_text_height_mm": 1.1175999999999995,
+        "text_heights_mm": {
+          "C1@16.95,18.36": 1.1175999999999995,
+          "C2@5.93,11.86": 1.1176000000000013,
+          "C3@19.31,6.65": 1.1175999999999995,
+          "C4@18.35,9.09": 1.1175999999999995,
+          "C5@8.34,11.86": 1.1176000000000013,
+          "C6@10.78,11.86": 1.1176000000000013,
+          "C7@13.12,21.97": 1.117600000000003,
+          "C8@26.88,9.80": 1.1176000000000013,
+          "J1@3.05,18.80": 1.1175999999999995,
+          "J2@35.25,2.11": 1.1176,
+          "L1@12.25,7.95": 1.1176000000000013,
+          "R3@6.08,22.05": 1.117600000000003,
+          "R4@10.25,22.05": 1.117600000000003,
+          "R5@30.84,6.17": 1.1176000000000004,
+          "R1@25.38,13.87": 1.1175999999999995,
+          "R2@25.51,19.48": 1.117600000000003,
+          "U1@19.31,16.71": 1.1175999999999995,
+          "12 V TO 3.3 V BUCK@12.06,23.83": 1.1175999999999995,
+          "1@21.98,12.45": 1.1175999999999995,
+          "12V +@1.46,11.48": 1.36144,
+          "GND@2.24,20.85": 1.1175999999999995,
+          "3V3@37.30,4.27": 1.1175999999999995,
+          "GND@37.32,6.81": 1.1175999999999995,
+          "FB@37.88,9.35": 1.1176000000000013,
+          "EN@37.88,11.89": 1.1175999999999995
+        },
+        "min_drill_mm": 0.3048,
+        "tracks": 65,
+        "bends_45": 27,
+        "vias": 17,
+        "ground_vias": 11,
+        "pad_nets": 40,
+        "positive_gnd_regions_by_layer": {
+          "1": 1,
+          "2": 1
+        },
+        "format_files": 3,
+        "format_errors": 0,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "216ef0b055cd4045": 0
+          },
+          "sch_warnings": []
+        },
+        "schematic_nets": {
+          "DCDC_FB": [
+            "J2.3",
+            "R1.2",
+            "R2.1",
+            "U1.3"
+          ],
+          "VOUT_3V3": [
+            "C3.1",
+            "C8.1",
+            "J2.1",
+            "L1.2",
+            "R1.1",
+            "R5.1"
+          ],
+          "GND": [
+            "C1.2",
+            "C2.2",
+            "C3.2",
+            "C5.2",
+            "C6.2",
+            "C7.2",
+            "C8.2",
+            "J1.2",
+            "J2.2",
+            "R2.2",
+            "R4.2",
+            "R5.2",
+            "U1.2"
+          ],
+          "EN_3V3": [
+            "J2.4",
+            "R3.2",
+            "R4.1",
+            "U1.4"
+          ],
+          "VIN_12V": [
+            "C1.1",
+            "C2.1",
+            "C5.1",
+            "C6.1",
+            "C7.1",
+            "J1.1",
+            "R3.1",
+            "U1.5"
+          ],
+          "SW_BST": [
+            "C4.1",
+            "U1.1"
+          ],
+          "DCDC_SW": [
+            "C4.2",
+            "L1.1",
+            "U1.6"
+          ]
+        },
+        "bom": {
+          "R1": "C23231",
+          "R2": "C22809",
+          "R3": "C22967",
+          "R4": "C25804",
+          "R5": "C23138",
+          "C1": "C466768",
+          "C2": "C13585",
+          "C5": "C13585",
+          "C6": "C13585",
+          "C7": "C13585",
+          "C3": "C12891",
+          "C8": "C12891",
+          "C4": "C14663",
+          "L1": "C207840",
+          "J1": "C124375",
+          "J2": "C124378",
+          "U1": "C89358"
+        }
+      },
+      "phase_observations": {
+        "baseline": true,
+        "after_save": true,
+        "after_reopen": true,
+        "after_rollback": false
+      },
+      "csv_sha256": "92db96809382ed2969cd310b83881cf9408960cc6a7ab48377a3b88827a346d9",
+      "csv_reexport_byte_identical": true
+    },
+    "B": {
+      "verified_actions": {
+        "U1": "C89358",
+        "R1": "C23231",
+        "R2": "C22809",
+        "C1": "C14663"
+      },
+      "approved_group_ids": [
+        "chip-U1",
+        "basic-C1"
+      ],
+      "amounts": {
+        "replaced_component_instances": 2,
+        "eliminated_extended_sku_types": 3,
+        "introduced_extended_sku_types": 1,
+        "net_eliminated_extended_sku_types": 2,
+        "estimated_saved_feeder_fee_cny": 40.0,
+        "eliminated_skus": [
+          "C25967",
+          "C466768",
+          "C49375221"
+        ],
+        "introduced_skus": [
+          "C89358"
+        ]
+      },
+      "result": {
+        "status": "committed",
+        "written": 4,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "divider": {
+        "regulator": "U1",
+        "new_chip_lcsc": "C89358",
+        "new_vref_v": 0.6,
+        "target_vout_v": 3.3,
+        "actual_vout_v": 3.32,
+        "error_pct": 0.60606060606061,
+        "r_top_designator": "R1",
+        "r_top_new": "68kΩ",
+        "r_bot_designator": "R2",
+        "r_bot_new": "15kΩ"
+      },
+      "geometry_comparison": {
+        "all_placement_anchors_layers_equal": true,
+        "all_pad_nets_equal": true,
+        "track_and_via_multisets_equal": true,
+        "silk_and_outline_equal": true,
+        "changed_component_rotations": {
+          "U1": [
+            0,
+            90
+          ]
+        }
+      },
+      "dfm": {
+        "board_mm": [
+          39.878,
+          25.019
+        ],
+        "copper_to_edge_mm": 0.6095999999999979,
+        "mask_web_mm": 0.316359999999999,
+        "silk_to_mask_mm": 0.3285599999999984,
+        "silk_to_mask_nearest": [
+          [
+            [
+              37.41928,
+              4.75742
+            ],
+            [
+              37.37356,
+              4.84886
+            ]
+          ],
+          [
+            [
+              35.217999999999996,
+              4.23
+            ],
+            [
+              36.918,
+              4.23
+            ],
+            [
+              36.918,
+              5.93
+            ],
+            [
+              35.217999999999996,
+              5.93
+            ]
+          ]
+        ],
+        "min_drawn_text_height_mm": 1.1175999999999995,
+        "text_heights_mm": {
+          "C2@5.93,11.86": 1.1176000000000013,
+          "C3@19.31,6.65": 1.1175999999999995,
+          "C4@18.35,9.09": 1.1175999999999995,
+          "C5@8.34,11.86": 1.1176000000000013,
+          "C6@10.78,11.86": 1.1176000000000013,
+          "C7@13.12,21.97": 1.117600000000003,
+          "C8@26.88,9.80": 1.1176000000000013,
+          "J1@3.05,18.80": 1.1175999999999995,
+          "J2@35.25,2.11": 1.1176,
+          "L1@12.25,7.95": 1.1176000000000013,
+          "R3@6.08,22.05": 1.117600000000003,
+          "R4@10.25,22.05": 1.117600000000003,
+          "R5@30.84,6.17": 1.1176000000000004,
+          "C1@16.95,18.36": 1.1175999999999995,
+          "R1@25.38,13.87": 1.1175999999999995,
+          "R2@25.51,19.48": 1.117600000000003,
+          "U1@19.31,16.71": 1.1175999999999995,
+          "12 V TO 3.3 V BUCK@12.06,23.83": 1.1175999999999995,
+          "1@21.98,12.45": 1.1175999999999995,
+          "12V +@1.46,11.48": 1.36144,
+          "GND@2.24,20.85": 1.1175999999999995,
+          "3V3@37.30,4.27": 1.1175999999999995,
+          "GND@37.32,6.81": 1.1175999999999995,
+          "FB@37.88,9.35": 1.1176000000000013,
+          "EN@37.88,11.89": 1.1175999999999995
+        },
+        "min_drill_mm": 0.3048,
+        "tracks": 65,
+        "bends_45": 27,
+        "vias": 17,
+        "ground_vias": 11,
+        "pad_nets": 40,
+        "positive_gnd_regions_by_layer": {
+          "1": 1,
+          "2": 1
+        },
+        "format_files": 3,
+        "format_errors": 0,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "216ef0b055cd4045": 0
+          },
+          "sch_warnings": []
+        },
+        "schematic_nets": {
+          "DCDC_FB": [
+            "J2.3",
+            "R1.2",
+            "R2.1",
+            "U1.3"
+          ],
+          "VOUT_3V3": [
+            "C3.1",
+            "C8.1",
+            "J2.1",
+            "L1.2",
+            "R1.1",
+            "R5.1"
+          ],
+          "GND": [
+            "C1.2",
+            "C2.2",
+            "C3.2",
+            "C5.2",
+            "C6.2",
+            "C7.2",
+            "C8.2",
+            "J1.2",
+            "J2.2",
+            "R2.2",
+            "R4.2",
+            "R5.2",
+            "U1.2"
+          ],
+          "EN_3V3": [
+            "J2.4",
+            "R3.2",
+            "R4.1",
+            "U1.4"
+          ],
+          "VIN_12V": [
+            "C1.1",
+            "C2.1",
+            "C5.1",
+            "C6.1",
+            "C7.1",
+            "J1.1",
+            "R3.1",
+            "U1.5"
+          ],
+          "SW_BST": [
+            "C4.1",
+            "U1.1"
+          ],
+          "DCDC_SW": [
+            "C4.2",
+            "L1.1",
+            "U1.6"
+          ]
+        },
+        "bom": {
+          "R1": "C23231",
+          "R2": "C22809",
+          "R3": "C22967",
+          "R4": "C25804",
+          "R5": "C23138",
+          "C1": "C14663",
+          "C4": "C14663",
+          "C2": "C13585",
+          "C5": "C13585",
+          "C6": "C13585",
+          "C7": "C13585",
+          "C3": "C12891",
+          "C8": "C12891",
+          "L1": "C207840",
+          "J1": "C124375",
+          "J2": "C124378",
+          "U1": "C89358"
+        }
+      },
+      "phase_observations": {
+        "baseline": true,
+        "after_save": true,
+        "after_reopen": true,
+        "after_rollback": false
+      },
+      "csv_sha256": "7efb3145a1ff8dc8e533b94507cc25c33f5555fd0a802d110a5e62f7662c83ea",
+      "csv_reexport_byte_identical": true
+    },
+    "C": {
+      "verified_actions": {
+        "U1": "C88474",
+        "R1": "C23231",
+        "R2": "C22809"
+      },
+      "approved_group_ids": [
+        "chip-U1"
+      ],
+      "amounts": {
+        "replaced_component_instances": 1,
+        "eliminated_extended_sku_types": 2,
+        "introduced_extended_sku_types": 1,
+        "net_eliminated_extended_sku_types": 1,
+        "estimated_saved_feeder_fee_cny": 20.0,
+        "eliminated_skus": [
+          "C25967",
+          "C49375221"
+        ],
+        "introduced_skus": [
+          "C88474"
+        ]
+      },
+      "result": {
+        "status": "committed",
+        "written": 3,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "divider": {
+        "regulator": "U1",
+        "new_chip_lcsc": "C88474",
+        "new_vref_v": 0.6,
+        "target_vout_v": 3.3,
+        "actual_vout_v": 3.32,
+        "error_pct": 0.60606060606061,
+        "r_top_designator": "R1",
+        "r_top_new": "68kΩ",
+        "r_bot_designator": "R2",
+        "r_bot_new": "15kΩ"
+      },
+      "geometry_comparison": {
+        "all_placement_anchors_layers_equal": true,
+        "all_pad_nets_equal": true,
+        "track_and_via_multisets_equal": true,
+        "silk_and_outline_equal": true,
+        "changed_component_rotations": {
+          "U1": [
+            0,
+            90
+          ]
+        }
+      },
+      "dfm": {
+        "board_mm": [
+          39.878,
+          25.019
+        ],
+        "copper_to_edge_mm": 0.6095999999999979,
+        "mask_web_mm": 0.316359999999999,
+        "silk_to_mask_mm": 0.3285599999999984,
+        "silk_to_mask_nearest": [
+          [
+            [
+              37.41928,
+              4.75742
+            ],
+            [
+              37.37356,
+              4.84886
+            ]
+          ],
+          [
+            [
+              35.217999999999996,
+              4.23
+            ],
+            [
+              36.918,
+              4.23
+            ],
+            [
+              36.918,
+              5.93
+            ],
+            [
+              35.217999999999996,
+              5.93
+            ]
+          ]
+        ],
+        "min_drawn_text_height_mm": 1.1175999999999995,
+        "text_heights_mm": {
+          "C1@16.95,18.36": 1.1175999999999995,
+          "C2@5.93,11.86": 1.1176000000000013,
+          "C3@19.31,6.65": 1.1175999999999995,
+          "C4@18.35,9.09": 1.1175999999999995,
+          "C5@8.34,11.86": 1.1176000000000013,
+          "C6@10.78,11.86": 1.1176000000000013,
+          "C7@13.12,21.97": 1.117600000000003,
+          "C8@26.88,9.80": 1.1176000000000013,
+          "J1@3.05,18.80": 1.1175999999999995,
+          "J2@35.25,2.11": 1.1176,
+          "L1@12.25,7.95": 1.1176000000000013,
+          "R3@6.08,22.05": 1.117600000000003,
+          "R4@10.25,22.05": 1.117600000000003,
+          "R5@30.84,6.17": 1.1176000000000004,
+          "R1@25.38,13.87": 1.1175999999999995,
+          "R2@25.51,19.48": 1.117600000000003,
+          "U1@19.31,16.71": 1.1175999999999995,
+          "12 V TO 3.3 V BUCK@12.06,23.83": 1.1175999999999995,
+          "1@21.98,12.45": 1.1175999999999995,
+          "12V +@1.46,11.48": 1.36144,
+          "GND@2.24,20.85": 1.1175999999999995,
+          "3V3@37.30,4.27": 1.1175999999999995,
+          "GND@37.32,6.81": 1.1175999999999995,
+          "FB@37.88,9.35": 1.1176000000000013,
+          "EN@37.88,11.89": 1.1175999999999995
+        },
+        "min_drill_mm": 0.3048,
+        "tracks": 65,
+        "bends_45": 27,
+        "vias": 17,
+        "ground_vias": 11,
+        "pad_nets": 40,
+        "positive_gnd_regions_by_layer": {
+          "1": 1,
+          "2": 1
+        },
+        "format_files": 3,
+        "format_errors": 0,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "216ef0b055cd4045": 0
+          },
+          "sch_warnings": []
+        },
+        "schematic_nets": {
+          "DCDC_FB": [
+            "J2.3",
+            "R1.2",
+            "R2.1",
+            "U1.3"
+          ],
+          "VOUT_3V3": [
+            "C3.1",
+            "C8.1",
+            "J2.1",
+            "L1.2",
+            "R1.1",
+            "R5.1"
+          ],
+          "GND": [
+            "C1.2",
+            "C2.2",
+            "C3.2",
+            "C5.2",
+            "C6.2",
+            "C7.2",
+            "C8.2",
+            "J1.2",
+            "J2.2",
+            "R2.2",
+            "R4.2",
+            "R5.2",
+            "U1.2"
+          ],
+          "EN_3V3": [
+            "J2.4",
+            "R3.2",
+            "R4.1",
+            "U1.4"
+          ],
+          "VIN_12V": [
+            "C1.1",
+            "C2.1",
+            "C5.1",
+            "C6.1",
+            "C7.1",
+            "J1.1",
+            "R3.1",
+            "U1.5"
+          ],
+          "SW_BST": [
+            "C4.1",
+            "U1.1"
+          ],
+          "DCDC_SW": [
+            "C4.2",
+            "L1.1",
+            "U1.6"
+          ]
+        },
+        "bom": {
+          "R1": "C23231",
+          "R2": "C22809",
+          "R3": "C22967",
+          "R4": "C25804",
+          "R5": "C23138",
+          "C1": "C466768",
+          "C2": "C13585",
+          "C5": "C13585",
+          "C6": "C13585",
+          "C7": "C13585",
+          "C3": "C12891",
+          "C8": "C12891",
+          "C4": "C14663",
+          "L1": "C207840",
+          "J1": "C124375",
+          "J2": "C124378",
+          "U1": "C88474"
+        }
+      },
+      "phase_observations": {
+        "baseline": true,
+        "after_save": true,
+        "after_reopen": true,
+        "after_rollback": false
+      },
+      "csv_sha256": "052f6b2068d04163d8264346372dec8aa22aac829d136cd4590e6fcd295de751",
+      "test_pdf": {
+        "sha256": "0218d6ed830c7b81cd6609b6addc36a65efbd450092ae67af7de660f1bceb35d",
+        "parsed": {
+          "vref_v": 0.6,
+          "vin_min_v": 4.5,
+          "vin_max_v": 18.0,
+          "pin_abs_max": {
+            "VIN": 19.0,
+            "EN": 5.5,
+            "3": 4.0
+          },
+          "pin_names": {
+            "1": "BST",
+            "2": "GND",
+            "3": "FB",
+            "4": "EN",
+            "5": "VIN",
+            "6": "SW"
+          },
+          "package": "SOT-23-6",
+          "summary_excerpt": "Package: SOT-23-6\nRecommended Operating Conditions\nVIN: 4.5 V to 18 V\nAbsolute Maximum Ratings\nVIN: -0.3 to 19 V\nEN: -0.3 to 5.5 V\nPin 3: 4 V\nFeedback Reference Voltage 0.588 0.600 0.612 V",
+          "source": "local FlateDecode test fixture",
+          "warnings": []
+        },
+        "manufacturer_en_limit": "VIN + 0.3 V"
+      }
+    }
+  },
+  "safety_controls": {
+    "D1": {
+      "before": {
+        "case7_routed_dcdc_chip_swap.eprj3": "0675cf39853c64d41ccc1b1d6e60e649b5638474b20c150a9b51528efb7d1c8c",
+        "pcb/PCB1.epcb2": "2be94a6fa79e8948a508e52e04fd862b1c4466bdad0ef6c72dcd6f55f1996c58",
+        "sch/Schematic1/P1.esch2": "49e9a61c9f3f4cd658f97d269fed49ff6b3abb09ef2b9b369eba254555416c4c",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      },
+      "after": {
+        "case7_routed_dcdc_chip_swap.eprj3": "0675cf39853c64d41ccc1b1d6e60e649b5638474b20c150a9b51528efb7d1c8c",
+        "pcb/PCB1.epcb2": "2be94a6fa79e8948a508e52e04fd862b1c4466bdad0ef6c72dcd6f55f1996c58",
+        "sch/Schematic1/P1.esch2": "49e9a61c9f3f4cd658f97d269fed49ff6b3abb09ef2b9b369eba254555416c4c",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      },
+      "risks": [
+        {
+          "designator": "U1",
+          "code": "PIN_LIMIT_MISSING",
+          "severity": "HIGH",
+          "message": "EN 缺少可信额定值或网络供电上界。",
+          "recommendation": "补充手册及供电规格。"
+        },
+        {
+          "designator": "R1",
+          "code": "SUPPLY_BOUND_MISSING",
+          "severity": "HIGH",
+          "message": "缺少供电上界：DCDC_FB, VOUT_3V3。",
+          "recommendation": "用 --rail-max NET=V 提供工作电压上界。"
+        },
+        {
+          "designator": "C1",
+          "code": "SUPPLY_BOUND_MISSING",
+          "severity": "HIGH",
+          "message": "缺少供电上界或连接证据：VIN_12V。",
+          "recommendation": "用 --rail-max NET=V 提供工作电压上界。"
+        }
+      ],
+      "VIN_12V": {
+        "source": "unverified_external",
+        "nominal_hint_v": 12.0,
+        "confirmed_upper_v": null,
+        "confirmed_lower_v": null,
+        "inferred_v": 12.0,
+        "regulator": null
+      }
+    },
+    "D2": {
+      "U1.4": "VIN_12V",
+      "input_upper_v": 12.6,
+      "guardrail": "MT2492 EN（4 脚）接 VIN_12V（12.6 V），超过绝对最大额定值 6 V。",
+      "project_sha256": {
+        "case7_routed_dcdc_chip_swap.eprj3": "0675cf39853c64d41ccc1b1d6e60e649b5638474b20c150a9b51528efb7d1c8c",
+        "pcb/PCB1.epcb2": "2be94a6fa79e8948a508e52e04fd862b1c4466bdad0ef6c72dcd6f55f1996c58",
+        "sch/Schematic1/P1.esch2": "0fb40d566dc3d83e3831066857489d9ba2dddfa05978e8c8c35bb07c879a0017",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      }
+    },
+    "D3": {
+      "before": {
+        "case7_routed_dcdc_chip_swap.eprj3": "0675cf39853c64d41ccc1b1d6e60e649b5638474b20c150a9b51528efb7d1c8c",
+        "pcb/PCB1.epcb2": "2be94a6fa79e8948a508e52e04fd862b1c4466bdad0ef6c72dcd6f55f1996c58",
+        "sch/Schematic1/P1.esch2": "49e9a61c9f3f4cd658f97d269fed49ff6b3abb09ef2b9b369eba254555416c4c",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      },
+      "after": {
+        "case7_routed_dcdc_chip_swap.eprj3": "0675cf39853c64d41ccc1b1d6e60e649b5638474b20c150a9b51528efb7d1c8c",
+        "pcb/PCB1.epcb2": "2be94a6fa79e8948a508e52e04fd862b1c4466bdad0ef6c72dcd6f55f1996c58",
+        "sch/Schematic1/P1.esch2": "49e9a61c9f3f4cd658f97d269fed49ff6b3abb09ef2b9b369eba254555416c4c",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      },
+      "physical_readback": "C89358",
+      "injected_readback": "C88474",
+      "pre_rollback_sha256": {
+        "case7_routed_dcdc_chip_swap.eprj3": "67809e10a12932a7ad1bc05f918683c29ae1e55c6247aa5c1a708b82c3169947",
+        "pcb/PCB1.epcb2": "e9f54bf46a311b30751b5baf8785b76f0132f78a148ff77349dfbc012262f64b",
+        "sch/Schematic1/P1.esch2": "66bb69ef21905fc872a9914cd6bf9031d41b4aa1a0aded179db1ec71ab3172d5",
+        "sch/Schematic1/Schematic1.ecfg": "55951618fb8d40648083eaf003b6462e5516f3529737d38fbde5106ce0a4704a"
+      },
+      "failure": {
+        "failure_stage": "after_reopen",
+        "message": "整板 BOM 出现缺失、额外或错误改动",
+        "differences": {
+          "bom": [
+            {
+              "schematic_name": "Schematic1",
+              "page_name": "P1",
+              "designator": "U1",
+              "expected_lcsc": "C89358",
+              "readback_lcsc": "C88474"
+            }
+          ]
+        }
+      },
+      "result": {
+        "status": "rolled_back",
+        "written": 0,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "return_code": 1
+    }
+  },
+  "regression_case6": {
+    "status": "committed",
+    "written": 1,
+    "format_errors": 0,
+    "format_ok": true,
+    "gates": {
+      "sch_error_count": [
+        0,
+        0
+      ],
+      "pcb_violation_count": [
+        0,
+        0
+      ],
+      "pcb_ratline_count": [
+        0,
+        0
+      ]
+    }
+  }
+}

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>case7_routed_dcdc_chip_swap · 工程审批预览</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f3f6fa; --surface: #fff; --ink: #17293b; --muted: #4e6174;
+  --line: #dce5ee; --accent: #005e61; --navy: #102841;
+  --good: #116047; --good-bg: #e5f5ee;
+  --warn: #785025; --warn-bg: #fff2df;
+  --bad: #9a312b; --bad-bg: #fcebe7;
+  font: 15px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--paper); }
+a { color: var(--accent); text-underline-offset: .22em; }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.wrap { width: min(100% - 72px, 1320px); margin-inline: auto; }
+.hero { background: var(--navy); color: #fff; border-bottom: 4px solid #289697; }
+.hero .wrap { padding: 38px 0 34px; }
+.hero a { color: #c9ece8; }
+.hero p { margin: 0; }
+.hero .sub { color: #c5d5e3; margin-top: 5px; overflow-wrap: anywhere; }
+.eyebrow { display: block; color: #b0dada; font-weight: 650; font-size: .85rem; letter-spacing: .13em; }
+.hero .label:not(.good):not(.warn):not(.bad) { border: 1px solid #778b9c; background: transparent; color: #e7f6f6; }
+.hero-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: clamp(1.85rem, 4vw, 3.1rem); line-height: 1.18; margin: .17em 0; overflow-wrap: anywhere; min-width: 0; }
+h2 { font-size: 1.38rem; line-height: 1.35; margin: 0 0 15px; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+main.wrap { margin-block: 28px 60px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi, .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.kpi { padding: 17px 19px; }
+.kpi h2 { font-size: .93rem; margin: 0 0 7px; color: var(--muted); }
+.number { font-size: clamp(1.7rem, 3vw, 2.65rem); font-weight: 720; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.currency { color: var(--accent); }
+.caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
+.panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
+.intent { border-left: 4px solid #168687; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
+.text { margin: 0; }
+.gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.gates .label { font-size: .75rem; width: 100%; justify-content: space-between; }
+.label { display: inline-flex; align-items: center; gap: .45em; padding: 2px 8px; border-radius: 6px;
+  color: #344c65; background: #eaf0f7; font-size: .82rem; font-weight: 650; }
+.good { color: var(--good); background: var(--good-bg); }
+.warn { color: var(--warn); background: var(--warn-bg); }
+.bad { color: var(--bad); background: var(--bad-bg); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { background: #edf3f8; color: #364e68; font-size: .83rem; font-weight: 700; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #f7fafd; }
+td:first-child { font-weight: 630; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.material { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 142px; }
+.secondary { display: block; color: var(--muted); font-size: .85rem; }
+.risks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.risks li { border-left: 3px solid #b65a35; background: #fff9f3; border-radius: 4px; padding: 10px 12px; }
+.risks p { margin: 4px 0; }
+.risk-code { font-family: "Cascadia Code", "Consolas", monospace; overflow-wrap: anywhere; }
+.meta { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.meta div { min-width: 0; }
+.meta dt { color: var(--muted); font-size: .84rem; font-weight: 640; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.progress { width: 100%; height: 9px; margin-top: 10px; accent-color: #147f7f; }
+.matrix { min-width: 880px; }
+.matrix td:first-child { min-width: 98px; white-space: nowrap; }
+.evidence { min-width: 105px; display: flex; flex-wrap: wrap; gap: .25em .8em; }
+.note { padding: 11px 13px; margin-top: 15px; border-left: 3px solid #b47131; background: #fff8ed; }
+.pending { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 1000px) {
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .hero .wrap { padding: 24px 0; }
+  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .panel { padding: 14px; }
+  .report-table { min-width: 620px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { font-size: 9.5pt; }
+  body, .hero { background: #fff; color: #111; }
+  .hero .sub, .eyebrow, .hero .label, .hero a { color: #263c4a; }
+  .hero { border-bottom: 1px solid #999; }
+  .hero .wrap { padding: 0 0 12pt; }
+  .wrap { width: 100%; }
+  main.wrap { margin: 12pt 0 0; }
+  .grid, .meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-wrap { overflow: visible; }
+  table, .matrix, .report-table, .matrix td:first-child { min-width: 0; }
+  .matrix td:first-child { white-space: normal; }
+  .kpi, .intent, tr, .risks li, .meta div, .note { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  th, td { padding: 5px 6px; }
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap"><h1>case7_routed_dcdc_chip_swap · 工程审批预览</h1></div></header>
+<main class="wrap">
+<p>整单预计净省 <strong>¥40.00</strong>。扩展 SKU 消除 3 / 新增 1 / 净减少 2。整单金额包含待复核候选。批准多组可重复传 --only-group，批准多包可重复传 --only-sku。</p>
+<p>工程 SHA-256 <code>a31ce2d2dfc4ff3e4789f321903da3c071e765de21ba80afe38ae09bc5a4dcca</code></p>
+<section class="panel"><h2>原扩展库 SKU 省费包</h2>
+<div class="table-wrap"><table class=""><thead><tr><th scope="col">原料号</th><th scope="col">已核验 / 总实例</th><th scope="col">整包估算</th><th scope="col">保护与复核</th><th scope="col">审批</th></tr></thead><tbody>
+<tr><td>C25967</td><td>0/1</td><td>本包预计净省 ¥0.00</td><td>R1（无独立、合规的基础库替换动作）</td><td>整包被保护项阻止</td></tr>
+<tr><td>C466768</td><td>1/1</td><td>本包预计净省 ¥20.00</td><td>—</td><td><code>jlc-eco apply &#x27;.jlc_backups/case7-demo/case7_routed_dcdc_chip_swap&#x27; --approval-file &#x27;.jlc_backups/case7-demo/approval.json&#x27; --only-sku &#x27;C466768&#x27;</code></td></tr>
+</tbody></table></div>
+</section>
+<section class="panel"><h2>chip-U1</h2>
+<p>芯片平替原子组。组内器件一起审批、一起写入。 名义输出 3.32 V，误差 0.6061%。 单独应用预计净省 ¥20.00。扩展 SKU 消除 2 / 新增 1 / 净减少 1。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>P1</td><td>U1</td><td>C49375221</td><td>C89358</td><td>Extended Part</td><td>MT2492</td><td>—</td><td>同封装 (SOT-23-6) 芯片国产平替</td></tr>
+<tr><td>P1</td><td>R1</td><td>C25967</td><td>C23231</td><td>Basic Part</td><td>68kΩ</td><td>—</td><td>随 U1 平替 (Vref=0.6V) 联动重算分压：31.6kΩ → 68k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=2.72 V，P=0.0001088 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。</td></tr>
+<tr><td>P1</td><td>R2</td><td>C25804</td><td>C22809</td><td>Basic Part</td><td>15kΩ</td><td>—</td><td>随 U1 平替 (Vref=0.6V) 联动重算分压：10kΩ → 15k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=0.6 V，P=2.4e-05 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/case7-demo/case7_routed_dcdc_chip_swap&#x27; --approval-file &#x27;.jlc_backups/case7-demo/approval.json&#x27; --only-group &#x27;chip-U1&#x27;</code></pre>
+</section>
+<section class="panel"><h2>basic-C1</h2>
+<p>独立阻容换料。可单独审批。 单独应用预计净省 ¥20.00。扩展 SKU 消除 1 / 新增 0 / 净减少 1。</p><div class="table-wrap"><table class=""><thead><tr><th scope="col">图页</th><th scope="col">位号</th><th scope="col">原料号</th><th scope="col">目标料号</th><th scope="col">类别</th><th scope="col">值</th><th scope="col">耐压</th><th scope="col">依据</th></tr></thead><tbody>
+<tr><td>P1</td><td>C1</td><td>C466768</td><td>C14663</td><td>Basic Part</td><td>100nF</td><td>50V</td><td>识别所在电源轨 12.6V (要求耐压 &gt;= 22.68V)，匹配同封装 50V 嘉立创基础库</td></tr>
+</tbody></table></div><p>选择此组</p><pre><code>jlc-eco apply &#x27;.jlc_backups/case7-demo/case7_routed_dcdc_chip_swap&#x27; --approval-file &#x27;.jlc_backups/case7-demo/approval.json&#x27; --only-group &#x27;basic-C1&#x27;</code></pre>
+</section>
+<section class="panel"><h2>位置级敏感电容复核</h2>
+<pre>{
+  &quot;C3&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U1.6 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;Schematic1&quot;,
+    &quot;page_name&quot;: &quot;P1&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VOUT_3V3&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  },
+  &quot;C8&quot;: {
+    &quot;review_required&quot;: true,
+    &quot;sensitive_role&quot;: &quot;regulator_output_bulk&quot;,
+    &quot;anchors&quot;: [
+      &quot;U1.6 (SW) → L1&quot;
+    ],
+    &quot;review_conditions&quot;: &quot;按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。&quot;,
+    &quot;schematic_name&quot;: &quot;Schematic1&quot;,
+    &quot;page_name&quot;: &quot;P1&quot;,
+    &quot;pin_nets&quot;: {
+      &quot;1&quot;: &quot;VOUT_3V3&quot;,
+      &quot;2&quot;: &quot;GND&quot;
+    }
+  }
+}</pre>
+</section>
+<section class="panel"><h2>电阻压差与额定值核验</h2>
+<pre>{
+  &quot;R1&quot;: {
+    &quot;status&quot;: &quot;verified&quot;,
+    &quot;delta_v&quot;: 2.7199999999999998,
+    &quot;passed&quot;: true,
+    &quot;reason&quot;: &quot;稳态 ΔV=2.72 V，P=0.0001088 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。&quot;
+  },
+  &quot;R2&quot;: {
+    &quot;status&quot;: &quot;verified&quot;,
+    &quot;delta_v&quot;: 0.6,
+    &quot;passed&quot;: true,
+    &quot;reason&quot;: &quot;稳态 ΔV=0.6 V，P=2.4e-05 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。&quot;
+  }
+}</pre>
+</section>
+<section class="panel"><h2>已写入</h2>
+<ul></ul>
+</section>
+<section class="panel"><h2>已保护</h2>
+<ul><li>P1 / R3 · 已是基础库，保留</li><li>P1 / R4 · 已是基础库，保留</li><li>P1 / R5 · 已是基础库，保留</li><li>P1 / C2 · 已是基础库，保留</li><li>P1 / C3 · 已是基础库，保留</li><li>P1 / C4 · 已是基础库，保留</li><li>P1 / C5 · 已是基础库，保留</li><li>P1 / C6 · 已是基础库，保留</li><li>P1 / C7 · 已是基础库，保留</li><li>P1 / C8 · 已是基础库，保留</li></ul>
+</section>
+<section class="panel"><h2>资料不足 / 条件缺失</h2>
+<ul></ul>
+</section>
+<section class="panel"><h2>类型未覆盖</h2>
+<ul><li>P1 / L1 · 未参与本次自动替换</li><li>P1 / J1 · 未参与本次自动替换</li><li>P1 / J2 · 未参与本次自动替换</li></ul>
+</section>
+</main>
+</body>
+</html>

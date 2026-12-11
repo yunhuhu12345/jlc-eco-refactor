@@ -25,7 +25,7 @@
 | :--- | :--- | :--- | :---: |
 | **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与 Protel2/JLCEDA 网表推理各电源轨电压与器件角色，内置确定性高压锚点双保险。 | `examples/case1_multirail_costdown` | 已实测 |
 | **2. 嘉立创 SMT 基础库安全降本替换** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：强制执行电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额门禁与分压电阻 $\le 1\%$ 精度门禁，匹配 `Basic Part` 并按唯一扩展库 SKU 估算节省换料费。 | `examples/case1_multirail_costdown` ([实测报告](./benchmarks/report_case1.md)) | 已实测 |
-| **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | Case 2 新版生成配方（[原样例历史报告](./benchmarks/report_openai_case2.md)） | 已实测 |
+| **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | [Case 7 全布通实测](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) · [Case 2 历史样例](./benchmarks/report_openai_case2.md) | 已实测 |
 | **4. 异常拦截、事务快照与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + 异封装拦截 (`PACKAGE_INCOMPATIBLE`) + 高压无合规基础库拦截 (`DERATING_UNAVAILABLE`) + `lceda-pro format validate` + 无头 `ERC / PCB DRC` 零恶化校验 + 芯片引脚额定值与 PCB 原位回读。 | `examples/case3_guardrail_intercept` ([实测报告](./benchmarks/report_case3.md)) | 已实测 |
 | **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装、原生 SSE 流式防 524 路由与一键多厂商评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [v0.4 10/10 全云端矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) | **10 / 10 全云端实测通过** |
 
@@ -52,6 +52,12 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 预期 `"ok": true`、`"status": "ready"`、`"mode": "HALF_OFFLINE"`。离线规则预演和宿主计划均无需 API Key。要启用 `jlc-eco` 简写，可用 `py -3 -m pip install -e .`。Windows 会从当前 PATH、用户和系统注册表 PATH、D/C 盘常见安装目录中优先选择带 CLI 文档的版本。自定义安装目录也可通过 `LCEDA_PRO_BIN` 指定。
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
+
+### v0.10.0 Case 7 双层全布通跨 Vref 平替
+
+原创 12 V → 3.3 V 双层电源板包含 17 件系统库器件。重开后 65 段走线、27 个 45° 转折，格式校验 0 Error，ERC、PCB DRC、飞线均为 0。芯片从 0.8 V Vref 跨到 0.6 V 时，`chip-U1` 原子组包含 U1 和两颗反馈电阻。只批该组回读 3 件，预计净省 ¥20。再批准独立 `basic-C1` 时回读 4 件，预计净省 ¥40。两次实写的名义输出均为 3.320 V，误差 0.6061%。 [Case 7 工程](./examples/case7_routed_dcdc_chip_swap) · [审批预览](./benchmarks/demo_plan_case7.html) · [执行报告](./benchmarks/demo_report_case7_chip_swap.html) · [采购差异](./benchmarks/demo_bom_diff_case7.csv)
+
+案例保留一次真云端首答，并记录作用域误判的拒写及修复后离线重放。原版和联合 ECO 版均有 Gerber 量测，芯片平替后原位、40 个焊盘网络、走线和过孔通过回读。Gerber 使用本例的工程丝印导出配置。 [验收结果、上电边界与复现命令](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md)
 
 ### v0.9.0 百件级工程的云端输入裁剪
 
