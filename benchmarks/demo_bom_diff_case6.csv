@@ -1,0 +1,2 @@
+﻿schematic_name,page_name,designator,group_id,approval_source,old_lcsc_id,old_part_class,old_value,old_voltage,new_lcsc_id,new_part_class,new_value,new_voltage,qty,sku_fee_impact,readback_status,reason,run_status,eliminated_extended_sku_types,introduced_extended_sku_types,net_eliminated_extended_sku_types,estimated_saved_feeder_fee_cny
+Schematic1,Control,C5,basic-C5,cli_only_group,C3015156,Extended Part,1uF,16V,C15849,Basic Part,1uF,50V,1,20.0,verified,识别所在电源轨 3.4V (要求耐压 >= 6.4V)，匹配同封装 50V 嘉立创基础库,committed,1,0,1,20.0
