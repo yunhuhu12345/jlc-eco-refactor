@@ -42,19 +42,22 @@ class ReleaseGuards(unittest.TestCase):
         bridge, router = Mock(), Mock()
         bridge.open_project_session.return_value = ("s", True)
         bridge.inspect_full_project.return_value = info
+        bridge.validate_eprj3_sources.return_value = [{"file":"x.esch2","ok":True,"errors":0}]
         bridge.execute_replacements_and_sync.return_value = {"applied":[dict(row, supplierPart="C3")], "drc":drc}
         bridge.refresh_planned_library_devices.return_value = {"C2":{"name":"res","libraryUuid":"lib","otherProperty":{"Value":"10k","JLCPCB Part Class":"Basic Part"}}}
         router.analyze_topology.return_value = ({}, {})
         agent = EcoRefactorAgent(bridge=bridge, router=router)
         action = SimpleNamespace(designator="R1", schematic_name="S", page_name="P1", primitive_id="1",
                       new_library_uuid="lib", new_device_name="res", new_supplier_part="C2", role="general_passive", new_value="10k", new_part_class="Basic Part",
-                      pin_nets={"1":"GND"}, align_pcb_pads=False)
+                      pin_nets={"1":"GND"}, align_pcb_pads=False, review_required=False)
         with patch.object(agent, "_plan_passive_basic_replacements", side_effect=lambda **kw: kw["planned"].append(action)), \
              patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model), \
+             patch("jlc_eco_refactor.refactor_agent.expected_validation_files", return_value=["x.esch2"]), \
              patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot") as snapshot:
             report = agent.run(board)
         self.assertTrue(report.rolled_back)
         self.assertFalse(report.verified_actions)
+        self.assertIn("目标料号不符", report.failure_diagnostic["message"])
         snapshot.return_value.rollback.assert_called_once()
 
     def test_changed_pin_nets_fail_with_matching_bom(self):
@@ -72,6 +75,7 @@ class ReleaseGuards(unittest.TestCase):
                                   project_name="scope", manifest={}, components=[
                                       ComponentNode("p", "R12", "S", "P")])
         bridge = Mock()
+        bridge.validate_eprj3_sources.return_value = []
         bridge.open_project_session.return_value = ("s", True)
         bridge.inspect_full_project.return_value = {"projectId":"p","components":[],"nets":{},
                                                    "drc":DrcSnapshot(0,0,[],0,[])}

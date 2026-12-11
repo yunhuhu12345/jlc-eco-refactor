@@ -24,9 +24,9 @@ import re
 from typing import Any
 
 from jlc_eco_refactor.approval import (
-    ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups,
+    ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
 )
-from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge
+from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge, expected_validation_files, format_validation_summary
 from jlc_eco_refactor.datasheet_extractor import DatasheetFacts, extract_datasheet, normalize_pin
 from jlc_eco_refactor.electrical_solver import (
     CHIP_KNOWLEDGE,
@@ -53,6 +53,7 @@ from jlc_eco_refactor.eprj3_parser import (
     saved_pad_identities,
     saved_pad_nets,
     saved_copper_geometry,
+    saved_teardrops,
     build_llm_topology_digest,
     load_eprj3_project,
     resolve_eprj3_dir,
@@ -101,6 +102,9 @@ class PlannedAction:
     reason: str
     pin_nets: dict[str, str] = field(default_factory=dict)
     align_pcb_pads: bool = False
+    review_required: bool = False
+    sensitive_role: str = ""
+    review_evidence: dict[str, Any] = field(default_factory=dict)
 
 
 _APPROVAL_TARGET_FIELDS = {
@@ -161,6 +165,12 @@ class RefactorReport:
     approval_plan: dict[str, Any] | None = None
     rail_evidence: dict[str, dict[str, Any]] = field(default_factory=dict)
     export_failed: bool = False
+    gate_checkpoints: dict[str, dict[str, Any]] = field(default_factory=dict)
+    failure_diagnostic: dict[str, Any] = field(default_factory=dict)
+    teardrop_changes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    net_boundaries: dict[str, Any] = field(default_factory=dict)
+    resistor_stress: dict[str, dict[str, Any]] = field(default_factory=dict)
+    sensitive_capacitors: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def parse_chip_swap_arg(spec: str) -> ChipSwapRequest:
@@ -319,6 +329,73 @@ def feedback_resistor_deltas(components, decision):
     return result
 
 
+def identify_sensitive_capacitors(components):
+    """Use connected physical pins and nets before considering model-supplied roles."""
+    feedback = {}
+    outputs = {}
+    resets = {}
+    oscillators = {}
+    inductors = [c for c in components if re.fullmatch(r"L\d+", c.designator, re.I)
+                 and len(set(c.pin_nets.values())) == 2]
+    for component in components:
+        ref = component.designator.upper()
+        if re.fullmatch(r"[XY]\d+", ref) and 2 <= len(component.pin_nets) <= 4:
+            for pin, net in component.pin_nets.items():
+                if net.upper() not in {"GND", "AGND", "DGND", "0"}:
+                    oscillators[net] = f"{ref}.{pin}"
+        if not re.fullmatch(r"(U|IC)\d+", ref):
+            continue
+        input_nets = {net for pin, net in component.pin_nets.items()
+                      if normalize_pin(component.pin_names.get(pin, "")) in {"IN", "VIN", "VDD", "PVIN"}}
+        for pin, net in component.pin_nets.items():
+            name = normalize_pin(component.pin_names.get(pin, ""))
+            pin_id = f"{ref}.{pin} ({name})"
+            if name in {"FB", "VFB", "FEEDBACK"}:
+                feedback[net] = (ref, pin_id)
+            if name in {"VOUT", "OUT", "VOUT1", "VOUT2"}:
+                outputs[net] = (ref, pin_id)
+            if name in {"SW", "LX", "PH"}:
+                for coil in inductors:
+                    coil_nets = set(coil.pin_nets.values())
+                    if net in coil_nets and not coil_nets & input_nets:
+                        outputs[next(iter(coil_nets - {net}))] = (ref, f"{pin_id} → {coil.designator}")
+            if name in {"EN", "CHIPPU", "NRST", "RESET", "RESETN", "RST", "NRESET"}:
+                resets[net] = pin_id
+    resistors = {frozenset(c.pin_nets.values()) for c in components
+                 if re.fullmatch(r"R\d+", c.designator, re.I)}
+    roles = {}
+    for cap in components:
+        if not re.fullmatch(r"C\d+", cap.designator, re.I) or len(cap.pin_nets) != 2:
+            continue
+        nets = set(cap.pin_nets.values())
+        if len(nets) != 2:
+            continue
+        anchors = nets & feedback.keys()
+        for net in sorted(anchors):
+            other = next(iter(nets - {net}))
+            if other in outputs and outputs[other][0] == feedback[net][0] and frozenset(nets) in resistors:
+                roles[cap.designator] = ("feedback_feedforward", [feedback[net][1], outputs[other][1]],
+                                        "核对原厂前馈容值、公差、介质与闭环补偿要求。")
+                break
+        if cap.designator not in roles and any(net.upper() in {"GND", "AGND", "DGND", "0"} for net in nets):
+            for net in sorted(nets):
+                if net in oscillators:
+                    roles[cap.designator] = ("crystal_load", [oscillators[net]], "核对晶体负载容值、公差和板级寄生参数。")
+                    break
+                if net in resets:
+                    roles[cap.designator] = ("startup_reset_rc", [resets[net]], "核对启动和复位时序、容差及实际充放电时间。")
+                    break
+                if net in outputs and (parse_capacitance_farads(cap.value) or 0) >= 9.99e-6:
+                    roles[cap.designator] = ("regulator_output_bulk", [outputs[net][1]],
+                                            "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。")
+                    break
+    return {c.designator: {"review_required": True, "sensitive_role": roles[c.designator][0],
+                            "anchors": roles[c.designator][1], "review_conditions": roles[c.designator][2],
+                            "schematic_name": c.schematic_name, "page_name": c.page_name,
+                            "pin_nets": c.pin_nets}
+            for c in components if c.designator in roles}
+
+
 def execution_scope(question, digest):
     references, _ = _ask_mentions(question, digest)
     if re.search(r"(?:只|仅|只需|仅需)(?:看|查|检查|核查|评估|分析|审计|预览)|(?:不|不要|禁止)(?:写入|修改|改动|替换)|inspect.only|dry.run", question, re.I):
@@ -358,31 +435,72 @@ def live_bom(info):
     return bom
 
 
-def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot, *,
-                         before_pads=None, after_pads=None) -> None:
-    def identities(entries, fields, pads=None):
-        result = Counter()
-        for row in entries:
-            pad = None
-            if (pads and row.get("errorType") == "No Connection"
-                and row.get("obj1Type") in {"SMD Pad", "Through Hole Pad"} and not row.get("obj2")):
-                pad = pads.get((row.get("board"), row.get("obj1")))
-            if pad is not None:
-                identity = ["pad", row["board"], row["ruleName"], row.get("layerIds"), *pad]
-            else:
-                identity = [row.get(field) for field in fields]
-            result[json.dumps(identity, sort_keys=True)] += 1
+class GateRegression(ValueError):
+    def __init__(self, stage, message, differences):
+        super().__init__(message)
+        self.diagnostic = {"failure_stage": stage, "message": message, "differences": differences}
+
+
+def multiset_difference(before, after, identity):
+    def index(rows):
+        result = {}
+        for row in rows:
+            result.setdefault(identity(row), []).append(row)
         return result
 
-    sch_fields = ("schematicName", "pageName", "type", "rule", "net")
-    pcb_fields = ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")
-    if (identities(after.sch_warnings, sch_fields) - identities(before.sch_warnings, sch_fields)
-        or identities(after.pcb_violations, pcb_fields, after_pads)
-        - identities(before.pcb_violations, pcb_fields, before_pads)):
-        raise ValueError("出现新的 ERC 警告或 PCB DRC 违规，原有告警数相同也不放行")
-    if (before.pcb_ratlines_by_board.keys() != after.pcb_ratlines_by_board.keys()
-        or any(count > before.pcb_ratlines_by_board[board] for board, count in after.pcb_ratlines_by_board.items())):
-        raise ValueError("PCB 文档集合变化或单板飞线增加")
+    old, new = index(before), index(after)
+    return {
+        "added": [row for key, entries in new.items() for row in entries[len(old.get(key, ())):]],
+        "removed": [row for key, entries in old.items() for row in entries[len(new.get(key, ())):]],
+    }
+
+
+def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot, *,
+                         before_pads=None, after_pads=None, stage="after_save", require_same_counts=False):
+    def sch_identity(row):
+        fields = {key: value for key, value in row.items() if key not in {"id", "uuid", "primitives"}}
+        fields["primitives"] = sorted(
+            json.dumps(primitive, sort_keys=True) for primitive in row.get("primitives") or ()
+        )
+        return json.dumps(fields, sort_keys=True)
+
+    def annotated(rows, pads):
+        return [{**row, "pad_identity": pads.get((row.get("board"), row.get("obj1")))}
+                if pads and row.get("obj1Type") in {"SMD Pad", "Through Hole Pad"} and not row.get("obj2")
+                and (row.get("board"), row.get("obj1")) in pads else row for row in rows]
+
+    def pcb_identity(row):
+        if row.get("pad_identity") and row.get("errorType") == "No Connection":
+            fields = ("board", "ruleName", "layerIds", "pad_identity")
+        else:
+            fields = ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")
+        return json.dumps([row.get(field) for field in fields], sort_keys=True)
+
+    differences = {
+        "sch_errors": multiset_difference(before.sch_errors, after.sch_errors, sch_identity),
+        "sch_warnings": multiset_difference(before.sch_warnings, after.sch_warnings, sch_identity),
+        "pcb_violations": multiset_difference(annotated(before.pcb_violations, before_pads),
+                                               annotated(after.pcb_violations, after_pads), pcb_identity),
+        "ratlines_by_board": [{"board": board, "before": before.pcb_ratlines_by_board.get(board),
+                               "after": after.pcb_ratlines_by_board.get(board)}
+                              for board in sorted(before.pcb_ratlines_by_board.keys()
+                                                  | after.pcb_ratlines_by_board.keys())
+                              if before.pcb_ratlines_by_board.get(board) != after.pcb_ratlines_by_board.get(board)],
+    }
+    counts = {key: [getattr(before, key), getattr(after, key)] for key in
+              ("sch_error_count", "pcb_violation_count", "pcb_ratline_count")
+              if getattr(before, key) != getattr(after, key)}
+    if (any(item["added"] for key, item in differences.items() if key != "ratlines_by_board")
+        or any(new > old or require_same_counts for old, new in counts.values())
+        or any(item["before"] is None or item["after"] is None or item["after"] > item["before"]
+               for item in differences["ratlines_by_board"])):
+        differences["counts"] = counts
+        message = "出现新的 ERC/PCB DRC 项、飞线增加或重开门禁不一致"
+        if "pcb_ratline_count" in counts:
+            old, new = counts["pcb_ratline_count"]
+            message += f"（飞线: {old}->{new}）"
+        raise GateRegression(stage, message, differences)
+    return differences
 
 
 def reconcile(planned, applied, before, after):
@@ -470,7 +588,10 @@ class EcoRefactorAgent:
                 merge_cli_topology_into_model(
                     model, cli_components=live_info["components"], netlist_connections=live_info["nets"],
                 )
-                return build_llm_topology_digest(model)
+                digest = build_llm_topology_digest(model)
+                if live_info.get("net_boundaries"):
+                    digest["net_boundaries"] = live_info["net_boundaries"]
+                return digest
             finally:
                 if created_by_cli:
                     self.bridge.close_session(session_id, destroy=True)
@@ -511,8 +632,10 @@ class EcoRefactorAgent:
         return plan
 
     def apply(self, project_path: str | Path, approval_file: str | Path, *,
-              approve_groups=(), approve_all: bool = False, only_groups=()) -> RefactorReport:
-        selection = load_approval(approval_file, approve_groups, approve_all, only_ids=only_groups)
+              approve_groups=(), approve_all: bool = False, only_groups=(),
+              only_skus=(), ack_reviews=()) -> RefactorReport:
+        selection = load_approval(approval_file, approve_groups, approve_all, only_ids=only_groups,
+                                  only_skus=only_skus, ack_reviews=ack_reviews)
         directory, manifest = resolve_eprj3_dir(project_path)
         snapshot = ProjectSnapshot(directory)
         if (manifest.name != selection.plan["project_manifest"]
@@ -525,6 +648,8 @@ class EcoRefactorAgent:
             )
         if "rail_evidence" not in selection.plan or selection.plan.get("resistor_stress_revision") != 1:
             raise ValueError("APPROVAL_REPLAN_REQUIRED：请用 v0.7 重新冻结供电与电阻应力证据")
+        if selection.plan.get("sensitive_capacitor_revision") != 1:
+            raise ValueError("APPROVAL_REPLAN_REQUIRED：请用 v0.8 重新识别敏感电容和介质温区")
         return self.run(project_path, frozen_selection=selection, preserve_pours=selection.plan["preserve_pours"])
 
     def run(
@@ -573,7 +698,13 @@ class EcoRefactorAgent:
                 netlist_connections=live_info["nets"],
             )
             approved_records = []
+            boundaries = live_info.get("net_boundaries", {})
+            ambiguous = {ep.rpartition(".")[0].upper() for owners in boundaries.values()
+                         for endpoints in owners.values() for ep in endpoints}
+            sensitive = identify_sensitive_capacitors(model.components)
+            resistor_stress = {}
             if frozen_selection is not None:
+                resistor_stress = frozen_selection.plan.get("resistor_stress", {})
                 approved_records = [action for group in frozen_selection.groups for action in group["actions"]]
                 planned = [_approved_action(record) for record in approved_records]
                 divider_logs = [group["divider"] for group in frozen_selection.groups if group["divider"] is not None]
@@ -591,7 +722,17 @@ class EcoRefactorAgent:
                         target = CHIP_KNOWLEDGE.get(chip["target_lcsc_id"])
                         if target and (not old or old.vref_v != target.vref_v):
                             raise ValueError("INVALID_APPROVAL_PLAN：跨 Vref 平替不得缺少分压动作")
+                for sku in frozen_selection.selected_skus:
+                    instances = {key for key, part in live_bom(live_info).items() if part == (sku, "Extended Part")}
+                    approved = {(a.schematic_name, a.page_name, a.designator) for a in planned
+                                if a.old_supplier_part == sku and a.old_part_class == "Extended Part"}
+                    if not instances or approved != instances:
+                        raise ValueError(f"SKU_BUNDLE_INCOMPLETE：{sku} 批准动作与实时整板 BOM 不一致")
                 for action in planned:
+                    if action.designator in sensitive and action.designator not in frozen_selection.acknowledged_reviews:
+                        raise ValueError(f"CAPACITOR_REVIEW_REQUIRED：{action.designator} 实时拓扑需要复核")
+                    if action.designator.upper() in ambiguous:
+                        raise ValueError(f"SCHEMATIC_NET_BOUNDARY：{action.designator} 涉及独立原理图同名网络，请重新规划")
                     source = live_components.get((action.schematic_name, action.page_name, action.designator))
                     if (source is None or source.primitive_id != action.primitive_id
                         or source.supplier_part != action.old_supplier_part or source.pin_nets != action.pin_nets):
@@ -656,8 +797,14 @@ class EcoRefactorAgent:
                         "原理图未取得器件引脚几何，可能缺少旧版符号绑定。",
                         "在 EDA 中补齐原符号绑定后再尝试替换。",
                     ))
-                eligible = [c for c in model.components
-                            if reference_counts[c.designator.upper()] == 1 and c.designator.upper() not in unbound]
+                for ref in sorted(set(in_scope) & ambiguous):
+                    risks.append(InterceptedRisk(
+                        ref, "SCHEMATIC_NET_BOUNDARY", "HIGH",
+                        "该位号接在独立原理图的同名网络上，已隔离网络并暂缓替换。",
+                        "核对网络所属原理图，确认每个电源域和 PCB 归属。",
+                    ))
+                eligible = [c for c in model.components if reference_counts[c.designator.upper()] == 1
+                            and c.designator.upper() not in unbound | ambiguous]
                 for ref, count in reference_counts.items():
                     if count > 1:
                         risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
@@ -665,7 +812,7 @@ class EcoRefactorAgent:
 
                 # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
                 for req in chip_swaps or []:
-                    if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound:
+                    if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound | ambiguous:
                         continue
                     self._plan_chip_swap(
                         session_id=session_id,
@@ -694,6 +841,7 @@ class EcoRefactorAgent:
                         planned=planned,
                         risks=risks,
                         handled_designators=handled_designators,
+                        sensitive=sensitive, resistor_stress=resistor_stress,
                     )
 
                 if freeze_approval and scope == "inspect_only":
@@ -701,8 +849,23 @@ class EcoRefactorAgent:
                     divider_logs.clear()
                 if scope == "target_designators" and any(a.designator not in allowed for a in planned):
                     raise ValueError("写入计划波及授权范围外的位号")
+            if frozen_selection is None and not dry_run:
+                for action in planned:
+                    if action.review_required:
+                        risks.append(InterceptedRisk(
+                            action.designator, "CAPACITOR_REVIEW_REQUIRED", "HIGH",
+                            f"{action.sensitive_role} 需要位置级人工复核。",
+                            action.review_evidence["review_conditions"] + "请使用 plan → apply 确认复核。",
+                        ))
+                planned = [action for action in planned if not action.review_required]
             final_info = live_info
             after_drc = before_drc
+            checkpoints = {stage: {"observed": False} for stage in
+                           ("baseline", "after_save", "after_reopen", "after_rollback")}
+            checkpoints["baseline"] = {"observed": True, "drc": asdict(before_drc)}
+            failure_diagnostic = {}
+            teardrop_changes = {}
+            expected_files = expected_validation_files(model.project_dir)
             fmt_reports: list[dict[str, Any]] = []
             pcb_placement_checks: list[dict[str, Any]] = []
             pcb_rebuilt_pour_count = 0
@@ -719,6 +882,7 @@ class EcoRefactorAgent:
                     affected = {c.designator for c in model.components}
                 pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours else None
                 copper_baseline = saved_copper_geometry(model.pcb_files) if preserve_pours else None
+                teardrop_baseline = saved_teardrops(model.pcb_files) if preserve_pours else None
                 drc_pads = saved_pad_identities(model.pcb_files) if before_drc.pcb_violations else None
                 fresh = self.bridge.refresh_planned_library_devices(
                     session_id, sorted({a.new_supplier_part for a in planned})
@@ -756,6 +920,7 @@ class EcoRefactorAgent:
                     }
                     for act in planned
                 ]
+                failure_stage = "after_save"
                 try:
                     exec_res = self.bridge.execute_replacements_and_sync(
                         session_id=session_id,
@@ -764,43 +929,53 @@ class EcoRefactorAgent:
                         sync_pcb=bool(model.pcb_files), rebuild_copper=not preserve_pours,
                     )
                     after_drc = exec_res["drc"]
+                    checkpoints[failure_stage] = {"observed": True, "drc": asdict(after_drc)}
                     pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
                     pcb_rebuilt_pour_count = exec_res.get("pcb_rebuilt_pour_count", 0)
                     fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
 
-                    # 原理图 Error、PCB DRC 违规或飞线增加时回滚。
-                    if (
-                        after_drc.sch_error_count > before_drc.sch_error_count
-                        or after_drc.pcb_violation_count > before_drc.pcb_violation_count
-                        or after_drc.pcb_ratline_count > before_drc.pcb_ratline_count
-                    ):
-                        raise RuntimeError(
-                            f"DRC 门禁检测到违规数增加 (SCH Error: {before_drc.sch_error_count}->{after_drc.sch_error_count}, "
-                            f"PCB DRC: {before_drc.pcb_violation_count}->{after_drc.pcb_violation_count}, "
-                            f"飞线: {before_drc.pcb_ratline_count}->{after_drc.pcb_ratline_count})"
+                    fmt = format_validation_summary(fmt_reports, expected_files)
+                    checkpoints[failure_stage]["format"] = {**fmt, "files": fmt_reports}
+                    if teardrop_baseline is not None:
+                        teardrop_changes = multiset_difference(
+                            teardrop_baseline, saved_teardrops(model.pcb_files),
+                            lambda row: json.dumps(row, sort_keys=True),
                         )
-                    updated_pads = saved_pad_identities(model.pcb_files) if drc_pads is not None else None
+                    updated_pads = saved_pad_identities(model.pcb_files) if after_drc.pcb_violations else None
                     check_drc_regression(before_drc, after_drc, before_pads=drc_pads, after_pads=updated_pads)
+                    if not fmt["ok"]:
+                        raise GateRegression(failure_stage, "源文件格式回读缺失或校验失败", fmt)
                     self.bridge.close_session(session_id, destroy=True)
                     created_by_cli = False
+                    failure_stage = "after_reopen"
                     session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
                     if not created_by_cli:
                         raise ValueError("保存后的工程被其他会话占用，无法完成独立回读")
                     readback = self.bridge.inspect_full_project(session_id)
-                    check_drc_regression(before_drc, readback["drc"], before_pads=drc_pads, after_pads=updated_pads)
+                    reopened_drc = readback["drc"]
+                    checkpoints[failure_stage] = {"observed": True, "drc": asdict(reopened_drc)}
+                    reopened_pads = saved_pad_identities(model.pcb_files) if reopened_drc.pcb_violations else None
+                    check_drc_regression(before_drc, reopened_drc, before_pads=drc_pads,
+                                         after_pads=reopened_pads, stage=failure_stage)
+                    check_drc_regression(after_drc, reopened_drc, before_pads=updated_pads,
+                                         after_pads=reopened_pads, stage=failure_stage, require_same_counts=True)
                     reconcile(planned, exec_res["applied"], live_info, readback)
-                    if not fmt_reports or any(not row["ok"] or row["errors"] for row in fmt_reports):
-                        raise ValueError("源文件格式回读缺失或校验失败")
-                    if any(getattr(readback["drc"], key) != getattr(after_drc, key)
-                           for key in ("sch_error_count", "pcb_violation_count", "pcb_ratline_count")):
-                        raise ValueError("保存后 DRC 快照不一致")
                     if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
                         raise ValueError("受影响 PCB 焊盘网络与保存前不符")
                     if copper_baseline is not None and saved_copper_geometry(model.pcb_files) != copper_baseline:
                         raise ValueError("保存后走线、过孔或覆铜几何已变化")
+                    if teardrop_baseline is not None:
+                        teardrop_changes = multiset_difference(
+                            teardrop_baseline, saved_teardrops(model.pcb_files),
+                            lambda row: json.dumps(row, sort_keys=True),
+                        )
+                    after_drc = reopened_drc
                     verified = list(planned)
                     final_info = readback
                 except Exception as exc:
+                    failure_diagnostic = getattr(exc, "diagnostic", {
+                        "failure_stage": failure_stage, "message": str(exc), "differences": {},
+                    })
                     keep_snapshot = True
                     if created_by_cli:
                         self.bridge.close_session(session_id, destroy=True)
@@ -814,6 +989,10 @@ class EcoRefactorAgent:
                         ) from None
                     keep_snapshot = False
                     rolled_back = True
+                    checkpoints["after_rollback"] = {
+                        "observed": True, "evidence": "restored_source_sha256",
+                        "project_sha256": snapshot.before_digest, "drc": asdict(before_drc),
+                    }
                     risks.append(
                         InterceptedRisk(
                             designator="PROJECT",
@@ -825,6 +1004,9 @@ class EcoRefactorAgent:
                     )
             else:
                 fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
+                checkpoints["baseline"]["format"] = {
+                    **format_validation_summary(fmt_reports, expected_files), "files": fmt_reports,
+                }
 
             old_bom, new_bom = live_bom(live_info), live_bom(final_info)
             savings = estimate_smt_fee_savings(
@@ -874,15 +1056,19 @@ class EcoRefactorAgent:
                         or (action.role != "regulator_chip_swap" and props.get("Value") != action.new_value)):
                         raise ValueError(f"TARGET_LIBRARY_DRIFT：{action.designator} 官方库参数已变化")
                 entries = [_frozen_action(action, devices[action.new_supplier_part]) for action in planned]
+                groups = group_actions(entries, divider_logs, old_bom)
                 approval_plan = {
                     "schema_version": "1.0", "project_name": model.project_name,
                     "project_manifest": model.manifest_path.name, "project_sha256": draft_sha,
                     "preserve_pours": preserve_pours, "resistor_stress_revision": 1,
-                    "approval_groups": group_actions(entries, divider_logs, old_bom),
+                    "sensitive_capacitor_revision": 1, "approval_groups": groups,
+                    "sku_bundles": sku_bundles(groups, old_bom, risks, sensitive),
                     "protected_and_skipped": coverage, "estimated_bom_diff": estimated_diff(old_bom, entries),
                     "intercepted_risks": [asdict(risk) for risk in risks],
                     "rail_voltages": decision.get("rail_voltages") or {},
                     "rail_evidence": decision.get("rail_evidence") or {},
+                    "sensitive_capacitors": sensitive, "resistor_stress": resistor_stress,
+                    "net_boundaries": boundaries,
                 }
                 approval_plan["plan_sha256"] = plan_seal(approval_plan)
                 select_groups(approval_plan)
@@ -906,6 +1092,9 @@ class EcoRefactorAgent:
                 datasheet_checks=datasheet_checks,
                 explanation_zh=explanation_zh, approval_plan=approval_plan,
                 rail_evidence=decision.get("rail_evidence") or {},
+                gate_checkpoints=checkpoints, failure_diagnostic=failure_diagnostic,
+                teardrop_changes=teardrop_changes, net_boundaries=boundaries,
+                resistor_stress=resistor_stress, sensitive_capacitors=sensitive,
             )
         finally:
             if created_by_cli:
@@ -1352,7 +1541,12 @@ class EcoRefactorAgent:
         planned: list[PlannedAction],
         risks: list[InterceptedRisk],
         handled_designators: set[str],
+        sensitive=None,
+        resistor_stress=None,
     ) -> None:
+        sensitive = sensitive or {}
+        if resistor_stress is None:
+            resistor_stress = {}
         rail_voltages: dict[str, float] = decision.get("rail_voltages") or {}
         roles_map: dict[str, dict[str, Any]] = decision.get("component_roles") or {}
 
@@ -1370,6 +1564,9 @@ class EcoRefactorAgent:
             role = str(role_info.get("role") or ("decoupling" if is_cap else "general_passive"))
             pin_v = [rail_voltages[n] for n in comp.pin_nets.values() if n in rail_voltages]
             rail_v = max([float(role_info.get("max_voltage_v") or 0.0), *pin_v, 3.3])
+            review = sensitive.get(comp.designator, {})
+            if review:
+                role = review["sensitive_role"]
             if is_cap and polarized_capacitor(comp.raw_properties, comp.footprint):
                 risks.append(InterceptedRisk(
                     designator=comp.designator, code="POLARIZED_CAP_PROTECTED", severity="HIGH",
@@ -1463,6 +1660,9 @@ class EcoRefactorAgent:
                         role=role,
                         reason=f"识别所在电源轨 {rail_v:g}V (要求耐压 >= {req_v:g}V)，匹配同封装 {c_props.get('Voltage Rating') or c_props.get('Voltage Rated')} 嘉立创基础库",
                         pin_nets=dict(comp.pin_nets),
+                        review_required=bool(review),
+                        sensitive_role=review.get("sensitive_role", ""),
+                        review_evidence=review,
                     )
                 )
 
@@ -1483,6 +1683,9 @@ class EcoRefactorAgent:
                     delta_v=delta_v,
                 )
                 if cand is None and blocked:
+                    if blocked.stress_status:
+                        resistor_stress[comp.designator] = {"status": blocked.stress_status, "delta_v": delta_v,
+                                                            "passed": blocked.passed, "reason": blocked.reason}
                     risks.append(InterceptedRisk(
                         designator=comp.designator, code=blocked.code, severity="HIGH",
                         message=blocked.reason, recommendation="保留原料或选用相同或更高精度的电阻。",
@@ -1497,6 +1700,8 @@ class EcoRefactorAgent:
                     continue
                 c_props = cand["otherProperty"]
                 stress = verify_resistor_stress(res_ohm, delta_v, c_props)
+                resistor_stress[comp.designator] = {"status": stress.stress_status, "delta_v": delta_v,
+                                                    "passed": stress.passed, "reason": stress.reason}
                 planned.append(
                     PlannedAction(
                         designator=comp.designator,
@@ -1653,12 +1858,30 @@ def result_summary(report: RefactorReport) -> dict[str, Any]:
         "status": status,
         "written": written,
         "format_errors": sum(row["errors"] for row in report.format_validation) if report.format_validation else None,
-        "format_ok": all(row.get("ok", True) and not row["errors"] for row in report.format_validation)
-        if report.format_validation else None,
+        "format_ok": next((snapshot["format"]["ok"] for key in ("after_save", "baseline")
+                           if (snapshot := report.gate_checkpoints.get(key, {})).get("format") is not None),
+                          all(row.get("ok", True) and not row["errors"] for row in report.format_validation)
+                          if report.format_validation else None),
         "gates": {key: [getattr(report.before_drc, key, None),
                         getattr(report.after_drc, key, None) if written or report.rolled_back else None]
                   for _, key in GATE_FIELDS},
     }
+
+
+def diagnostic_sections(report: RefactorReport):
+    stages = {stage: {
+        **{key: snapshot[key] for key in ("observed", "evidence", "project_sha256", "format") if key in snapshot},
+        **{label: snapshot["drc"].get(key) for label, key in GATE_FIELDS if "drc" in snapshot},
+    } for stage, snapshot in report.gate_checkpoints.items()}
+    return [
+        ("分阶段门禁", stages),
+        ("结构化失败明细", report.failure_diagnostic),
+        ("原生泪滴变更（独立于核心铜区、走线及过孔）", report.teardrop_changes),
+        ("独立原理图同名网络", report.net_boundaries),
+        ("电阻压差与额定值核验", report.resistor_stress),
+        ("位置级敏感电容复核", report.sensitive_capacitors),
+        ("审批复核确认", report.llm_audit.get("acknowledged_reviews", {})),
+    ]
 
 
 def render_markdown_report(report: RefactorReport) -> str:
@@ -1804,6 +2027,9 @@ def render_markdown_report(report: RefactorReport) -> str:
 
     for title, rows in report.coverage.items():
         lines.extend(["", "### " + title, "", *("- " + row for row in rows)])
+    for label, details in diagnostic_sections(report):
+        if details:
+            lines.extend(["", f"## {label}", "", "```json", json.dumps(details, ensure_ascii=False, indent=2), "```"])
     return "\n".join(lines) + "\n"
 
 

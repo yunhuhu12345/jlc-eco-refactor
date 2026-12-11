@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,45 @@ def group_actions(actions, dividers, bom):
     return groups
 
 
+def sku_bundles(groups, bom, risks, sensitive):
+    """Count every board instance, including unplanned and protected references."""
+    by_part = {}
+    for key, (part, part_class) in bom.items():
+        if part_class == "Extended Part" and re.fullmatch(r"C\d+", part or ""):
+            by_part.setdefault(part, []).append(key)
+    by_action = {action_key(group["actions"][0]): group for group in groups
+                 if group["kind"] == "basic_costdown"}
+    risk_reasons = {}
+    for risk in risks:
+        risk_reasons.setdefault(risk.designator, []).append(f"{risk.code}: {risk.message}")
+    bundles = {}
+    for part, instances in sorted(by_part.items()):
+        if not any(re.fullmatch(r"[CR]\d+", ref, re.I) for _, _, ref in instances):
+            continue
+        eligible, protected, reviews = [], [], []
+        for key in sorted(instances):
+            schematic, page, ref = key
+            location = {"schematic_name": schematic, "page_name": page, "designator": ref}
+            group = by_action.get(key)
+            if group is None:
+                protected.append({**location, "reasons": risk_reasons.get(ref, ["无独立、合规的基础库替换动作"])})
+                continue
+            action = group["actions"][0]
+            eligible.append(group)
+            if action.get("review_required"):
+                reviews.append({**location, "reason": sensitive[ref]["review_conditions"]})
+        diff = estimated_diff(bom, [group["actions"][0] for group in eligible])
+        bundles[part] = {
+            "old_lcsc_id": part, "total_instances": len(instances),
+            "eligible_count": len(eligible), "safe_count": len(eligible) - len(reviews),
+            "protected": protected, "reviews": reviews,
+            "group_ids": [group["group_id"] for group in eligible],
+            "bundle_ready": not protected and not reviews,
+            "estimated_bom_diff": diff,
+        }
+    return bundles
+
+
 def _unique_fields(pairs):
     result = {}
     for key, value in pairs:
@@ -84,6 +124,8 @@ class ApprovalSelection:
     selection_mode: str
     approval_sources: dict[str, list[str]]
     ignored_file_approved_groups: list[str]
+    acknowledged_reviews: dict[str, dict[str, Any]] = field(default_factory=dict)
+    selected_skus: tuple[str, ...] = ()
 
     def audit(self) -> dict[str, Any]:
         return {
@@ -94,12 +136,15 @@ class ApprovalSelection:
             "approved_group_ids": list(self.approval_sources),
             "approval_sources": self.approval_sources,
             "ignored_file_approved_groups": self.ignored_file_approved_groups,
+            "acknowledged_reviews": self.acknowledged_reviews,
+            "selected_skus": list(self.selected_skus),
             "approval_action_groups": {action["designator"]: group["group_id"]
                                        for group in self.groups for action in group["actions"]},
         }
 
 
-def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *, only_ids=()) -> ApprovalSelection:
+def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
+                  only_ids=(), only_skus=(), ack_reviews=()) -> ApprovalSelection:
     groups = plan.get("approval_groups") if isinstance(plan, dict) else None
     if not isinstance(groups, list) or plan.get("schema_version") != "1.0":
         raise ValueError("INVALID_APPROVAL_PLAN：审批单格式或版本无效")
@@ -149,19 +194,40 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *, only_ids=(
     except (KeyError, TypeError, IndexError, AttributeError, ValueError):
         raise ValueError("INVALID_APPROVAL_PLAN：完整性校验失败或原子审批组结构不完整") from None
     selected, only = set(ids), set(only_ids)
-    if only and (selected or approve_all):
-        raise ValueError("--only-group 与 --approve-group / --approve-all 互斥")
+    skus = {sku.upper() for sku in only_skus}
+    acknowledgements = {ref.upper() for ref in ack_reviews}
+    if (only and (selected or approve_all or skus)) or (skus and (selected or approve_all)):
+        raise ValueError("--only-group / --only-sku 与其他选组方式互斥")
+    by_id = {group["group_id"]: group for group in groups}
+    sku_for_group = {}
+    for sku in sorted(skus):
+        bundle = plan.get("sku_bundles", {}).get(sku)
+        if bundle is None:
+            raise ValueError(f"UNKNOWN_SKU_BUNDLE：{sku}")
+        group_ids = bundle["group_ids"]
+        if (bundle["protected"] or len(group_ids) != bundle["total_instances"] or not group_ids):
+            protected = "、".join(item["designator"] for item in bundle["protected"])
+            raise ValueError(f"SKU_BUNDLE_INCOMPLETE：{sku} 仅 {len(group_ids)}/{bundle['total_instances']} 可替换，保留 {protected}")
+        for group_id in group_ids:
+            group = by_id.get(group_id)
+            if (group is None or group["kind"] != "basic_costdown" or group_id in sku_for_group
+                or group["actions"][0]["old_supplier_part"] != sku
+                or group["actions"][0]["old_part_class"] != "Extended Part"):
+                raise ValueError(f"INVALID_APPROVAL_PLAN：{sku} 包含重复或非独立阻容组")
+            sku_for_group[group_id] = sku
     if unknown := (selected | only) - seen_ids:
         raise ValueError("UNKNOWN_APPROVAL_GROUP：" + "、".join(sorted(unknown)))
-    mode = "only_groups" if only else "approve_all" if approve_all else "merge_groups" if selected else "plan_file_only"
+    mode = ("only_skus" if skus else "only_groups" if only else "approve_all" if approve_all
+            else "merge_groups" if selected else "plan_file_only")
     sources = {}
     approved = []
     ignored = []
     for group in groups:
         key = group["group_id"]
-        if only:
-            reasons = ["cli_only_group"] if key in only else []
-            if not reasons and group["approved"]:
+        if only or skus:
+            reasons = (["cli_only_group"] if key in only else
+                       [f"cli_only_sku:{sku_for_group[key]}"] if key in sku_for_group else [])
+            if group["approved"] and (skus or not reasons):
                 ignored.append(key)
         else:
             reasons = [source for source, active in (
@@ -171,9 +237,22 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *, only_ids=(
         if reasons:
             sources[key] = reasons
             approved.append(group)
-    return ApprovalSelection(plan, approved, mode, sources, ignored)
+    required = {action["designator"].upper(): (group["group_id"], action)
+                for group in approved for action in group["actions"] if action.get("review_required")}
+    if missing := required.keys() - acknowledgements:
+        code = "SKU_BUNDLE_REVIEW_REQUIRED" if skus else "CAPACITOR_REVIEW_REQUIRED"
+        details = "；".join(f"{ref}（{required[ref][1]['sensitive_role']}）" for ref in sorted(missing))
+        raise ValueError(f"{code}：请人工核对 {details} 后逐项使用 --ack-review")
+    if extra := acknowledgements - required.keys():
+        raise ValueError("UNKNOWN_REVIEW_ACK：本次选择没有这些待复核项 " + "、".join(sorted(extra)))
+    recorded = {ref: {"group_id": group_id, "sensitive_role": action["sensitive_role"],
+                      "source": "cli_ack_review", "evidence": action["review_evidence"]}
+                for ref, (group_id, action) in required.items()}
+    return ApprovalSelection(plan, approved, mode, sources, ignored, recorded, tuple(sorted(skus)))
 
 
-def load_approval(path: str | Path, ids=(), approve_all=False, *, only_ids=()) -> ApprovalSelection:
+def load_approval(path: str | Path, ids=(), approve_all=False, *, only_ids=(),
+                  only_skus=(), ack_reviews=()) -> ApprovalSelection:
     with Path(path).open(encoding="utf-8-sig") as stream:
-        return select_groups(json.load(stream, object_pairs_hook=_unique_fields), ids, approve_all, only_ids=only_ids)
+        return select_groups(json.load(stream, object_pairs_hook=_unique_fields), ids, approve_all,
+                             only_ids=only_ids, only_skus=only_skus, ack_reviews=ack_reviews)

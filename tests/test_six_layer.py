@@ -42,6 +42,7 @@ class SixLayerRegressionTests(unittest.TestCase):
         model = Eprj3ProjectModel(project, project/"x.eprj3", "fixture", {}, components=[component])
         bridge = Mock()
         bridge.open_project_session.return_value = ("session", True)
+        bridge.validate_eprj3_sources.return_value = []
         bridge.inspect_full_project.return_value = {
             "projectId": "p", "nets": {"GND": ["R1.1"]}, "drc": DrcSnapshot(0, 0, [], 0, []),
             "components": [{"designator":"R1", "schematicName":"Sch", "pageName":"Power",

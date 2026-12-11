@@ -447,6 +447,16 @@ def saved_copper_geometry(files: list[Path]) -> dict[Path, str]:
     return result
 
 
+def saved_teardrops(files):
+    rows = []
+    for path in files:
+        for doc in parse_v3_log_stream(path.read_text(encoding="utf-8")):
+            for (kind, _), (_, value) in doc.records.items():
+                if doc.doc_type == "PCB" and kind == "TEARDROP":
+                    rows.append({"board": path.stem, "geometry": value})
+    return rows
+
+
 def _saved_pads(files):
     for path in files:
         docs = [d for d in parse_v3_log_stream(path.read_text(encoding="utf-8")) if d.doc_type == "PCB"]

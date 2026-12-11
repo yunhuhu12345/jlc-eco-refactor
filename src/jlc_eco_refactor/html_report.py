@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 from html import escape
 from typing import Iterable, Sequence
 
 from jlc_eco_refactor import __version__
 from jlc_eco_refactor.electrical_solver import compute_required_capacitor_voltage, feeder_sku_summary
 
-from jlc_eco_refactor.refactor_agent import BOM_DIFF_PURPOSE, GATE_FIELDS, RESULT_LABELS, RefactorReport, result_summary
+from jlc_eco_refactor.refactor_agent import BOM_DIFF_PURPOSE, GATE_FIELDS, RESULT_LABELS, RefactorReport, diagnostic_sections, result_summary
 
 
 _CSS = """
@@ -312,6 +314,9 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
     ) + "</dl>"))
     for title, rows in report.coverage.items():
         parts.append(_section(title, "<ul>" + "".join(f"<li>{text(row)}</li>" for row in rows) + "</ul>"))
+    for label, details in diagnostic_sections(report):
+        if details:
+            parts.append(_section(label, f'<pre>{text(json.dumps(details, ensure_ascii=False, indent=2))}</pre>'))
     parts.append("</main>")
     return html_page(f"{report.project_name} · ECO 审计报告", "\n".join(parts))
 
@@ -327,9 +332,25 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
     parts = [
         f'<header class="hero"><div class="wrap"><h1>{text(title)}</h1></div></header>',
         '<main class="wrap">',
-        f"<p>整单预计净省 <strong>¥{text(f'{total:.2f}')}</strong>。{text(feeder_sku_summary(plan['estimated_bom_diff']))}。批准多组时可重复传 --only-group。</p>",
+        f"<p>整单预计净省 <strong>¥{text(f'{total:.2f}')}</strong>。{text(feeder_sku_summary(plan['estimated_bom_diff']))}。整单金额包含待复核候选。批准多组可重复传 --only-group，批准多包可重复传 --only-sku。</p>",
         f"<p>工程 SHA-256 <code>{text(plan['project_sha256'])}</code></p>",
     ]
+    if plan.get("sku_bundles"):
+        rows = []
+        for sku, bundle in plan["sku_bundles"].items():
+            amount = bundle["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"]
+            reviews = bundle["reviews"]
+            blocked = bundle["protected"]
+            status = (f"待复核 {len(reviews)}/{bundle['total_instances']}，确认后预计净省 ¥{amount:.2f}"
+                      if reviews and not blocked else f"本包预计净省 ¥{amount:.2f}")
+            locations = [f"{row['designator']}（{row['reason']}）" for row in reviews]
+            locations += [f"{row['designator']}（{'、'.join(row['reasons'])}）" for row in blocked]
+            select = (f"<code>{text(command + ' --only-sku ' + quote(sku))}</code>" if bundle["bundle_ready"]
+                      else text("整包被保护项阻止" if blocked else "待逐项核验后使用 --ack-review"))
+            rows.append((text(sku), text(f"{bundle['safe_count']}/{bundle['total_instances']}"),
+                         text(status), text("；".join(locations) or "—"), select))
+        parts.append(_section("原扩展库 SKU 省费包",
+                              table(("原料号", "已核验 / 总实例", "整包估算", "保护与复核", "审批"), rows)))
     for group in plan["approval_groups"]:
         group_id = group["group_id"]
         chip = group["kind"] == "chip_swap_bundle"
@@ -345,12 +366,23 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
         divider = group.get("divider")
         if divider:
             binding += f" 名义输出 {divider['actual_vout_v']:.4g} V，误差 {divider['error_pct']:.4f}%。"
+        review_refs = [a["designator"] for a in group["actions"] if a.get("review_required")]
+        group_command = command + " --only-group " + quote(group_id)
+        if review_refs:
+            binding += " 执行前须逐颗确认人工复核。"
+            group_command += "".join(" --ack-review " + quote(ref) for ref in review_refs)
         parts.append(_section(
             group_id,
             f"<p>{text(label)}。{text(binding)} 单独应用预计净省 ¥{text(f'{amount:.2f}')}。{text(feeder_sku_summary(group['estimated_bom_diff']))}。</p>"
             + table(("图页", "位号", "原料号", "目标料号", "类别", "值", "耐压", "依据"), rows)
-            + f"<p>选择此组</p><pre><code>{text(command + ' --only-group ' + quote(group_id))}</code></pre>",
+            + f"<p>选择此组</p><pre><code>{text(group_command)}</code></pre>",
         ))
+    if plan.get("sensitive_capacitors"):
+        parts.append(_section("位置级敏感电容复核",
+                              f'<pre>{text(json.dumps(plan["sensitive_capacitors"], ensure_ascii=False, indent=2))}</pre>'))
+    if plan.get("resistor_stress"):
+        parts.append(_section("电阻压差与额定值核验",
+                              f'<pre>{text(json.dumps(plan["resistor_stress"], ensure_ascii=False, indent=2))}</pre>'))
     for label, items in plan["protected_and_skipped"].items():
         parts.append(_section(label, "<ul>" + "".join(f"<li>{text(item)}</li>" for item in items) + "</ul>"))
     parts.append("</main>")

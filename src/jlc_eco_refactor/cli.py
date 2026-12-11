@@ -11,7 +11,7 @@ import shutil
 import sys
 from subprocess import TimeoutExpired
 
-from jlc_eco_refactor.cli_bridge import LcedaCliBridge, LcedaCliError
+from jlc_eco_refactor.cli_bridge import expected_validation_files, format_validation_summary, LcedaCliBridge, LcedaCliError
 from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
 from jlc_eco_refactor.html_report import render_approval_preview
 from jlc_eco_refactor.llm_router import (
@@ -80,6 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--approve-all", action="store_true")
     p_apply.add_argument("--only-group", action="append", default=[], metavar="ID",
                          help="仅批准本次指定的组，可重复，忽略文件中的旧批准")
+    p_apply.add_argument("--only-sku", action="append", default=[], metavar="C编号",
+                         help="仅批准指定原扩展料号的完整换料包，可重复，忽略旧批准")
+    p_apply.add_argument("--ack-review", action="append", default=[], metavar="位号",
+                         help="逐个确认已人工复核的敏感位号，可重复")
     p_export = sub.add_parser("export", help="按执行回执离线重导出报告")
     p_export.add_argument("--receipt", type=Path, required=True)
     for action in (p_ref, p_ask, p_apply):
@@ -117,8 +121,10 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == "apply" and args.only_group and (args.approve_group or args.approve_all):
-        parser.error("--only-group 与 --approve-group / --approve-all 互斥")
+    if args.command == "apply":
+        if ((args.only_group and args.only_sku)
+            or ((args.only_group or args.only_sku) and (args.approve_group or args.approve_all))):
+            parser.error("--only-group / --only-sku 与其他选组方式互斥")
     if args.command == "export":
         if not any(getattr(args, key, None) for key in OUTPUT_FIELDS):
             parser.error("export 需要指定至少一个输出文件")
@@ -138,9 +144,17 @@ def main(argv: list[str] | None = None) -> int:
     bridge = LcedaCliBridge()
 
     if args.command == "validate":
-        reports = bridge.validate_eprj3_sources(args.project)
-        print(json.dumps({"ok": True, "files": reports}, ensure_ascii=False, indent=2))
-        return 0
+        expected = []
+        try:
+            directory, _ = resolve_eprj3_dir(args.project)
+            expected = expected_validation_files(directory)
+            reports = bridge.validate_eprj3_sources(args.project)
+            result = {**format_validation_summary(reports, expected), "files": reports}
+        except (OSError, RuntimeError, ValueError) as exc:
+            result = {"ok": False, "error": str(exc), "expected_files": expected,
+                      "validated_files": [], "files": []}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result["ok"] else 1
 
     if args.command == "inspect":
         agent = EcoRefactorAgent(bridge=bridge, router=LlmRouter())
@@ -246,7 +260,7 @@ def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> in
 
         result = agent.apply(args.project, args.approval_file,
                              approve_groups=args.approve_group, approve_all=args.approve_all,
-                             only_groups=args.only_group)
+                             only_groups=args.only_group, only_skus=args.only_sku, ack_reviews=args.ack_review)
         return _finish_run(result, args, router)
     except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
         print(router.redact(str(exc)), file=sys.stderr)

@@ -467,8 +467,7 @@ class LcedaCliBridge:
     def validate_eprj3_sources(self, project_dir: str | Path) -> list[dict[str, Any]]:
         """调用官方内置 `lceda-pro format validate` 校验工程下所有支持原生校验的设计源文件."""
         p_dir, _ = resolve_eprj3_dir(project_dir)
-        targets = sorted(path for path in p_dir.rglob("*")
-                         if path.is_file() and path.suffix.lower() in {".esch2", ".epcb2", ".epan2", ".ecfg"})
+        targets = [p_dir / relative for relative in expected_validation_files(p_dir)]
         reports: list[dict[str, Any]] = []
         for target in targets:
             # 编辑器原生保存的 .epcb2 省略部分缺省 UI 字段 (如 preferenceConfig/display)，官方规范需开启 --lenient true
@@ -479,16 +478,12 @@ class LcedaCliBridge:
             reports.append(
                 {
                     "file": target.relative_to(p_dir).as_posix(),
-                    "ok": bool(val.get("ok", err_cnt == 0)),
+                    "ok": bool(res.get("ok", True) and val.get("ok", bool(summary) and err_cnt == 0)),
                     "errors": err_cnt,
                     "warnings": int(summary.get("warning", 0)),
                     "problems": val.get("problems") or [],
                 }
             )
-            if err_cnt > 0:
-                raise LcedaCliError(
-                    f"format validate 检测到源文件格式错误 ({target.name}): {val.get('problems')}"
-                )
         return reports
 
     def inspect_full_project(self, session_id: str) -> dict[str, Any]:
@@ -555,7 +550,7 @@ for (const item of projectDocuments(proj)) {
       }
       const protel = await eda.sch_Netlist.getNetlist('Protel2');
       const jlc = await eda.sch_Netlist.getNetlist('JLCEDA');
-      pageNetlists.push({protel, jlc});
+      pageNetlists.push({protel, jlc, schematicName: sch.name});
       const pageErrors = await readPageErc(sch, page);
       schChecks.push({schematic: sch.name, page: page.name, components: primIds.length});
       schErrors.push(...pageErrors);
@@ -564,7 +559,7 @@ for (const item of projectDocuments(proj)) {
   if (item.pcb && item.pcb.uuid) {
     await openCanvas(item.pcb.uuid);
     const pcbDrc = await readPcbDrc();
-    pcbViolations.push(...pcbDrc.violations.map(e => ({...e, board: item.pcb.uuid})));
+    pcbViolations.push(...pcbDrc.violations.map(e => ({...e, board: item.pcb.uuid, boardName: item.pcb.name})));
     pcbRatlineCount += pcbDrc.ratlineCount;
     pcbRatlinesByBoard[item.pcb.uuid] = pcbDrc.ratlineCount;
     pcbChecks.push({name: item.pcb.name, uuid: item.pcb.uuid});
@@ -583,13 +578,16 @@ return {
 };
 """
         data = self.invoke_js(session_id, js, timeout_ms=90000)
-        nets = _merge_page_netlists(data["pageNetlists"])
+        components = data.get("components") or []
+        boundaries = {}
+        nets = _merge_page_netlists(data["pageNetlists"], components=components, boundaries=boundaries)
         drc = _summarize_drc(data["schErrors"], data["pcbViolations"], data["pcbRatlineCount"], data.get("pcbRatlinesByBoard"))
         return {
             "projectId": data["projectId"],
             "projectName": data["projectName"],
-            "components": data.get("components") or [],
+            "components": components,
             "nets": nets,
+            "net_boundaries": boundaries,
             "drc": drc,
             "schematic_pages": data.get("schChecks", []),
             "pcb_documents": data.get("pcbChecks", []),
@@ -1003,7 +1001,7 @@ for (const item of projectDocuments(proj)) {
       }
     }
     const pDrc = await readPcbDrc();
-    pcbViolations.push(...pDrc.violations.map(e => ({...e, board: item.pcb.uuid})));
+    pcbViolations.push(...pDrc.violations.map(e => ({...e, board: item.pcb.uuid, boardName: item.pcb.name})));
     pcbRatlineCount += pDrc.ratlineCount;
     pcbRatlinesByBoard[item.pcb.uuid] = pDrc.ratlineCount;
   }
@@ -1056,16 +1054,50 @@ def _verify_pcb_copper_layers(check: dict[str, Any]) -> None:
         raise LcedaCliError(f"{check['board']} PCB 覆铜重建后丢失已填充的铜层或层 ID 无效")
 
 
-def _merge_page_netlists(pages: list[dict[str, str]]) -> dict[str, list[str]]:
-    """Accept both board-wide exports and page-local exports from the editor."""
-    all_nets: dict[str, set[str]] = {}
+def expected_validation_files(project_dir: Path) -> list[str]:
+    suffixes = {".esch2", ".epcb2", ".epan2", ".ecfg"}
+    return sorted(path.relative_to(project_dir).as_posix() for path in project_dir.rglob("*")
+                  if path.is_file() and path.suffix.lower() in suffixes)
+
+
+def format_validation_summary(reports, expected):
+    actual = sorted(row["file"] for row in reports)
+    return {"ok": bool(actual) and actual == sorted(expected)
+            and all(row["ok"] and row["errors"] == 0 for row in reports),
+            "expected_files": expected, "validated_files": actual}
+
+
+def _merge_page_netlists(pages: list[dict[str, str]], *, components=(), boundaries=None) -> dict[str, list[str]]:
+    """Merge pages of one schematic. Qualify ambiguous names across independent schematics."""
+    refs_by_schematic = {}
+    for component in components:
+        if component.get("designator"):
+            refs_by_schematic.setdefault(component["schematicName"], set()).add(component["designator"])
+    separate = len(refs_by_schematic) > 1
+    by_net = {}
     for page in pages:
-        nets = parse_protel2_netlist(page["protel"] or "")
-        if not nets:
-            nets = parse_jlceda_json_netlist(page["jlc"] or "")
+        schematic = page.get("schematicName", "")
+        nets = parse_protel2_netlist(page["protel"] or "") or parse_jlceda_json_netlist(page["jlc"] or "")
         for net, endpoints in nets.items():
-            all_nets.setdefault(net, set()).update(endpoints)
-    return {net: sorted(endpoints) for net, endpoints in all_nets.items()}
+            if separate:
+                refs = refs_by_schematic.get(schematic, ())
+                endpoints = [ep for ep in endpoints if ep.rpartition(".")[0] in refs]
+                if not endpoints:
+                    continue
+            by_net.setdefault(net, {}).setdefault(schematic, set()).update(endpoints)
+    result = {}
+    for net, owners in by_net.items():
+        if len(owners) > 1 and separate:
+            if boundaries is not None:
+                boundaries[net] = {name: sorted(endpoints) for name, endpoints in owners.items()}
+            for name, endpoints in owners.items():
+                key = f"{name}::{net}"
+                if key in by_net or key in result:
+                    raise LcedaCliError(f"同名网络隔离标识与原始网名冲突：{key}")
+                result[key] = sorted(endpoints)
+        else:
+            result[net] = sorted(set().union(*owners.values()))
+    return result
 
 
 def parse_protel2_netlist(raw_protel: str) -> dict[str, list[str]]:

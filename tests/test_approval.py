@@ -24,6 +24,7 @@ class ApprovalTests(unittest.TestCase):
         self.board = self.root / "board"
         self.board.mkdir()
         (self.board / "test.eprj3").write_text("{}", encoding="utf-8")
+        (self.board / "x.esch2").touch()
         self.file = self.root / "approval.json"
         self.bridge, self.router = Mock(), Mock()
         self.bridge.open_project_session.return_value = ("session", True)
