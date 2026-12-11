@@ -102,7 +102,7 @@ class ElectricalEvidenceTests(unittest.TestCase):
 
 
 class SkuApprovalTests(unittest.TestCase):
-    def fixture(self, *, count=3, blocked=(), review=()):
+    def fixture(self, *, count=3, blocked=(), review=(), extra_bom=None):
         from jlc_eco_refactor.approval import group_actions, plan_seal, sku_bundles
 
         refs = [f"C{i+1}" for i in range(count)]
@@ -110,6 +110,7 @@ class SkuApprovalTests(unittest.TestCase):
                        for ref in review}
         bom = {("S", "P", ref): ("C700", "Extended Part") for ref in refs}
         bom["S", "P", "R8"] = ("C875", "Extended Part")
+        bom.update(extra_bom or {})
         actions = [
             {"schematic_name": "S", "page_name": "P", "designator": ref, "role": "decoupling",
              "old_supplier_part": "C700", "old_part_class": "Extended Part",
@@ -141,6 +142,36 @@ class SkuApprovalTests(unittest.TestCase):
         self.assertEqual(selection.audit()["ignored_file_approved_groups"], ["basic-R8"])
         self.assertEqual(selection.audit()["approval_sources"],
                          {f"basic-C{i}": ["cli_only_sku:C700"] for i in range(1, 4)})
+
+    def test_multi_unit_extended_ic_does_not_break_passive_approval(self):
+        from jlc_eco_refactor.approval import select_groups
+        from jlc_eco_refactor.refactor_agent import live_bom
+
+        info = {"components": [
+            {"schematicName": "S", "pageName": "P", "designator": "U2", "primitiveId": primitive,
+             "properties": {"Supplier Part": "C900", "JLCPCB Part Class": "Extended Part"}}
+            for primitive in ("amp-a", "amp-b")
+        ]}
+        bom = live_bom(info)
+        self.assertIn(("S", "P", "U2", "amp-b"), bom)
+        plan = self.fixture(extra_bom=bom)
+        self.assertNotIn("C900", plan["sku_bundles"])
+        self.assertTrue(plan["sku_bundles"]["C700"]["bundle_ready"])
+        selection = select_groups(plan, only_skus=["C700"])
+        self.assertEqual([group["group_id"] for group in selection.groups], ["basic-C1", "basic-C2", "basic-C3"])
+
+    def test_ambiguous_passive_reference_counts_once_and_stays_protected(self):
+        from jlc_eco_refactor.approval import select_groups
+
+        plan = self.fixture(extra_bom={("S", "P", "C2", "cmp-extra"): ("C700", "Extended Part")})
+        bundle = plan["sku_bundles"]["C700"]
+        self.assertEqual(bundle["total_instances"], 3)
+        self.assertEqual(bundle["group_ids"], ["basic-C1", "basic-C3"])
+        self.assertEqual([item["designator"] for item in bundle["protected"]], ["C2"])
+        self.assertFalse(bundle["bundle_ready"])
+        self.assertEqual(bundle["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"], 0)
+        with self.assertRaisesRegex(ValueError, "SKU_BUNDLE_INCOMPLETE.*2/3.*C2"):
+            select_groups(plan, only_skus=["C700"])
 
     def test_incomplete_and_sensitive_bundles_have_distinct_gates(self):
         from jlc_eco_refactor.approval import select_groups

@@ -70,11 +70,14 @@ def group_actions(actions, dividers, bom):
 
 
 def sku_bundles(groups, bom, risks, sensitive):
-    """Count every board instance, including unplanned and protected references."""
+    """Count physical BOM positions, including unplanned and protected references."""
+    # live_bom preserves extra symbol records with a primitive ID suffix.
+    # A shared reference counts once per SKU but cannot be approved atomically.
+    ambiguous = {key[:3] for key in bom if len(key) == 4}
     by_part = {}
     for key, (part, part_class) in bom.items():
         if part_class == "Extended Part" and re.fullmatch(r"C\d+", part or ""):
-            by_part.setdefault(part, []).append(key)
+            by_part.setdefault(part, set()).add(key[:3])
     by_action = {action_key(group["actions"][0]): group for group in groups
                  if group["kind"] == "basic_costdown"}
     risk_reasons = {}
@@ -88,9 +91,10 @@ def sku_bundles(groups, bom, risks, sensitive):
         for key in sorted(instances):
             schematic, page, ref = key
             location = {"schematic_name": schematic, "page_name": page, "designator": ref}
-            group = by_action.get(key)
+            group = by_action.get(key) if key not in ambiguous else None
             if group is None:
-                protected.append({**location, "reasons": risk_reasons.get(ref, ["无独立、合规的基础库替换动作"])})
+                reason = "同位号含多条符号记录，无法独立替换" if key in ambiguous else "无独立、合规的基础库替换动作"
+                protected.append({**location, "reasons": risk_reasons.get(ref, [reason])})
                 continue
             action = group["actions"][0]
             eligible.append(group)
