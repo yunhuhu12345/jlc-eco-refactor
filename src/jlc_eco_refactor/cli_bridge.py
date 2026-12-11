@@ -802,6 +802,33 @@ function alignedPcbRotation(old, imported) {
   return bestDistance < originalDistance / 2 ? best : original;
 }
 
+async function readDesignatorSilk(componentId, componentLayer) {
+  const silkLayer = componentLayer === 1 ? 3 : componentLayer === 2 ? 4 : null;
+  if (silkLayer === null) return null;
+  const attributes = await eda.pcb_PrimitiveAttribute.getAll(componentId, silkLayer);
+  const label = attributes.find(item => item.getState_Key() === 'Designator');
+  if (!label) return null;
+  return {id: label.getState_PrimitiveId(), style: {
+    x: label.getState_X(), y: label.getState_Y(), rotation: label.getState_Rotation(),
+    fontFamily: label.getState_FontFamily(), fontSize: label.getState_FontSize(),
+    lineWidth: label.getState_LineWidth(), alignMode: label.getState_AlignMode(),
+    keyVisible: label.getState_KeyVisible(), valueVisible: label.getState_ValueVisible(),
+    mirror: label.getState_Mirror(), reverse: label.getState_Reverse(),
+  }};
+}
+
+function sameDesignatorSilk(expected, actual) {
+  if (!expected) return true;
+  if (!actual) return false;
+  return Object.entries(expected.style).every(([key, value]) => {
+    const got = actual.style[key];
+    if (key === 'rotation' && typeof value === 'number' && typeof got === 'number') {
+      return Math.abs((value - got + 540) % 360 - 180) <= 1e-4;
+    }
+    return typeof value === 'number' && typeof got === 'number' ? Math.abs(value - got) <= 1e-4 : value === got;
+  });
+}
+
 async function readReplacedPcbComponents() {
   const byDesignator = new Map();
   const components = await eda.pcb_PrimitiveComponent.getAll();
@@ -827,7 +854,9 @@ async function readReplacedPcbComponents() {
         pads.set(number, offset);
       }
     }
-    byDesignator.set(designator, { id: component.getState_PrimitiveId(), placement, pads });
+    const id = component.getState_PrimitiveId();
+    const label = await readDesignatorSilk(id, placement.layer);
+    byDesignator.set(designator, { id, placement, pads, label });
   }
   return byDesignator;
 }
@@ -1001,6 +1030,13 @@ for (const item of projectDocuments(proj)) {
           await eda.pcb_PrimitiveComponent.modify(changed.id, placement);
           restored.add(designator);
         }
+        if (old.label) {
+          const label = await readDesignatorSilk(changed.id, placement.layer);
+          if (!sameDesignatorSilk(old.label, label)
+              && (!label || !await eda.pcb_PrimitiveAttribute.modify(label.id, old.label.style))) {
+            throw new Error('PCB 位号丝印未恢复: ' + designator);
+          }
+        }
       }
 
       // 原生内电层可能没有普通覆铜边框。无参重建覆盖两种覆铜。
@@ -1016,6 +1052,9 @@ for (const item of projectDocuments(proj)) {
         const saved = afterSave.get(designator);
         if (!saved || !samePlacement(desired.get(designator), saved.placement)) {
           throw new Error('保存后 PCB 器件位置或层未恢复: ' + designator);
+        }
+        if (!sameDesignatorSilk(old.label, saved.label)) {
+          throw new Error('保存后 PCB 位号丝印未恢复: ' + designator);
         }
         pcbPlacementChecks.push({
           board: item.pcb.name || item.pcb.uuid,

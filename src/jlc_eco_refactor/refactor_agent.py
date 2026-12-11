@@ -415,16 +415,24 @@ def execution_scope(question, digest):
         return "inspect_only", references
     if not re.search(r"替换|更换|平替|换成|降本|省钱|换料|优化|costdown|replace|swap", question, re.I):
         return "inspect_only", references
-    if references and (re.search(r"只|仅|only", question, re.I) or not re.search(r"全板|整板|全部|所有", question)):
-        match = re.search(r"(?:只|仅|only)(?:替换|更换|处理|修改|换)?\s*((?:[A-Za-z]+\d+[A-Za-z]?(?:\s*[,，、和及与]\s*(?=[A-Za-z]+\d)|\s*))+)", question)
-        if match:
-            requested = set(re.findall(r"[A-Z]+\d+[A-Z]?", match[1].upper()))
-            if not requested <= references:
-                raise ValueError("目标位号不在工程中")
-            references = requested
-        return "target_designators", references
+    # Limit words that qualify a measurement or supply condition do not
+    # restrict an explicitly board-wide ECO. Explicit designator lists win.
+    match = re.search(
+        r"(?:只|仅|only)(?:替换|更换|处理|修改|换)?\s*"
+        r"((?:[A-Za-z]+\d+[A-Za-z]?(?:\s*[,，、和及与]\s*(?=[A-Za-z]+\d)|\s*))+)",
+        question, re.I,
+    )
+    if match:
+        requested = set(re.findall(r"[A-Z]+\d+[A-Z]?", match[1].upper()))
+        if not requested <= references:
+            raise ValueError("目标位号不在工程中")
+        return "target_designators", requested
     if re.search(r"(?:仅|只)(?:替换|处理|更换)", question):
-        raise ValueError("未识别到限定的目标位号")
+        if not references:
+            raise ValueError("未识别到限定的目标位号")
+        return "target_designators", references
+    if references and not re.search(r"全板|整板|全部|所有", question):
+        return "target_designators", references
     return "full_board", set()
 
 
@@ -522,8 +530,17 @@ def reconcile(planned, applied, before, after):
     if len(expected) != len(planned) or len(actual) != len(applied) or actual != expected:
         raise ValueError("写入回读与计划的图页、位号、目标料号不符")
     old, new = live_bom(before), live_bom(after)
-    if old.keys() != new.keys() or {k: new[k][0] for k in new if old[k] != new[k]} != expected:
-        raise ValueError("整板 BOM 出现缺失、额外或错误改动")
+    changed = {key: new[key][0] for key in old.keys() & new.keys() if old[key] != new[key]}
+    added, removed = new.keys() - old.keys(), old.keys() - new.keys()
+    if added or removed or changed != expected:
+        mismatched = {key for key in expected.keys() | changed.keys() if expected.get(key) != changed.get(key)}
+        differences = [
+            {"schematic_name": key[0], "page_name": key[1], "designator": key[2],
+             "expected_lcsc": expected.get(key, old.get(key, (None,))[0]),
+             "readback_lcsc": new.get(key, (None,))[0]}
+            for key in sorted(added | removed | mismatched)
+        ]
+        raise GateRegression("after_reopen", "整板 BOM 出现缺失、额外或错误改动", {"bom": differences})
     def nets_by_designator(info):
         grouped = {}
         for net, endpoints in info["nets"].items():
@@ -901,12 +918,14 @@ class EcoRefactorAgent:
                 affected = {a.designator for a in planned}
                 flagged = any((before_drc.sch_error_count, before_drc.sch_warn_count,
                                before_drc.pcb_violation_count, before_drc.pcb_ratline_count))
-                if preserve_pours:
-                    if any(a.role == "regulator_chip_swap" for a in planned):
-                        raise ValueError("保留原覆铜模式仅支持阻容换料")
+                chip_changed = any(a.role == "regulator_chip_swap" for a in planned)
+                if preserve_pours and chip_changed:
+                    raise ValueError("保留原覆铜模式仅支持阻容换料")
+                if preserve_pours or chip_changed:
                     affected = {c.designator for c in model.components}
-                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours else None
-                copper_baseline = saved_copper_geometry(model.pcb_files) if preserve_pours else None
+                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours or chip_changed else None
+                copper_baseline = (saved_copper_geometry(model.pcb_files, include_rebuilt=preserve_pours)
+                                   if preserve_pours or chip_changed else None)
                 teardrop_baseline = saved_teardrops(model.pcb_files) if preserve_pours else None
                 drc_pads = saved_pad_identities(model.pcb_files) if before_drc.pcb_violations else None
                 fresh = self.bridge.refresh_planned_library_devices(
@@ -992,7 +1011,8 @@ class EcoRefactorAgent:
                     reconcile(planned, exec_res["applied"], live_info, readback)
                     if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
                         raise ValueError("受影响 PCB 焊盘网络与保存前不符")
-                    if copper_baseline is not None and saved_copper_geometry(model.pcb_files) != copper_baseline:
+                    if (copper_baseline is not None
+                        and saved_copper_geometry(model.pcb_files, include_rebuilt=preserve_pours) != copper_baseline):
                         raise ValueError("保存后走线、过孔或覆铜几何已变化")
                     if teardrop_baseline is not None:
                         teardrop_changes = multiset_difference(
@@ -1404,7 +1424,7 @@ class EcoRefactorAgent:
             reason=f"同封装 ({old_pkg or '兼容封装'}) 芯片国产平替"
                    + (f"，资料来源 {facts.source}" if facts and facts.source else ""),
             pin_nets=dict(ic.pin_nets),
-            align_pcb_pads=facts is not None,
+            align_pcb_pads=True,
         )
 
         vref_v = target_chip.vref_v if target_chip else None

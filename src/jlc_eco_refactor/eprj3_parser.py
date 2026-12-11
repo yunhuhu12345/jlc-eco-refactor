@@ -422,9 +422,11 @@ def _infer_standard_smd_footprint(props: dict[str, str]) -> str:
     return m.group(1) if m else ""
 
 
-def saved_copper_geometry(files: list[Path]) -> dict[Path, str]:
-    """Fingerprint route and plane geometry in saved PCB sources."""
-    geometry = {"LAYER", "LAYER_PHYS", "LINE", "ARC", "VIA", "POUR", "POURED", "FILL", "PAD", "POLY", "REGION"}
+def saved_copper_geometry(files: list[Path], *, include_rebuilt: bool = True) -> dict[Path, str]:
+    """Fingerprint authored copper and optionally native fill results and library lands."""
+    geometry = {"LAYER", "LAYER_PHYS", "LINE", "ARC", "VIA", "POUR", "FILL", "POLY", "REGION"}
+    if include_rebuilt:
+        geometry.update(("POURED", "PAD"))
     result = {}
     for path in files:
         docs = [d for d in parse_v3_log_stream(path.read_text(encoding="utf-8")) if d.doc_type == "PCB"]

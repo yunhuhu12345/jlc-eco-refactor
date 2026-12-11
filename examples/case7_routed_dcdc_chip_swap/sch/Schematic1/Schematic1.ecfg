@@ -1,0 +1,2 @@
+{"type": "DOCHEAD", "ticket": 1}||{"docType": "SCH", "client": "52fc3fd456ad4848", "uuid": "600a00a988ec465b", "updateTime": 1796973616411, "version": "1796973616411", "editVersion": "4.1.126", "user": {}}|
+{"type": "META", "ticket": 2, "id": "META"}||{"title": "Schematic1", "source": "", "board": "14b5f33c128146ae", "zIndex": null}|

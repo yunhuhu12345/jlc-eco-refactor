@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jlc-eco-refactor"
-version = "0.9.0"
+version = "0.10.0"
 description = "拓扑感知基础库降本与芯片平替智能体 (嘉立创EDA AI生态热身赛参赛作品)"
 readme = "README.md"
 license = { text = "MIT" }
