@@ -139,6 +139,29 @@ class ApprovalTests(unittest.TestCase):
         recovered, _ = read_receipt(output)
         self.assertEqual(recovered.failure_diagnostic, report.failure_diagnostic)
 
+    def test_reopen_native_netlist_error_still_rolls_back(self):
+        fault = {"board": "pcb-id", "boardName": "PCB1", "ruleName": "Import Changes",
+                 "errorType": "Netlist Error", "obj1Type": "Schematic Netlist",
+                 "obj2Type": "PCB Netlist", "position": {"x": 0, "y": 0}}
+        self.freeze()
+        before = ProjectSnapshot(self.board).compute_tree_digest()
+        reopened = self.info(("C5", "C105"))
+        reopened["drc"] = DrcSnapshot(0, 0, [], 1, [fault])
+        self.bridge.inspect_full_project.side_effect = [self.before, reopened]
+
+        def save(**kwargs):
+            (self.board / "x.esch2").write_text("changed", encoding="utf-8")
+            return {"drc": self.before["drc"], "applied": [
+                {"schematicName":"S","pageName":"P","designator":"C5","supplierPart":"C105"}]}
+
+        self.bridge.execute_replacements_and_sync.side_effect = save
+        result = self.agent.apply(self.board, self.file, only_groups=["basic-C5"])
+        self.assertTrue(result.rolled_back)
+        self.assertEqual(result.verified_actions, [])
+        self.assertEqual(result.failure_diagnostic["failure_stage"], "after_reopen")
+        self.assertEqual(result.failure_diagnostic["differences"]["pcb_violations"]["added"], [fault])
+        self.assertEqual(ProjectSnapshot(self.board).compute_tree_digest(), before)
+
     def test_legacy_approval_requires_current_rail_evidence(self):
         plan = self.freeze()
         del plan["rail_evidence"]

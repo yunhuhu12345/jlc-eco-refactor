@@ -16,10 +16,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import NamedTemporaryFile
 from typing import Any
 import uuid
 
-from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
+from jlc_eco_refactor.eprj3_parser import parse_v3_log_line, resolve_eprj3_dir
 
 # 立创官方系统库固定 UUID（过滤社区自建伪 C99xxxxxxx 器件）
 LCSC_SYS_LIB_UUID = "0819f05c4eef4c71ace90d822a990e87"
@@ -424,15 +425,16 @@ class LcedaCliBridge:
             raise LcedaCliError(f"open 未返回有效 sessionId: {res}")
         return session_id, True
 
-    def close_session(self, session_id: str, destroy: bool = True) -> None:
+    def close_session(self, session_id: str, destroy: bool = True) -> bool:
         """关闭由 CLI 创建的无头会话，防止窗口堆积."""
         args = ["session", "close", "--session", session_id]
         if destroy:
             args.extend(["--destroy", "true"])
         try:
             self.run_cli_json(args, timeout_sec=30)
+            return True
         except LcedaCliError:
-            pass
+            return False
         finally:
             self._catalog_cache = {key: value for key, value in self._catalog_cache.items()
                                    if key[0] != session_id}
@@ -1077,6 +1079,97 @@ def _verify_pcb_copper_layers(check: dict[str, Any]) -> None:
         raise LcedaCliError(f"{check['board']} PCB 铜层 ID、类型或物理层序发生变化")
     if not set(before["pouredLayers"]) <= set(after["pouredLayers"]) <= after_types.keys():
         raise LcedaCliError(f"{check['board']} PCB 覆铜重建后丢失已填充的铜层或层 ID 无效")
+
+
+@dataclass(frozen=True)
+class PageMetaOrigin:
+    schematic: str
+    page: str
+    ticket: int
+    client: str
+    line_index: int
+
+
+def _page_meta_origins(lines: list[bytes]) -> dict[tuple[str, str], PageMetaOrigin]:
+    """Read the first META event used by EDA to number each schematic page."""
+    doc = {}
+    origins = {}
+    for i, line in enumerate(lines):
+        header, _, _ = line.partition(b"||")
+        if b'"DOCHEAD"' not in header and b'"META"' not in header:
+            continue
+        parsed = parse_v3_log_line(line.decode("utf-8-sig"))
+        if not parsed:
+            continue
+        outer, value = parsed
+        if outer.get("type") == "DOCHEAD":
+            doc = value if isinstance(value, dict) else {}
+            continue
+        if (doc.get("docType") != "SCH_PAGE" or outer.get("type") != "META"
+            or outer.get("id") != "META" or not isinstance(value, dict)):
+            continue
+        schematic, page = value.get("schematic"), doc.get("uuid")
+        ticket = outer.get("ticket")
+        client = outer.get("client", doc.get("client"))
+        if not (schematic and page and type(ticket) is int and isinstance(client, str) and client):
+            continue
+        key = (schematic, page)
+        if key not in origins or ticket < origins[key].ticket:
+            origins[key] = PageMetaOrigin(schematic, page, ticket, client, i)
+    return origins
+
+
+def capture_tied_page_meta_origins(schematic_files):
+    """Only equal-ticket page creation events depend on the original writer."""
+    by_file = {path: _page_meta_origins(path.read_bytes().splitlines(keepends=True))
+               for path in schematic_files}
+    pages = {}
+    for origins in by_file.values():
+        for origin in origins.values():
+            pages.setdefault((origin.schematic, origin.ticket), set()).add(origin.page)
+    return {path: {key: origin for key, origin in origins.items()
+                   if len(pages[origin.schematic, origin.ticket]) > 1}
+            for path, origins in by_file.items()
+            if any(len(pages[o.schematic, o.ticket]) > 1 for o in origins.values())}
+
+
+def restore_tied_page_meta_origins(captured, project_dir: Path) -> list[dict[str, Any]]:
+    """Preserve the original META author after native save rewrites DOCHEAD.
+
+    V4.1.126 breaks creation-ticket ties with the author's client ID. An explicit
+    record-level client preserves that tie-break without altering the new
+    document writer, META ticket, components, PCB, or any netlist check.
+    """
+    changes = []
+    for path, expected in captured.items():
+        lines = path.read_bytes().splitlines(keepends=True)
+        actual = _page_meta_origins(lines)
+        pending = []
+        for key, old in expected.items():
+            current = actual.get(key)
+            if current is None or current.ticket != old.ticket:
+                raise LcedaCliError(f"原理图页创建记录已变化：{path.name} / {old.page}")
+            if current.client == old.client:
+                continue
+            idx = current.line_index
+            header, sep, record = lines[idx].partition(b"||")
+            outer = json.loads(header)
+            outer["client"] = old.client
+            lines[idx] = json.dumps(outer, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + sep + record
+            pending.append({"file": path.relative_to(project_dir).as_posix(), "page": old.page,
+                            "ticket": old.ticket, "saved_client": current.client, "original_client": old.client})
+        if pending:
+            temp = None
+            try:
+                with NamedTemporaryFile(dir=path.parent, prefix=".jlc-meta-", delete=False) as stream:
+                    temp = Path(stream.name)
+                    stream.write(b"".join(lines))
+                temp.replace(path)
+            finally:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
+            changes.extend(pending)
+    return changes
 
 
 def expected_validation_files(project_dir: Path) -> list[str]:

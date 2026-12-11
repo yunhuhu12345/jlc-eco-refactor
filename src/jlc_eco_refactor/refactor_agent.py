@@ -26,7 +26,10 @@ from typing import Any
 from jlc_eco_refactor.approval import (
     ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
 )
-from jlc_eco_refactor.cli_bridge import DrcSnapshot, LcedaCliBridge, expected_validation_files, format_validation_summary
+from jlc_eco_refactor.cli_bridge import (
+    DrcSnapshot, LcedaCliBridge, capture_tied_page_meta_origins, expected_validation_files,
+    format_validation_summary, restore_tied_page_meta_origins,
+)
 from jlc_eco_refactor.datasheet_extractor import DatasheetFacts, extract_datasheet, normalize_pin
 from jlc_eco_refactor.electrical_solver import (
     CHIP_KNOWLEDGE,
@@ -931,6 +934,7 @@ class EcoRefactorAgent:
                 ]
                 failure_stage = "after_save"
                 try:
+                    page_meta_origins = capture_tied_page_meta_origins(model.schematic_files)
                     exec_res = self.bridge.execute_replacements_and_sync(
                         session_id=session_id,
                         project_id=project_id,
@@ -941,8 +945,13 @@ class EcoRefactorAgent:
                     checkpoints[failure_stage] = {"observed": True, "drc": asdict(after_drc)}
                     pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
                     pcb_rebuilt_pour_count = exec_res.get("pcb_rebuilt_pour_count", 0)
+                    if self.bridge.close_session(session_id, destroy=True) is False:
+                        raise ValueError("保存会话未关闭，无法复核磁盘工程")
+                    created_by_cli = False
+                    anchored_pages = restore_tied_page_meta_origins(page_meta_origins, model.project_dir)
+                    if anchored_pages:
+                        checkpoints[failure_stage]["page_order_anchors"] = anchored_pages
                     fmt_reports = self.bridge.validate_eprj3_sources(model.project_dir)
-
                     fmt = format_validation_summary(fmt_reports, expected_files)
                     checkpoints[failure_stage]["format"] = {**fmt, "files": fmt_reports}
                     if teardrop_baseline is not None:
@@ -954,8 +963,6 @@ class EcoRefactorAgent:
                     check_drc_regression(before_drc, after_drc, before_pads=drc_pads, after_pads=updated_pads)
                     if not fmt["ok"]:
                         raise GateRegression(failure_stage, "源文件格式回读缺失或校验失败", fmt)
-                    self.bridge.close_session(session_id, destroy=True)
-                    created_by_cli = False
                     failure_stage = "after_reopen"
                     session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
                     if not created_by_cli:
@@ -1889,7 +1896,7 @@ def result_summary(report: RefactorReport) -> dict[str, Any]:
 
 def diagnostic_sections(report: RefactorReport):
     stages = {stage: {
-        **{key: snapshot[key] for key in ("observed", "evidence", "project_sha256", "format") if key in snapshot},
+        **{key: snapshot[key] for key in ("observed", "evidence", "project_sha256", "format", "page_order_anchors") if key in snapshot},
         **{label: snapshot["drc"].get(key) for label, key in GATE_FIELDS if "drc" in snapshot},
     } for stage, snapshot in report.gate_checkpoints.items()}
     return [
