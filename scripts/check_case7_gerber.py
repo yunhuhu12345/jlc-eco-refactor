@@ -18,7 +18,7 @@ from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
 
 Point = tuple[float, float]
 OPERATION = re.compile(r"(?:G(0[123]))?X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([123])\*")
-APERTURE = re.compile(r"%ADD(\d+)(C|R|RoundRect),([-\d.X]+)\*%")
+APERTURE = re.compile(r"%ADD(\d+)(C|R|O|RoundRect),([-\d.X]+)\*%")
 ARC_STEP = math.pi / 90
 
 
@@ -39,6 +39,11 @@ def aperture_shape(center: Point, kind: str, values: list[float]) -> Shape:
     x, y = center
     if kind == "C" and len(values) == 1:
         return Shape((center,), values[0] / 2)
+    if kind == "O" and len(values) == 2:
+        width, height = values
+        radius = min(width, height) / 2
+        dx, dy = width / 2 - radius, height / 2 - radius
+        return Shape(((x - dx, y - dy), (x + dx, y + dy)), radius)
     if kind == "RoundRect" and len(values) == 5:
         diameter, x1, y1, x2, y2 = values
         half_x, half_y = max(abs(x1), abs(x2)), max(abs(y1), abs(y2))
@@ -68,7 +73,7 @@ def arc_points(a: Point, b: Point, ij: Point, clockwise: bool) -> tuple[list[Poi
     return [a, *points, b], radius * (1 - math.cos(turn / steps / 2)) + 0.00002
 
 
-def read_layer(source: str) -> tuple[list[Shape], list[Shape], list[Point]]:
+def read_layer(source: str, *, conservative_region_bounds=True) -> tuple[list[Shape], list[Shape], list[Point]]:
     if "%FSLAX45Y45*%" not in source or "%MOMM*%" not in source:
         raise ValueError("Expected the default millimetre 4:5 Gerber format")
     apertures = {int(code): (kind, list(map(float, values.split("X"))))
@@ -98,7 +103,7 @@ def read_layer(source: str) -> tuple[list[Shape], list[Shape], list[Point]]:
                     current, p, (int(i) / 1e5, int(j) / 1e5), mode == "02")
                 if region:
                     copper_vertices.extend(curve)
-                    if epsilon:
+                    if epsilon and conservative_region_bounds:
                         for px, py in curve:
                             copper_vertices.extend(((px - epsilon, py - epsilon), (px + epsilon, py + epsilon)))
                 else:
@@ -153,7 +158,7 @@ def bounds_gap(a: Shape, b: Shape) -> float:
     return math.hypot(max(0, x0 - u1, u0 - x1), max(0, y0 - v1, v0 - y1))
 
 
-def audit_gerber(archive: Path, geometry: dict) -> dict:
+def audit_gerber(archive: Path, geometry: dict, *, copper_layers=("GTL", "GBL")) -> dict:
     with ZipFile(archive) as gerber:
         def layer(suffix):
             name, = [name for name in gerber.namelist() if name.endswith("." + suffix)]
@@ -172,7 +177,7 @@ def audit_gerber(archive: Path, geometry: dict) -> dict:
             return min(direction * cross(a, b, p) / math.dist(a, b) for a, b in edges)
 
         copper_clearance = math.inf
-        for suffix in ("GTL", "GBL"):
+        for suffix in copper_layers:
             shapes, _, regions = layer(suffix)
             copper_clearance = min(copper_clearance, *(edge_distance(p) for p in regions))
             copper_clearance = min(copper_clearance, *(min(edge_distance(p) for p in s.points)
@@ -221,8 +226,7 @@ def audit_gerber(archive: Path, geometry: dict) -> dict:
 
 
 
-JS_EXPORT = JS_OPEN_CASE5 + r"""
-await openReady(board.pcb.uuid);
+JS_GERBER_GEOMETRY = r"""
 const bbox = async p => await eda.pcb_Primitive.getPrimitivesBBox([p]);
 const parts = {};
 for (const c of await eda.pcb_PrimitiveComponent.getAll()) {
@@ -240,9 +244,9 @@ const vias=(await eda.pcb_PrimitiveVia.getAll()).map(v=>[
     v.getState_Net(),v.getState_X(),v.getState_Y(),v.getState_HoleDiameter(),v.getState_Diameter()
 ]);
 const pours=[];
-for (const pour of await eda.pcb_PrimitivePour.getAll('GND')) {
+for (const pour of await eda.pcb_PrimitivePour.getAll()) {
     const fill = await pour.getCopperRegion();
-    pours.push({layer:pour.getState_Layer(),islands:pour.getState_PreserveSilos(),
+    pours.push({layer:pour.getState_Layer(),net:pour.getState_Net(),islands:pour.getState_PreserveSilos(),
       positiveRegions:fill?.getState_PourFills()?.filter(shape => shape.fill).length});
 }
 const silk=[];
@@ -264,6 +268,9 @@ let binary='';
 for (let i=0;i<array.length;i+=8192) binary+=String.fromCharCode(...array.subarray(i,i+8192));
 return {gerber:btoa(binary),parts,tracks,vias,silk,pours,outline};
 """
+
+JS_EXPORT = JS_OPEN_CASE5 + "\nawait openReady(board.pcb.uuid);\n" + JS_GERBER_GEOMETRY
+
 
 def audit_layout(geometry: dict) -> dict:
     endpoints = defaultdict(list)
