@@ -7,6 +7,10 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
+## v0.11.0 Case 8 四层板联合 ECO
+
+在 Case 8 的 D 盘副本上显式声明外部 VIN 与相关支路上界。审阅 `chip-U1` 的 U1/R1/R2 原子组及两页各自的 `basic-C1`、`basic-C5` 后再用 `--only-group` 逐组选批。C0G、温区、钽电容、精密电阻由确定性门禁保护，接口芯片按作用域保留。保存重开后逐项核对器件、焊盘网络、核心铜几何和三项零门禁。用 `--receipt-out` 保留执行证据，凭 `export --receipt` 离线重导；制造文件以 `scripts/check_case8_rs485.py` 复核。 [Case 8 复现流程](../../benchmarks/report_v0.11_case8_4layer_rs485_full_eco.md)
+
 ## v0.10.0 全布通跨 Vref 联合 ECO
 
 在 Case 7 副本先冻结 `chip-U1`，核对其同时包含 U1 和两颗反馈电阻。声明 `VIN_12V=12.6` 与测试端高阻条件下的 `EN_3V3=3.5` 上界。用 `--only-group chip-U1` 只批准芯片组。若同时批准 C1，另传 `--only-group basic-C1`。芯片同名封装也要核对物理脚号及焊盘方向。保存重开后检查焊盘网络、铜几何、位号丝印与三项零门禁，再导出采购差异或用回执离线重导。 [Case 7 操作与制造文件复核](../../benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md)

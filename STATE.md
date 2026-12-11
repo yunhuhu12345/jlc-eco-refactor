@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## v0.11.0 四层 RS485 节点与真云端联合 ECO（2026-12-11）
+
+- Case 8 为原创 30 件、双页双电源轨、四层 RS485/ADC 节点。4.1.128 的 `modifyLayer` 对 `PLANE` 返回 `false`，采用两层连续正片覆铜。原版及改版 97 段走线、34 过孔、30 个 45° 转角，无直角、锐角或短折返。四层 Gerber 和 RS485 地参考已量测。
+- DeepSeek 首跑直接冻结 `chip-U1`、`basic-C1`、`basic-C5`，实写回读 5 件，3.320 V 名义输出，预计净省 ¥60，护栏保护 C3/C9/C10/R8，U3 保留。格式 0 Error，ERC / PCB DRC / 飞线 0→0，采购 CSV 凭回执离线重导字节一致。
+- 缺供电上界时 0 写入。写后故障在 `after_reopen` 精确定位，5/5 文件原样恢复。Case 6 在新版 4.1.128 回读 C5，零门禁退化。143 项单测通过。 [实测报告](./benchmarks/report_v0.11_case8_4layer_rs485_full_eco.md) · [实测记录](./benchmarks/case8_acceptance_v0.11.json)
+
 ## v0.10.0 双层全布通跨 Vref 平替（2026-12-11）
 
 - Case 7 为原创 17 件双层 12 V → 3.3 V 降压板，65 段走线、27 个 45° 转折、17 个过孔、40 个焊盘网络。原版、MT2492 单组与联合 ECO、SY8120B1ABC 动态 PDF 平替均为格式 0 Error，ERC、PCB DRC、飞线 0→0。

@@ -53,6 +53,12 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
+### v0.11.0 Case 8 双页四层 RS485 节点与云端联合 ECO
+
+原创 30 件 `Power / Interface_ADC` 节点，12 V → 3.3 V → 1.8 V，使用连续的 Inner1 GND 与 Inner2 电源正片覆铜。原版及改版均通过 4.1.128 格式、ERC、PCB DRC、飞线与 Gerber 审查。97 段走线含 30 个 45° 转角，直角、锐角和短折返均为 0。
+
+DeepSeek 首跑冻结三组。批准后跨两页回读 5 项变更，U1 改为 MT2492，反馈分压实际采用 68 kΩ / 15 kΩ，名义输出 3.320 V。预计净省 ¥60，C0G、X7R、钽电容、精密电阻和 RS485 收发器均保留。故障注入后 5/5 个源文件恢复至初始 SHA-256。 [Case 8 工程](./examples/case8_4layer_industrial_rs485_node) · [实测与复现](./benchmarks/report_v0.11_case8_4layer_rs485_full_eco.md) · [审批预览](./benchmarks/demo_plan_case8.html) · [执行报告](./benchmarks/demo_report_case8.html) · [采购差异 CSV](./benchmarks/demo_bom_diff_case8.csv)
+
 ### v0.10.0 Case 7 双层全布通跨 Vref 平替
 
 原创 12 V → 3.3 V 双层电源板包含 17 件系统库器件。重开后 65 段走线、27 个 45° 转折，格式校验 0 Error，ERC、PCB DRC、飞线均为 0。芯片从 0.8 V Vref 跨到 0.6 V 时，`chip-U1` 原子组包含 U1 和两颗反馈电阻。只批该组回读 3 件，预计净省 ¥20。再批准独立 `basic-C1` 时回读 4 件，预计净省 ¥40。两次实写的名义输出均为 3.320 V，误差 0.6061%。 [Case 7 工程](./examples/case7_routed_dcdc_chip_swap) · [审批预览](./benchmarks/demo_plan_case7.html) · [执行报告](./benchmarks/demo_report_case7_chip_swap.html) · [采购差异](./benchmarks/demo_bom_diff_case7.csv)
