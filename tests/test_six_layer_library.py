@@ -51,11 +51,25 @@ class SixLayerLibraryTests(unittest.TestCase):
         self.assertEqual(self.bridge.get_devices_by_lcsc_ids.call_count, 4)
         self.assertEqual(self.bridge.invoke_js.call_count, 5)
 
-    def test_empty_lookup_does_not_hide_recovery(self) -> None:
+    def test_confirmed_empty_keyword_is_cached_but_catalog_can_recover(self) -> None:
         self.bridge.get_devices_by_lcsc_ids.side_effect = [[], [part("C14663")]]
-        self.bridge.invoke_js.side_effect = [[], [part("C15849")]]
+        self.bridge.invoke_js.return_value = []
         self.assertEqual(self.search("session", "100nF"), [])
-        self.assertEqual(self.search("session", "100nF"), [part("C14663"), part("C15849")])
+        self.assertEqual(self.search("session", "100nF"), [part("C14663")])
+        self.assertEqual(self.bridge.library_request_counts["keyword_remote_requests"], 1)
+
+    def test_failed_search_is_retried_and_raw_pool_is_session_scoped(self) -> None:
+        self.bridge.invoke_js.side_effect = [LcedaCliError("timeout"), [], []]
+        def lookup(session):
+            return self.bridge.search_basic_library_candidates(
+                session, "100nF 0603", "0603", "capacitor", normalized_value="100nF")
+        with self.assertRaises(LcedaCliError):
+            lookup("s1")
+        self.assertEqual(lookup("s1"), [part("C14663")])
+        self.assertEqual(lookup("s1"), [part("C14663")])
+        lookup("s2")
+        self.assertEqual(self.bridge.library_request_counts["keyword_remote_requests"], 3)
+        self.assertEqual(self.bridge.library_request_counts["candidate_pool_hits"], 1)
 
     def test_write_refresh_deduplicates_requests_and_ignores_cached_rows(self) -> None:
         self.search("session", "100nF")

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 import json
 import os
@@ -258,6 +259,8 @@ class LcedaCliBridge:
         self.executable = self._resolve_executable(executable)
         self._catalog_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self._search_cache: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+        self._candidate_pools: dict[tuple[str, str, str, str, int], dict[str, tuple]] = {}
+        self.library_request_counts: Counter[str] = Counter()
         if work_tmp_dir is not None:
             self.tmp_dir = Path(work_tmp_dir).resolve()
         else:
@@ -435,6 +438,8 @@ class LcedaCliBridge:
                                    if key[0] != session_id}
             self._search_cache = {key: value for key, value in self._search_cache.items()
                                   if key[0] != session_id}
+            self._candidate_pools = {key: value for key, value in self._candidate_pools.items()
+                                     if key[0] != session_id}
 
     def invoke_js(
         self,
@@ -471,7 +476,12 @@ class LcedaCliBridge:
         reports: list[dict[str, Any]] = []
         for target in targets:
             # 编辑器原生保存的 .epcb2 省略部分缺省 UI 字段 (如 preferenceConfig/display)，官方规范需开启 --lenient true
-            res = self.run_cli_json(["format", "validate", "--file", target.as_posix(), "--lenient", "true"])
+            try:
+                res = self.run_cli_json(["format", "validate", "--file", target.as_posix(), "--lenient", "true"])
+            except (LcedaCliError, subprocess.TimeoutExpired) as exc:
+                reports.append({"file": target.relative_to(p_dir).as_posix(), "ok": False,
+                                "errors": 0, "warnings": 0, "problems": [], "validation_error": str(exc)})
+                continue
             val = res.get("value") or {}
             summary = val.get("summary") or {}
             err_cnt = int(summary.get("error", 0))
@@ -600,8 +610,18 @@ return {
         footprint_filter: str = "",
         component_kind: str = "",
         limit: int = 25,
+        *,
+        normalized_value: str = "",
     ) -> list[dict[str, Any]]:
-        """在会话内复用官方索引与同词查询结果，保留原有选料顺序."""
+        """Cache unranked candidates separately for each ordered keyword variant."""
+        self.library_request_counts["candidate_calls"] += 1
+        pkg_norm = footprint_filter.strip().upper()
+        pool = self._candidate_pools.setdefault(
+            (session_id, component_kind, pkg_norm, normalized_value, limit), {}
+        ) if normalized_value else None
+        if pool is not None and keyword in pool:
+            self.library_request_counts["candidate_pool_hits"] += 1
+            return list(pool[keyword])
         catalog_ids = {
             "capacitor": CURATED_BASIC_CAPACITOR_IDS,
             "resistor": CURATED_BASIC_RESISTOR_IDS,
@@ -618,7 +638,8 @@ const LCSC_SYS_LIB = __CLI__.args.sysLib;
 const kw = __CLI__.args.keyword;
 const limit = __CLI__.args.limit || 25;
 const items = await eda.lib_Device.search(kw, LCSC_SYS_LIB, undefined, undefined, limit, 1);
-return (items || []).map(it => ({
+if (!Array.isArray(items)) throw new Error('系统库关键词检索未返回列表');
+return items.map(it => ({
   uuid: it.uuid,
   libraryUuid: it.libraryUuid,
   name: it.name,
@@ -629,17 +650,18 @@ return (items || []).map(it => ({
         search_key = (session_id, keyword, limit)
         searched = self._search_cache.get(search_key)
         if searched is None:
+            self.library_request_counts["keyword_remote_requests"] += 1
             searched = self.invoke_js(
                 session_id,
                 js,
                 call_args={"sysLib": LCSC_SYS_LIB_UUID, "keyword": keyword, "limit": limit},
-            ) or []
-            if searched:
-                self._search_cache[search_key] = searched
+            )
+            if not isinstance(searched, list):
+                raise LcedaCliError("系统库关键词检索未返回列表")
+            self._search_cache[search_key] = searched
 
         results: list[dict[str, Any]] = []
         seen_lcsc: set[str] = set()
-        pkg_norm = footprint_filter.strip().upper()
         for it in (*catalog, *searched):
             props = it.get("otherProperty") or {}
             sp = str(props.get("Supplier Part") or "").strip().upper()
@@ -655,6 +677,8 @@ return (items || []).map(it => ({
                 continue
             seen_lcsc.add(sp)
             results.append(it)
+        if pool is not None and (catalog or not catalog_ids):
+            pool[keyword] = tuple(results)
         return results
 
     def get_devices_by_lcsc_ids(self, session_id: str, lcsc_ids: list[str]) -> list[dict[str, Any]]:
@@ -673,6 +697,7 @@ return (items || []).map(it => ({
   otherProperty: it.otherProperty || {}
 }));
 """
+        self.library_request_counts["by_lcsc_id_remote_requests"] += 1
         return list(self.invoke_js(session_id, js, call_args={"ids": clean_ids, "sysLib": LCSC_SYS_LIB_UUID}) or [])
 
     def refresh_planned_library_devices(

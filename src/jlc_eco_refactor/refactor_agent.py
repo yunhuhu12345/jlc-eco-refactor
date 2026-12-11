@@ -334,6 +334,7 @@ def identify_sensitive_capacitors(components):
     feedback = {}
     outputs = {}
     resets = {}
+    power_inputs = set()
     oscillators = {}
     inductors = [c for c in components if re.fullmatch(r"L\d+", c.designator, re.I)
                  and len(set(c.pin_nets.values())) == 2]
@@ -345,14 +346,21 @@ def identify_sensitive_capacitors(components):
                     oscillators[net] = f"{ref}.{pin}"
         if not re.fullmatch(r"(U|IC)\d+", ref):
             continue
+        description = " ".join(str(component.raw_properties.get(key, "")) for key in
+                               ("LCSC Part Name", "Description", "Function", "Topology", "Type"))
+        regulator = component.supplier_part in CHIP_KNOWLEDGE or re.search(
+            r"稳压器|线性稳压|降压型|升压型|低压差|低壓差|\bLDO\b|regulator|low.dropout|DC[-/]DC",
+            description, re.I,
+        )
         input_nets = {net for pin, net in component.pin_nets.items()
                       if normalize_pin(component.pin_names.get(pin, "")) in {"IN", "VIN", "VDD", "PVIN"}}
+        power_inputs.update(input_nets)
         for pin, net in component.pin_nets.items():
             name = normalize_pin(component.pin_names.get(pin, ""))
             pin_id = f"{ref}.{pin} ({name})"
             if name in {"FB", "VFB", "FEEDBACK"}:
                 feedback[net] = (ref, pin_id)
-            if name in {"VOUT", "OUT", "VOUT1", "VOUT2"}:
+            if regulator and name in {"VOUT", "OUT", "VOUT1", "VOUT2"}:
                 outputs[net] = (ref, pin_id)
             if name in {"SW", "LX", "PH"}:
                 for coil in inductors:
@@ -382,7 +390,7 @@ def identify_sensitive_capacitors(components):
                 if net in oscillators:
                     roles[cap.designator] = ("crystal_load", [oscillators[net]], "核对晶体负载容值、公差和板级寄生参数。")
                     break
-                if net in resets:
+                if net in resets and net not in power_inputs:
                     roles[cap.designator] = ("startup_reset_rc", [resets[net]], "核对启动和复位时序、容差及实际充放电时间。")
                     break
                 if net in outputs and (parse_capacitance_farads(cap.value) or 0) >= 9.99e-6:
@@ -780,6 +788,7 @@ class EcoRefactorAgent:
                     )
 
                 qualify_rail_limits(model, decision, question, rail_limits)
+                decision["resistor_stress"] = resistor_stress
 
                 planned: list[PlannedAction] = []
                 risks: list[InterceptedRisk] = []
@@ -953,11 +962,12 @@ class EcoRefactorAgent:
                         raise ValueError("保存后的工程被其他会话占用，无法完成独立回读")
                     readback = self.bridge.inspect_full_project(session_id)
                     reopened_drc = readback["drc"]
+                    save_drc, after_drc = after_drc, reopened_drc
                     checkpoints[failure_stage] = {"observed": True, "drc": asdict(reopened_drc)}
                     reopened_pads = saved_pad_identities(model.pcb_files) if reopened_drc.pcb_violations else None
                     check_drc_regression(before_drc, reopened_drc, before_pads=drc_pads,
                                          after_pads=reopened_pads, stage=failure_stage)
-                    check_drc_regression(after_drc, reopened_drc, before_pads=updated_pads,
+                    check_drc_regression(save_drc, reopened_drc, before_pads=updated_pads,
                                          after_pads=reopened_pads, stage=failure_stage, require_same_counts=True)
                     reconcile(planned, exec_res["applied"], live_info, readback)
                     if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
@@ -969,7 +979,6 @@ class EcoRefactorAgent:
                             teardrop_baseline, saved_teardrops(model.pcb_files),
                             lambda row: json.dumps(row, sort_keys=True),
                         )
-                    after_drc = reopened_drc
                     verified = list(planned)
                     final_info = readback
                 except Exception as exc:
@@ -1473,6 +1482,11 @@ class EcoRefactorAgent:
                 delta_v=delta_v,
             )
             if candidate is None:
+                if blocked and blocked.stress_status:
+                    decision.get("resistor_stress", {})[resistor.designator] = {
+                        "status": blocked.stress_status, "delta_v": delta_v, "passed": blocked.passed,
+                        "reason": blocked.reason,
+                    }
                 risks.append(
                     InterceptedRisk(
                         designator=resistor.designator,
@@ -1485,6 +1499,9 @@ class EcoRefactorAgent:
                 return None
             properties = candidate["otherProperty"]
             stress = verify_resistor_stress(parse_resistance_ohms(new_label), delta_v, properties)
+            decision.get("resistor_stress", {})[resistor.designator] = {
+                "status": stress.stress_status, "delta_v": delta_v, "passed": stress.passed, "reason": stress.reason,
+            }
             actions.append(
                 PlannedAction(
                     designator=resistor.designator,
@@ -1748,6 +1765,7 @@ class EcoRefactorAgent:
                 q,
                 footprint_filter=footprint,
                 component_kind="capacitor",
+                normalized_value=target_value_label,
             ):
                 uid = str(item.get("uuid") or "")
                 if uid in seen:
@@ -1795,6 +1813,7 @@ class EcoRefactorAgent:
                 q,
                 footprint_filter=footprint,
                 component_kind="resistor",
+                normalized_value=target_value_label,
             ):
                 props = item.get("otherProperty") or {}
                 chk = verify_candidate_safety(

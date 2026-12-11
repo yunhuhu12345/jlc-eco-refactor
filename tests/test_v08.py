@@ -69,11 +69,18 @@ class ElectricalEvidenceTests(unittest.TestCase):
             part("X1", ("XTAL_P", "XTAL_N"), value="40MHz"),
             part("C43", ("XTAL_P", "GND"), value="12pF"),
             part("C50", ("RESET", "GND"), value="1uF"),
+            part("U150", ("SYS_5V", "SYS_5V"), {"1": "EN", "2": "VIN"}),
+            part("C107", ("SYS_5V", "GND"), value="22uF"),
+            part("U104", ("EXT_5V", "SYS_5V"), {"1": "VIN", "2": "VOUT"}),
+            replace(part("U4", ("+3V3", "LDO_OUT"), {"1":"VIN","2":"VOUT"}),
+                    raw_properties={"LCSC Part Name": "低压差线性稳压器"}),
+            part("C120", ("LDO_OUT", "GND"), value="22uF"),
         ]
         roles = identify_sensitive_capacitors(components)
         self.assertEqual({ref: row["sensitive_role"] for ref, row in roles.items()},
                          {"C3": "feedback_feedforward", "C2": "regulator_output_bulk",
-                          "C111": "regulator_output_bulk", "C6": "startup_reset_rc", "C43": "crystal_load"})
+                          "C111": "regulator_output_bulk", "C6": "startup_reset_rc", "C43": "crystal_load",
+                          "C120": "regulator_output_bulk"})
         self.assertEqual(roles["C3"]["pin_nets"], {"1": "VDD_HP", "2": "FB_DCDC"})
 
     def test_temperature_range_downgrade_is_blocked(self):
@@ -93,3 +100,80 @@ class ElectricalEvidenceTests(unittest.TestCase):
         self.assertEqual(verify_resistor_stress(1000, 1, {"Power Rating": "0.1W", "Voltage Rating": "50V"})
                          .stress_status, "verified")
 
+
+class SkuApprovalTests(unittest.TestCase):
+    def fixture(self, *, count=3, blocked=(), review=()):
+        from jlc_eco_refactor.approval import group_actions, plan_seal, sku_bundles
+
+        refs = [f"C{i+1}" for i in range(count)]
+        review_rows = {ref: {"sensitive_role": "regulator_output_bulk", "review_conditions": "核对偏压"}
+                       for ref in review}
+        bom = {("S", "P", ref): ("C700", "Extended Part") for ref in refs}
+        bom["S", "P", "R8"] = ("C875", "Extended Part")
+        actions = [
+            {"schematic_name": "S", "page_name": "P", "designator": ref, "role": "decoupling",
+             "old_supplier_part": "C700", "old_part_class": "Extended Part",
+             "target_lcsc_id": "C701", "target_part_class": "Basic Part",
+             "review_required": ref in review, "sensitive_role": "regulator_output_bulk",
+             "review_evidence": review_rows.get(ref, {})}
+            for ref in refs if ref not in blocked
+        ]
+        actions.append({"schematic_name": "S", "page_name": "P", "designator": "R8", "role": "general_passive",
+                        "old_supplier_part": "C875", "old_part_class": "Extended Part",
+                        "target_lcsc_id": "C810", "target_part_class": "Basic Part"})
+        groups = group_actions(actions, [], bom)
+        groups[-1]["approved"] = True
+        plan = {"schema_version": "1.0", "project_manifest": "x.eprj3", "project_sha256": "a"*64,
+                "preserve_pours": True, "approval_groups": groups,
+                "sku_bundles": sku_bundles(groups, bom, [], review_rows)}
+        plan["plan_sha256"] = plan_seal(plan)
+        return plan
+
+    def test_partial_and_complete_sku_savings(self):
+        from jlc_eco_refactor.approval import select_groups
+
+        plan = self.fixture()
+        self.assertEqual(plan["approval_groups"][0]["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"], 0)
+        bundle = plan["sku_bundles"]["C700"]
+        self.assertTrue(bundle["bundle_ready"])
+        self.assertEqual(bundle["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"], 20)
+        selection = select_groups(plan, only_skus=["c700"])
+        self.assertEqual(selection.audit()["ignored_file_approved_groups"], ["basic-R8"])
+        self.assertEqual(selection.audit()["approval_sources"],
+                         {f"basic-C{i}": ["cli_only_sku:C700"] for i in range(1, 4)})
+
+    def test_incomplete_and_sensitive_bundles_have_distinct_gates(self):
+        from jlc_eco_refactor.approval import select_groups
+
+        plan = self.fixture(blocked=["C2"])
+        with self.assertRaisesRegex(ValueError, "SKU_BUNDLE_INCOMPLETE.*2/3"):
+            select_groups(plan, only_skus=["C700"], ack_reviews=["C2"])
+        self.assertEqual(plan["sku_bundles"]["C700"]["estimated_bom_diff"]["estimated_saved_feeder_fee_cny"], 0)
+        plan = self.fixture(review=["C3"])
+        self.assertFalse(plan["sku_bundles"]["C700"]["bundle_ready"])
+        self.assertEqual(plan["sku_bundles"]["C700"]["safe_count"], 2)
+        with self.assertRaisesRegex(ValueError, "SKU_BUNDLE_REVIEW_REQUIRED.*C3"):
+            select_groups(plan, only_skus=["C700"])
+        with self.assertRaisesRegex(ValueError, "CAPACITOR_REVIEW_REQUIRED.*C3"):
+            select_groups(plan, only_ids=["basic-C3"])
+        result = select_groups(plan, only_skus=["C700"], ack_reviews=["c3"])
+        self.assertEqual(result.audit()["acknowledged_reviews"]["C3"]["source"], "cli_ack_review")
+
+    def test_sku_selection_cannot_approve_chip_bundle(self):
+        from jlc_eco_refactor.approval import plan_seal, select_groups
+
+        plan = self.fixture()
+        group = plan["approval_groups"][0]
+        group["kind"] = "chip_swap_bundle"
+        group["actions"][0]["role"] = "regulator_chip_swap"
+        plan["plan_sha256"] = plan_seal(plan)
+        with self.assertRaisesRegex(ValueError, "INVALID_APPROVAL_PLAN"):
+            select_groups(plan, only_skus=["C700"])
+
+    def test_exact_sku_scope_conflicts_with_other_cli_modes(self):
+        for flags in (["--only-group", "basic-C3"], ["--approve-all"], ["--approve-group", "basic-C3"]):
+            with patch.object(cli, "LcedaCliBridge") as bridge, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    cli.main(["apply", "p", "--approval-file", "plan", "--only-sku", "C700", *flags])
+                self.assertEqual(caught.exception.code, 2)
+                bridge.assert_not_called()

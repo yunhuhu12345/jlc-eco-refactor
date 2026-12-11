@@ -109,6 +109,36 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(report.llm_audit["ignored_file_approved_groups"], ["basic-C1"])
         self.assertEqual([a["designator"] for a in self.bridge.execute_replacements_and_sync.call_args.kwargs["replacements"]], ["C5"])
 
+    def test_reopen_only_erc_swap_is_reported_and_rolled_back(self):
+        from jlc_eco_refactor.report_export import read_receipt, render_bom_diff, save_receipt
+
+        old = {"schematicName":"S", "pageName":"P", "rule":"IN-IN", "type":"error",
+               "net":"PWR", "primitives":[{"designator":"C1","pin":"1"}]}
+        new = {**old, "primitives":[{"designator":"C5","pin":"1"}]}
+        self.before["drc"] = DrcSnapshot(1, 0, [old], 0, [])
+        self.freeze()
+        before = ProjectSnapshot(self.board).compute_tree_digest()
+        reopened = self.info(("C5", "C105"))
+        reopened["drc"] = DrcSnapshot(1, 0, [new], 0, [])
+        self.bridge.inspect_full_project.side_effect = [self.before, reopened]
+        def save(**kwargs):
+            (self.board / "x.esch2").write_text("edited", encoding="utf-8")
+            return {"drc": self.before["drc"], "applied": [
+                {"schematicName":"S","pageName":"P","designator":"C5","supplierPart":"C105"}]}
+        self.bridge.execute_replacements_and_sync.side_effect = save
+        report = self.agent.apply(self.board, self.file, only_groups=["basic-C5"])
+        self.assertTrue(report.rolled_back)
+        self.assertEqual(ProjectSnapshot(self.board).compute_tree_digest(), before)
+        self.assertEqual(report.smt_savings["estimated_saved_feeder_fee_cny"], 0)
+        self.assertEqual(len(render_bom_diff(report).splitlines()), 1)
+        self.assertEqual(report.failure_diagnostic["failure_stage"], "after_reopen")
+        self.assertEqual(report.failure_diagnostic["differences"]["sch_errors"], {"added": [new], "removed": [old]})
+        self.assertTrue(all(snapshot["observed"] for snapshot in report.gate_checkpoints.values()))
+        output = self.root / "receipt.json"
+        save_receipt(output, report, "")
+        recovered, _ = read_receipt(output)
+        self.assertEqual(recovered.failure_diagnostic, report.failure_diagnostic)
+
     def test_legacy_approval_requires_current_rail_evidence(self):
         plan = self.freeze()
         del plan["rail_evidence"]
