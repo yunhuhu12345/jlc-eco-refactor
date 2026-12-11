@@ -335,6 +335,12 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
         f"<p>整单预计净省 <strong>¥{text(f'{total:.2f}')}</strong>。{text(feeder_sku_summary(plan['estimated_bom_diff']))}。整单金额包含待复核候选。批准多组可重复传 --only-group，批准多包可重复传 --only-sku。</p>",
         f"<p>工程 SHA-256 <code>{text(plan['project_sha256'])}</code></p>",
     ]
+    if pruning := plan.get("subgraph_pruning"):
+        rows = [(text(label), text(pruning.get(f"full_{key}")), text(pruning.get(f"pruned_{key}")))
+                for label, key in (("器件", "component_count"), ("网络", "net_count"), ("摘要字节", "digest_bytes"))]
+        parts.append(_section("云端模型输入裁剪",
+                              table(("指标", "全板", "送审子图"), rows)
+                              + "<p>审批、算费和写入核验使用完整工程。</p>"))
     if plan.get("sku_bundles"):
         rows = []
         for sku, bundle in plan["sku_bundles"].items():

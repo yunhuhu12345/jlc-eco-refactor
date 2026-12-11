@@ -58,6 +58,8 @@ from jlc_eco_refactor.eprj3_parser import (
     saved_copper_geometry,
     saved_teardrops,
     build_llm_topology_digest,
+    prune_llm_topology_digest,
+    LARGE_BOARD_COMPONENT_THRESHOLD,
     load_eprj3_project,
     resolve_eprj3_dir,
     merge_cli_topology_into_model,
@@ -757,9 +759,19 @@ class EcoRefactorAgent:
                 scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
                 if scope == "inspect_only":
                     dry_run = True
+                request_digest = None
+                if (len(digest["components"]) > LARGE_BOARD_COMPONENT_THRESHOLD
+                    and not (use_offline_heuristic or decision_file or plan_file)):
+                    request_digest = prune_llm_topology_digest(
+                        model, digest,
+                        rail_limits=declared_rail_limits(question, model.nets, rail_limits),
+                        target_designators=allowed | {item.designator for item in chip_swaps or []},
+                        sensitive_designators=sensitive,
+                    )
                 if question is not None and not (freeze_approval and (decision_file is not None or use_offline_heuristic)):
                     decision, llm_audit, library, library_facts = self._plan_ask(
                         session_id, digest, question, plan_file, datasheet, fetch_datasheet,
+                        request_digest=request_digest,
                     )
                     requested_swaps = [
                         ChipSwapRequest(
@@ -788,6 +800,7 @@ class EcoRefactorAgent:
                         digest,
                         extra_instruction=swap_desc,
                         use_offline_heuristic=use_offline_heuristic,
+                        request_digest=request_digest,
                     )
 
                 qualify_rail_limits(model, decision, question, rail_limits)
@@ -1086,6 +1099,8 @@ class EcoRefactorAgent:
                     "sensitive_capacitors": sensitive, "resistor_stress": resistor_stress,
                     "net_boundaries": boundaries,
                 }
+                if llm_audit.get("subgraph_pruning"):
+                    approval_plan["subgraph_pruning"] = llm_audit["subgraph_pruning"]
                 approval_plan["plan_sha256"] = plan_seal(approval_plan)
                 select_groups(approval_plan)
 
@@ -1148,7 +1163,7 @@ class EcoRefactorAgent:
 
     def _plan_ask(
         self, session_id: str, digest: dict[str, Any], question: str, plan_file: str | Path | None,
-        datasheet: str | Path | None, fetch_datasheet: bool,
+        datasheet: str | Path | None, fetch_datasheet: bool, *, request_digest=None,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]], dict[str, DatasheetFacts]]:
         references, targets = _ask_mentions(question, digest)
         designators = {str(c["designator"]).upper() for c in digest["components"]}
@@ -1175,7 +1190,9 @@ class EcoRefactorAgent:
             }
             if datasheet is not None and not targets:
                 context["local_datasheet"] = asdict(extract_datasheet(datasheet))
-            decision, audit = self.router.plan_ask(digest, question, context, validator=validator)
+            decision, audit = self.router.plan_ask(
+                digest, question, context, validator=validator, request_digest=request_digest,
+            )
         # A local manual is bound to the chosen chip only after plan validation.
         if datasheet is not None:
             for item in decision["chip_swaps"]:

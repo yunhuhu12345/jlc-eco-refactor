@@ -514,6 +514,153 @@ def build_llm_topology_digest(model: Eprj3ProjectModel) -> dict[str, Any]:
     }
 
 
+LARGE_BOARD_COMPONENT_THRESHOLD = 30
+_POWER_DEVICE = re.compile(
+    r"regulator|low.dropout|\bldo\b|\bdc[-/ ]?dc\b|step[- ]?(?:down|up)|\bbuck\b|\bboost\b|"
+    r"power[- ]?(?:switch|mux|monitor|management)|load[- ]?switch|voltage[- ]?(?:supervisor|monitor|detector)|"
+    r"ideal diode|稳压|降压|升压|电源开关|电源分配开关|电源监控|电压监测|电压检测|理想二极管", re.I,
+)
+_POWER_SIGNAL = re.compile(
+    r"(?:^|[^A-Z0-9])(?:[APD]?GND|VSS\d*|V(?:DD|CC|IN|OUT|BUS|BAT|SYS|DDA)[A-Z0-9]*|PVIN|"
+    r"PWR(?:_IN)?|(?:\d{1,2}V\d?|\d{1,2}\.\dV)|FB\d*|VFB|FEEDBACK|NRST|NRESET|"
+    r"RESETN?|CHIP_?PU|EN\d*|ENABLE|XTAL(?:IN|OUT)?)(?:$|[^A-Z0-9])", re.I,
+)
+_INPUT_SUPPLY = re.compile(r"^(?:VIN|PVIN|IN|V(?:BUS|BAT)|VDD|VCC)\d*$")
+_EXTERNAL_SUPPLY_NAME = re.compile(
+    r"(?:^|[_+\-])(?:VIN|VBUS|VBAT|PWR_IN)(?:[_-](?:RAW|BUS|AUX|EXT|\d+V\d?))?$", re.I,
+)
+_PASSIVE_REF = re.compile(r"[CR]\d+[A-Z]?", re.I)
+_REQUIRED_REF = re.compile(r"(?:L|D|Q|X|Y|J|P|CN)\d+[A-Z]?", re.I)
+_CONNECTOR_REF = re.compile(r"(?:J|P|CN)\d+[A-Z]?", re.I)
+_GROUND_NAMES = {"GND", "AGND", "PGND", "DGND", "VSS", "0V"}
+
+
+def prune_llm_topology_digest(
+    model: Eprj3ProjectModel, digest: dict[str, Any], *,
+    rail_limits=None, target_designators=(), sensitive_designators=(),
+) -> dict[str, Any]:
+    """Project a large board onto the model's task. The full digest is left intact."""
+    if len(digest["components"]) <= LARGE_BOARD_COMPONENT_THRESHOLD:
+        return digest
+
+    rails = rail_limits or {}
+    targets = {ref.upper() for ref in target_designators}
+    sensitive = {ref.upper() for ref in sensitive_designators}
+    pins = {c.designator: set(c.pin_nets.values()) - {""} for c in model.components}
+    key_nets = {net for net in digest["nets"] if _POWER_SIGNAL.search(net)} | set(rails)
+    input_nets = {net for net in key_nets if _EXTERNAL_SUPPLY_NAME.search(net)}
+    required, full_pins = set(), set()
+    for comp in model.components:
+        ref = comp.designator
+        names = {pin: re.sub(r"[^A-Z0-9]", "", name.upper()) for pin, name in comp.pin_names.items()}
+        pin_labels = set(names.values())
+        core = ref.upper() in targets or ref.upper() in sensitive
+        if _PASSIVE_REF.fullmatch(ref) and comp.part_class != "Basic Part":
+            core = True
+        description = " ".join(str(comp.raw_properties.get(key, "")) for key in
+                               ("LCSC Part Name", "Description", "Function", "Topology", "Type", "Category"))
+        is_ic = bool(re.fullmatch(r"(?:U|IC)\d+[A-Z]?", ref, re.I))
+        regulator = is_ic and (_POWER_DEVICE.search(description) or (
+            any(_INPUT_SUPPLY.fullmatch(name) for name in pin_labels)
+            and bool(pin_labels & {"FB", "VFB", "SW", "LX", "VOUT", "BST"})
+        ))
+        if core or regulator or _REQUIRED_REF.fullmatch(ref):
+            required.add(ref)
+        if core or regulator or (_REQUIRED_REF.fullmatch(ref) and not _CONNECTOR_REF.fullmatch(ref)):
+            full_pins.add(ref)
+        for number, net in comp.pin_nets.items():
+            label = names.get(number, "")
+            if net and _POWER_SIGNAL.fullmatch(label):
+                key_nets.add(net)
+            if regulator and net and _INPUT_SUPPLY.fullmatch(label):
+                input_nets.add(net)
+
+    for ref in full_pins:
+        key_nets.update(pins[ref])
+    target_nets = {net for ref, connections in pins.items() if ref.upper() in targets for net in connections}
+    if target_nets:
+        required.update(ref for ref, connections in pins.items() if connections & target_nets)
+    for ref, connections in pins.items():
+        if not connections & key_nets:
+            continue
+        if _PASSIVE_REF.fullmatch(ref):
+            required.add(ref)
+            full_pins.add(ref)
+        elif re.fullmatch(r"(?:U|IC)\d+[A-Z]?", ref, re.I) and any(
+            net in key_nets and net.upper() not in _GROUND_NAMES for net in connections
+        ):
+            required.add(ref)
+
+    kept_nets = key_nets | {net for ref in full_pins for net in pins[ref]}
+    by_ref = {c.designator: c for c in model.components}
+    components = []
+    omitted_pins = 0
+    for source in digest["components"]:
+        ref = source["designator"]
+        if ref not in required:
+            continue
+        retained = {pin: net for pin, net in source["pins"].items() if net in kept_nets}
+        omitted = len(source["pins"]) - len(retained)
+        item = {key: value for key, value in source.items() if value not in ("", "UNSPECIFIED")}
+        item["pins"] = retained
+        if omitted:
+            item["omitted_pin_count"] = omitted
+        omitted_pins += omitted
+        if re.fullmatch(r"(?:U|IC)\d+[A-Z]?", ref, re.I):
+            names = {pin: name for pin, name in by_ref[ref].pin_names.items()
+                     if pin in retained and name != pin and
+                     (ref in full_pins or _POWER_SIGNAL.search(name))}
+            if names:
+                item["pin_names"] = names
+        components.append(item)
+
+    nets = {net: [ep for ep in endpoints if ep.rpartition(".")[0] in required]
+            for net, endpoints in digest["nets"].items() if net in kept_nets}
+    projected = {**digest, "components": components, "nets": nets}
+    shared_fields = ("part", "pkg", "rated_v", "tol")
+    by_sku = {}
+    for component in components:
+        sku = component.get("lcsc")
+        if sku and component.get("class") == "Basic Part" and _PASSIVE_REF.fullmatch(component["designator"]):
+            by_sku.setdefault(sku, []).append(component)
+    shared = {}
+    for sku, matches in by_sku.items():
+        specs = {field: matches[0][field] for field in shared_fields if field in matches[0]}
+        if len(matches) > 1 and specs and all(
+            {field: item[field] for field in shared_fields if field in item} == specs for item in matches[1:]
+        ):
+            shared[sku] = specs
+            for item in matches:
+                for field in specs:
+                    item.pop(field)
+    if shared:
+        projected["shared_basic_passive_specs"] = shared
+    if rails:
+        projected["declared_rail_limits_v"] = dict(rails)
+    external = sorted(net for net in input_nets - rails.keys() if any(
+        _CONNECTOR_REF.fullmatch(ep.rpartition(".")[0]) for ep in digest["nets"].get(net, ())
+    ) or _EXTERNAL_SUPPLY_NAME.search(net))
+    if external:
+        projected["external_supply_without_declared_limit"] = external
+
+    def byte_count(payload):
+        return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    full_bytes, pruned_bytes = byte_count(digest), byte_count(projected)
+    projected["subgraph_pruning"] = {
+        "full_component_count": len(digest["components"]), "pruned_component_count": len(components),
+        "full_net_count": len(digest["nets"]), "pruned_net_count": len(nets),
+        "full_digest_bytes": full_bytes, "pruned_digest_bytes": pruned_bytes,
+        "digest_reduction_pct": round(100 * (1 - pruned_bytes / full_bytes), 2),
+        "omitted_basic_passive_count": sum(
+            c.part_class == "Basic Part" and bool(_PASSIVE_REF.fullmatch(c.designator))
+            and c.designator not in required for c in model.components
+        ),
+        "omitted_signal_net_count": len(digest["nets"]) - len(nets),
+        "omitted_pin_count": omitted_pins,
+    }
+    return projected
+
+
 def native_manifest_migration(original: bytes, current: bytes) -> bool:
     """Allow the editor's lossless conversion of a legacy CONFIG log to settings."""
     if original == current:
