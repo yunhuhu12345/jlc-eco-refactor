@@ -7,7 +7,11 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
-## v0.6.0 工程审批与回读
+## v0.7.0 电阻稳态门禁与六层板
+
+候选电阻和跨 Vref 联动电阻在两端稳态压差可信时核对 `ΔV²/R` 和最大工作电压。按功率额定值 50%、工作电压额定值 80% 筛选。温度升高、脉冲和跳线电流能力按器件手册另行校核。已知压差但缺额定参数的候选须保留原料。升级后重新规划审批单。执行六层板 ECO 前用 `--preserve-pours` 冻结只含阻容的计划，再使用 `--only-group` 批准已核对的组。 [六层板实测与复现](../../benchmarks/report_v0.7_pix_esp32_p4_6layer.md)
+
+## 工程审批与回读
 
 公测工程先在独立副本生成冻结单。把预览交给工程师审阅，收到明确的组 ID 后再应用。
 
@@ -19,7 +23,7 @@ jlc-eco export --receipt .jlc_backups/applied.json --report-out .jlc_backups/app
 
 `plan` 同时支持自然语言、`--plan-file`、`--decision-file`、`--swap-chip` 与手册参数。未知供电轨写入 `unknown_supply_nets`，同时保留器件 `role`，将 `max_voltage_v` 设为 `null` 或省略。缺少可信上界的相关动作会暂缓。芯片与联动分压电阻必须整组批准。审批前核对组 ID。整单确认后才使用 `--approve-all`。遇到 `STALE_PROJECT_PLAN` 或官方库参数漂移，重新规划并送审。 [审批预览](../../benchmarks/demo_plan_case6_v0.6.html) · [双实板验收](../../benchmarks/report_v0.5_approval_flow.md)
 
-`--only-group` 可重复，忽略审批文件中旧的 `approved: true`。回执记录最终获批组和批准来源。升级后请重新生成 v0.5 冻结单。外部网络的名字只提供标称值，使用 `--rail-max` 声明已知上界。采购复核用 ECO 差异表按重开回读生成，贴装平台使用工程另行导出的整板 BOM。遇到 `COMMITTED_REPORT_EXPORT_FAILED`，使用提示中的 `jlc-eco export --receipt` 命令恢复报告。 [双实板验收](../../benchmarks/report_v0.6_bom_and_precision_approval.md)
+`--only-group` 可重复，忽略审批文件中旧的 `approved: true`。回执记录最终获批组和批准来源。升级后请重新生成旧版本冻结单。外部网络的名字只提供标称值，使用 `--rail-max` 声明已知上界。采购复核用 ECO 差异表按重开回读生成，贴装平台使用工程另行导出的整板 BOM。遇到 `COMMITTED_REPORT_EXPORT_FAILED`，使用提示中的 `jlc-eco export --receipt` 命令恢复报告。 [双实板验收](../../benchmarks/report_v0.6_bom_and_precision_approval.md)
 
 ## v0.4 已归档能力
 

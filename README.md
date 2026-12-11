@@ -53,7 +53,13 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
-### v0.6.0 精确审批、采购差异与执行回执
+### v0.7.0 电阻稳态门禁与百件级六层板
+
+基础库电阻候选及联动分压电阻，只有在两端压差有依据时才核对 `ΔV²/R` 和最大工作电压。默认采用额定功率的 50% 和最大工作电压的 80%，用于约 25°C、器件处于额定功率不降温区的稳态选料。超出器件的温度额定条件要重新降额。反馈下臂用 Vref，上臂用 Vout 与 Vref 的差。0 Ω、无可信压差的信号支路及缺少独立压差证据的低阻采样支路会明确标注跳过。已知压差但额定字段缺失的候选保留原料。升级后请重新生成旧审批单。
+
+官方 `pix-esp32-p4` 工作副本覆盖 8 页、两块 PCB、拼板和 134 件器件。验收包含保留六层铜区的获批写入、重开回读、采购差异、离线重导和写后故障回滚。 [实板与四路电源审查](./benchmarks/report_v0.7_pix_esp32_p4_6layer.md) · [审批预览](./benchmarks/demo_plan_pix_esp32_p4.html) · [执行报告](./benchmarks/demo_report_pix_esp32_p4.html) · [采购 CSV](./benchmarks/demo_bom_diff_pix_esp32_p4.csv)
+
+### 精确审批、采购差异与执行回执
 
 在三分钟上手所复制的工程上运行。先审阅生成的离线 HTML，再把获批组交给 `apply`。
 
@@ -63,7 +69,7 @@ jlc-eco apply .jlc_backups/review_case6 --approval-file .jlc_backups/review_case
 jlc-eco export --receipt .jlc_backups/review_case6.receipt.json --html-out .jlc_backups/review_case6.reexport.html
 ```
 
-`plan` 冻结候选、工程指纹和供电证据。网名里的 `VIN_12V` 只提供标称值。外部上界由 `--rail-max` 或明确的输入规格提供，已识别的板内固定稳压输出独立处理。升级后请重新生成 v0.5 冻结单。
+`plan` 冻结候选、工程指纹和供电证据。网名里的 `VIN_12V` 只提供标称值。外部上界由 `--rail-max` 或明确的输入规格提供，已识别的板内固定稳压输出独立处理。升级后请重新生成旧版本冻结单。
 
 `--only-group` 严格批准本次列出的组，可重复传入，忽略文件中的旧批准。`--approve-group` 仍合并 JSON 中的 `approved: true`，`--approve-all` 批准全部组。两者均与 `--only-group` 互斥。回执记录最终选组与逐组批准来源。
 
