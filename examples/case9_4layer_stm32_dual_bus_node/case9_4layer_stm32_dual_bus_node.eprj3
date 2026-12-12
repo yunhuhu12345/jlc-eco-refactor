@@ -1,0 +1,108 @@
+{
+  "name": "case9_4layer_stm32_dual_bus_node",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-12 00:56:20",
+  "updated_at": "2026-12-12 00:56:20",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "Controlled 12 V STM32 CAN and RS-485 acquisition node",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "e99930db1daf4265",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "982239a1c9f3433f": {
+        "uuid": "982239a1c9f3433f",
+        "title": "Board1",
+        "zIndex": 1
+      }
+    },
+    "schematics": {
+      "489f9f8c96414cf1": {
+        "uuid": "489f9f8c96414cf1",
+        "name": "Schematic1",
+        "board": "982239a1c9f3433f",
+        "source": "",
+        "version": "1797008248037",
+        "updateTime": 1797008248037
+      }
+    },
+    "sheets": {
+      "e99930db1daf4265": {
+        "uuid": "e99930db1daf4265",
+        "title": "01_Power",
+        "schematic_uuid": "489f9f8c96414cf1",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797008244124",
+        "updateTime": 1797008244124
+      },
+      "5aadc01241414261": {
+        "uuid": "5aadc01241414261",
+        "title": "02_MCU_USB",
+        "schematic_uuid": "489f9f8c96414cf1",
+        "zIndex": 2,
+        "source": "",
+        "version": "1797008246181",
+        "updateTime": 1797008246181
+      },
+      "c6d965d130e64233": {
+        "uuid": "c6d965d130e64233",
+        "title": "03_Bus_Analog",
+        "schematic_uuid": "489f9f8c96414cf1",
+        "zIndex": 3,
+        "source": "",
+        "version": "1797008248037",
+        "updateTime": 1797008248037
+      }
+    },
+    "pcbs": {
+      "5f525406586e4553": {
+        "uuid": "5f525406586e4553",
+        "title": "PCB1",
+        "board": "982239a1c9f3433f",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797009265063",
+        "updateTime": 1797009265063
+      }
+    },
+    "panels": {},
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "e99930db1daf4265",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": false,
+          "nonElectronicUpdatePcb": false
+        }
+      }
+    }
+  }
+}

@@ -1,3 +1,5 @@
 # Preserve the measured native project bytes and the Excel-ready CSV.
 /examples/case8_4layer_industrial_rs485_node/** -text
 /benchmarks/demo_bom_diff_case8.csv -text
+/examples/case9_4layer_stm32_dual_bus_node/** -text
+/benchmarks/demo_bom_diff_case9.csv -text

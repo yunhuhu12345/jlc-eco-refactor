@@ -19,6 +19,8 @@ from jlc_eco_refactor.eprj3_parser import resolve_eprj3_dir
 Point = tuple[float, float]
 OPERATION = re.compile(r"(?:G(0[123]))?X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([123])\*")
 APERTURE = re.compile(r"%ADD(\d+)(C|R|O|RoundRect),([-\d.X]+)\*%")
+POLYGON_MACRO = re.compile(r"^%AM(PolygonMacro\d+)\*4,1,(\d+),([+\-\d.,]+)\*%$", re.M)
+MACRO_APERTURE = re.compile(r"^%ADD(\d+)(PolygonMacro\d+)\*%$", re.M)
 ARC_STEP = math.pi / 90
 
 
@@ -37,6 +39,8 @@ class Shape:
 
 def aperture_shape(center: Point, kind: str, values: list[float]) -> Shape:
     x, y = center
+    if kind == "FixedPolygon":
+        return Shape(tuple((x + px, y + py) for px, py in zip(values[::2], values[1::2])))
     if kind == "C" and len(values) == 1:
         return Shape((center,), values[0] / 2)
     if kind == "O" and len(values) == 2:
@@ -73,11 +77,27 @@ def arc_points(a: Point, b: Point, ij: Point, clockwise: bool) -> tuple[list[Poi
     return [a, *points, b], radius * (1 - math.cos(turn / steps / 2)) + 0.00002
 
 
+def fixed_polygon_apertures(source: str):
+    macros = {}
+    for name, count, raw in POLYGON_MACRO.findall(source):
+        coordinates = list(map(float, raw.split(",")))
+        angle = coordinates.pop()
+        if (angle != 0 or len(coordinates) != 2 * (int(count) + 1) or int(count) < 3
+                or coordinates[:2] != coordinates[-2:]):
+            raise ValueError(f"Unsupported fixed Gerber polygon {name}")
+        macros[name] = coordinates[:-2]
+    for code, macro in MACRO_APERTURE.findall(source):
+        if macro not in macros:
+            raise ValueError(f"Unsupported Gerber aperture macro {macro}")
+        yield int(code), ("FixedPolygon", macros[macro])
+
+
 def read_layer(source: str, *, conservative_region_bounds=True) -> tuple[list[Shape], list[Shape], list[Point]]:
     if "%FSLAX45Y45*%" not in source or "%MOMM*%" not in source:
         raise ValueError("Expected the default millimetre 4:5 Gerber format")
     apertures = {int(code): (kind, list(map(float, values.split("X"))))
                  for code, kind, values in APERTURE.findall(source)}
+    apertures.update(fixed_polygon_apertures(source))
     shapes: list[Shape] = []
     text_shapes: list[Shape] = []
     copper_vertices: list[Point] = []
@@ -93,7 +113,10 @@ def read_layer(source: str, *, conservative_region_bounds=True) -> tuple[list[Sh
         elif line in ("G36*", "G37*"):
             region = line == "G36*"
         elif line.startswith("G54D"):
-            aperture = apertures[int(line[4:-1])]
+            code = int(line[4:-1])
+            if code not in apertures:
+                raise ValueError(f"Unsupported Gerber aperture D{code}")
+            aperture = apertures[code]
         elif match := OPERATION.fullmatch(line):
             g, x, y, i, j, command = match.groups()
             mode = g or mode
@@ -158,11 +181,42 @@ def bounds_gap(a: Shape, b: Shape) -> float:
     return math.hypot(max(0, x0 - u1, u0 - x1), max(0, y0 - v1, v0 - y1))
 
 
-def audit_gerber(archive: Path, geometry: dict, *, copper_layers=("GTL", "GBL")) -> dict:
+def read_mask_openings(source: str) -> list[Shape]:
+    """Approximate each positive region by an individual conservative bounding box."""
+    if "%LPC*%" in source:
+        raise ValueError("Negative-mask Gerber polarity requires an explicit geometry audit")
+    flashes, _, _ = read_layer(source)
+    header = "%FSLAX45Y45*%\n%MOMM*%\n"
+    regions = re.findall(r"^G36\*\s*(.*?)^G37\*", source, flags=re.M | re.S)
+    if source.count("G36*") != len(regions) or source.count("G37*") != len(regions):
+        raise ValueError("Unbalanced solder-mask Gerber regions")
+    for region in regions:
+        commands = [OPERATION.fullmatch(line.strip()) for line in region.splitlines() if line.strip()]
+        if any(command is None for command in commands) or not commands:
+            raise ValueError("Unsupported solder-mask region contour")
+        if commands[0].group(6) != "2" or any(command.group(6) != "1" for command in commands[1:]):
+            raise ValueError("Solder-mask region must be a single positive contour")
+        if commands[0].group(2, 3) != commands[-1].group(2, 3):
+            raise ValueError("Open solder-mask region contour")
+        _, _, boundary = read_layer(header + "G36*\n" + region + "G37*")
+        if not boundary:
+            raise ValueError("Empty solder-mask region contour")
+        x0, y0, x1, y1 = Shape(tuple(boundary)).bounds()
+        flashes.append(Shape(((x0, y0), (x1, y0), (x1, y1), (x0, y1))))
+    if not flashes:
+        raise ValueError("Gerber solder-mask layer is empty")
+    return flashes
+
+
+def audit_gerber(archive: Path, geometry: dict, *, copper_layers=("GTL", "GBL"),
+                 support_mask_regions: bool = False) -> dict:
     with ZipFile(archive) as gerber:
-        def layer(suffix):
+        def gerber_source(suffix):
             name, = [name for name in gerber.namelist() if name.endswith("." + suffix)]
-            return read_layer(gerber.read(name).decode("utf-8"))
+            return gerber.read(name).decode("utf-8")
+
+        def layer(suffix):
+            return read_layer(gerber_source(suffix))
 
         board, _, _ = layer("GKO")
         edges = [shape.points for shape in board]
@@ -186,9 +240,12 @@ def audit_gerber(archive: Path, geometry: dict, *, copper_layers=("GTL", "GBL"))
         nearest_silk = None
         for silk_layer, mask_layer in (("GTO", "GTS"), ("GBO", "GBS")):
             silk, text, _ = layer(silk_layer)
-            mask, _, regions = layer(mask_layer)
-            if regions:
-                raise ValueError("The Case 7 mask audit expects individual openings")
+            if support_mask_regions:
+                mask = read_mask_openings(gerber_source(mask_layer))
+            else:
+                mask, _, regions = layer(mask_layer)
+                if regions:
+                    raise ValueError("The Case 7 mask audit expects individual openings")
             for a, b in combinations(mask, 2):
                 if bounds_gap(a, b) <= mask_web:
                     mask_web = min(mask_web, shape_gap(a, b))
