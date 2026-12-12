@@ -53,6 +53,12 @@ py -3 -m jlc_eco_refactor.cli refactor .jlc_backups/review_case6 --dry-run --off
 
 评审可直接打开仓库中的本地 HTML，并对照样例 PCB。 [Case 5 双层 45°](./benchmarks/demo_report_case5.html) · [Case 6 双页四层](./benchmarks/demo_report_case6_4layer.html) · [多模型看板](./benchmarks/dashboard.html)
 
+### v0.12.0 Case 9 三页 STM32 双总线节点
+
+70 件系统库器件，三页原生 A3 图纸和 70 × 50 mm 四层 PCB。USB、CAN、RS485 三组差分主路径各自等长，369 段走线无直角、锐角或短折返。原版和改版均通过嘉立创 EDA Pro 4.1.128 原生 DRC、飞线与四层 Gerber 量测。 [Case 9 工程](./examples/case9_4layer_stm32_dual_bus_node) · [验收与复现](./benchmarks/report_v0.12_case9_stm32_4layer_full_eco.md)
+
+DeepSeek 首答提出 U1 跨 Vref 平替与全板降本。首轮实写发现两个目标焊盘连接不足并回滚。修正原版焊盘接入后，复用首答重新冻结，跨三页回读 11 项，预计净省 ¥60。MT2492 配 68 kΩ / 15 kΩ 的名义输出为 3.320 V。 [审批预览](./benchmarks/demo_plan_case9.html) · [执行报告](./benchmarks/demo_report_case9.html) · [采购差异 CSV](./benchmarks/demo_bom_diff_case9.csv)
+
 ### v0.11.0 Case 8 双页四层 RS485 节点与云端联合 ECO
 
 原创 30 件 `Power / Interface_ADC` 节点，12 V → 3.3 V → 1.8 V，使用连续的 Inner1 GND 与 Inner2 电源正片覆铜。原版及改版均通过 4.1.128 格式、ERC、PCB DRC、飞线与 Gerber 审查。97 段走线含 30 个 45° 转角，直角、锐角和短折返均为 0。

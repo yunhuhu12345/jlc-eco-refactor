@@ -1,0 +1,2004 @@
+{
+  "project": "case9_4layer_stm32_dual_bus_node",
+  "eda_version": "4.1.128.eafc08c8",
+  "query": "全板基础库降本，同时将 U1 平替为 C89358，将名义输出保持在 3.3 V。联动核算反馈分压，保护主控、CAN 和 RS485 收发器、精密电阻、晶振负载、反馈前馈、复位电容及钽电容。有待人工复核的敏感件继续保留。",
+  "source_sha256": {
+    "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+    "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+    "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+    "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+    "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+    "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+  },
+  "drawings": {
+    "01_Power": {
+      "parts": 24,
+      "frames": 3,
+      "lines": 9,
+      "page": 1
+    },
+    "02_MCU_USB": {
+      "parts": 27,
+      "frames": 4,
+      "lines": 12,
+      "page": 2
+    },
+    "03_Bus_Analog": {
+      "parts": 19,
+      "frames": 3,
+      "lines": 9,
+      "page": 3
+    }
+  },
+  "physical_stack_from_clean_rebuild": [
+    {
+      "layer_id": 1,
+      "thickness_mm": 0.035,
+      "material": null
+    },
+    {
+      "layer_id": 361,
+      "thickness_mm": 0.0994,
+      "material": "3313"
+    },
+    {
+      "layer_id": 15,
+      "thickness_mm": 0.0152,
+      "material": null
+    },
+    {
+      "layer_id": 362,
+      "thickness_mm": 1.265,
+      "material": "FR4"
+    },
+    {
+      "layer_id": 16,
+      "thickness_mm": 0.0152,
+      "material": null
+    },
+    {
+      "layer_id": 363,
+      "thickness_mm": 0.0994,
+      "material": "3313"
+    },
+    {
+      "layer_id": 2,
+      "thickness_mm": 0.035,
+      "material": null
+    }
+  ],
+  "baseline": {
+    "board_mm": [
+      69.99986,
+      49.9999
+    ],
+    "copper_to_edge_mm": 0.6094471482314917,
+    "mask_web_mm": 0.11896500000000093,
+    "silk_to_mask_mm": 0.20319999999999783,
+    "min_drawn_text_height_mm": 1.1353799999999978,
+    "min_drill_mm": 0.3048,
+    "routing": {
+      "trace_count": 369,
+      "vias": 122,
+      "standard_45": 169,
+      "right_angles": 0,
+      "acute_angles": 0,
+      "other_angles": 0,
+      "short_reversals": 0,
+      "branch_junctions": 10,
+      "pad_or_via_junctions": 10,
+      "acute_junction_pairs": 0,
+      "min_track_width_mil": 6,
+      "checked_inter_net_track_clearance_mil": 6,
+      "min_segment_mil": 5.0
+    },
+    "pours": [
+      {
+        "layer": 15,
+        "net": "GND",
+        "islands": false,
+        "positiveRegions": 1
+      },
+      {
+        "layer": 16,
+        "net": "SYS_3V3",
+        "islands": false,
+        "positiveRegions": 1
+      }
+    ],
+    "format_files": 5,
+    "format_errors": 0,
+    "stack": [
+      1,
+      15,
+      16,
+      2
+    ],
+    "gate_counts": {
+      "sch_error_count": 0,
+      "sch_warn_count": 396,
+      "pcb_violation_count": 0,
+      "pcb_ratline_count": 0
+    },
+    "pairs": {
+      "USB": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          286.068542494924,
+          286.068542494924
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 13.599999999999909,
+        "parallel_center_spacing_mil": [
+          19.59999999999991,
+          74.80000000000018
+        ],
+        "widths_mil": [
+          [
+            6,
+            8
+          ],
+          [
+            6,
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          0
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            435,
+            435
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            0
+          ]
+        }
+      },
+      "CAN": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          307.9553390593273,
+          307.9553390593273
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 42.0,
+        "parallel_center_spacing_mil": [
+          50.0,
+          100.0
+        ],
+        "widths_mil": [
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          50
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            390,
+            390
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            50
+          ]
+        }
+      },
+      "RS485": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          197.9553390593273,
+          197.9553390593273
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 42.0,
+        "parallel_center_spacing_mil": [
+          50.0,
+          100.0
+        ],
+        "widths_mil": [
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          50
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            225,
+            225
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            50
+          ]
+        }
+      }
+    }
+  },
+  "clean_rebuild": {
+    "board_mm": [
+      69.99986,
+      49.9999
+    ],
+    "copper_to_edge_mm": 0.6094471482314917,
+    "mask_web_mm": 0.11896500000000093,
+    "silk_to_mask_mm": 0.20319999999999783,
+    "min_drawn_text_height_mm": 1.1353799999999978,
+    "min_drill_mm": 0.3048,
+    "routing": {
+      "trace_count": 369,
+      "vias": 122,
+      "standard_45": 169,
+      "right_angles": 0,
+      "acute_angles": 0,
+      "other_angles": 0,
+      "short_reversals": 0,
+      "branch_junctions": 10,
+      "pad_or_via_junctions": 10,
+      "acute_junction_pairs": 0,
+      "min_track_width_mil": 6,
+      "checked_inter_net_track_clearance_mil": 6,
+      "min_segment_mil": 5.0
+    },
+    "pours": [
+      {
+        "layer": 15,
+        "net": "GND",
+        "islands": false,
+        "positiveRegions": 1
+      },
+      {
+        "layer": 16,
+        "net": "SYS_3V3",
+        "islands": false,
+        "positiveRegions": 1
+      }
+    ],
+    "format_files": 5,
+    "format_errors": 0,
+    "stack": [
+      1,
+      15,
+      16,
+      2
+    ],
+    "materials": [
+      {
+        "layer_id": 1,
+        "thickness_mm": 0.035,
+        "material": null
+      },
+      {
+        "layer_id": 361,
+        "thickness_mm": 0.0994,
+        "material": "3313"
+      },
+      {
+        "layer_id": 15,
+        "thickness_mm": 0.0152,
+        "material": null
+      },
+      {
+        "layer_id": 362,
+        "thickness_mm": 1.265,
+        "material": "FR4"
+      },
+      {
+        "layer_id": 16,
+        "thickness_mm": 0.0152,
+        "material": null
+      },
+      {
+        "layer_id": 363,
+        "thickness_mm": 0.0994,
+        "material": "3313"
+      },
+      {
+        "layer_id": 2,
+        "thickness_mm": 0.035,
+        "material": null
+      }
+    ],
+    "gate_counts": {
+      "sch_error_count": 0,
+      "sch_warn_count": 396,
+      "pcb_violation_count": 0,
+      "pcb_ratline_count": 0
+    },
+    "pairs": {
+      "USB": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          286.068542494924,
+          286.068542494924
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 13.599999999999909,
+        "parallel_center_spacing_mil": [
+          19.59999999999991,
+          74.80000000000018
+        ],
+        "widths_mil": [
+          [
+            6,
+            8
+          ],
+          [
+            6,
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          0
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            435,
+            435
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            0
+          ]
+        }
+      },
+      "CAN": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          307.9553390593273,
+          307.9553390593273
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 42.0,
+        "parallel_center_spacing_mil": [
+          50.0,
+          100.0
+        ],
+        "widths_mil": [
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          50
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            390,
+            390
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            50
+          ]
+        }
+      },
+      "RS485": {
+        "layer": 1,
+        "reference": "Inner1 GND",
+        "lengths_mil": [
+          197.9553390593273,
+          197.9553390593273
+        ],
+        "mismatch_mil": 0.0,
+        "min_edge_gap_mil": 42.0,
+        "parallel_center_spacing_mil": [
+          50.0,
+          100.0
+        ],
+        "widths_mil": [
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ],
+        "antipad_exclusions_mil": [
+          0,
+          50
+        ],
+        "reference_coverage": {
+          "samples_per_leg": [
+            225,
+            225
+          ],
+          "step_mil": 2,
+          "terminal_antipad_exclusions_mil": [
+            0,
+            50
+          ]
+        }
+      }
+    }
+  },
+  "cloud": {
+    "vendor": "DeepSeek",
+    "model_requested": "deepseek-v4.1-flash",
+    "model_returned": "deepseek-v4.1-flash",
+    "latency_ms": 96494.67,
+    "prompt_tokens": 7066,
+    "completion_tokens": 17473,
+    "total_tokens": 24539,
+    "estimated_cost_cny": 0.166229,
+    "attempts": [
+      {
+        "model": "deepseek-v4.1-flash",
+        "prompt_tokens": 7066,
+        "completion_tokens": 17473,
+        "total_tokens": 24539,
+        "estimated_cost_cny": 0.166229,
+        "finish_reason": "stop",
+        "truncated": false
+      }
+    ],
+    "validation_errors": [],
+    "truncated_attempts": 0,
+    "correction_requests": 0,
+    "subgraph_pruning": {
+      "full_component_count": 73,
+      "pruned_component_count": 67,
+      "full_net_count": 41,
+      "pruned_net_count": 29,
+      "full_digest_bytes": 16478,
+      "pruned_digest_bytes": 12894,
+      "digest_reduction_pct": 21.75,
+      "omitted_basic_passive_count": 2,
+      "omitted_signal_net_count": 12,
+      "omitted_pin_count": 24
+    },
+    "request_input_bytes": 14121,
+    "model_fields": {
+      "rail_voltages": {
+        "GND": 0.0,
+        "VIN_RAW": 12.0,
+        "VIN_FUSED": 12.0,
+        "VIN_12V": 11.7,
+        "SYS_3V3": 3.3,
+        "AUX_1V8": 1.8,
+        "VDDA": 3.3,
+        "USB_VBUS": 5.0,
+        "USB_3V3": 3.3
+      },
+      "unknown_supply_nets": [],
+      "component_roles": {
+        "C1": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V输入高频滤波，按输入上界12.6V核算"
+        },
+        "C2": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V输入储能/滤波电容"
+        },
+        "C6": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V输入储能/滤波电容"
+        },
+        "C7": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V输入储能/滤波电容"
+        },
+        "C8": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V输入储能/滤波电容"
+        },
+        "C10": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3钽电容大容量输出储能，建议人工复核保留"
+        },
+        "C13": {
+          "role": "feedback_divider",
+          "max_voltage_v": 3.5,
+          "reason": "跨接SYS_3V3与DCDC_FB的反馈前馈电容"
+        },
+        "C16": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C20": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C21": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C22": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C23": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C29": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C30": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3扩展库去耦候选"
+        },
+        "C9": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3陶瓷输出储能，非基础库候选"
+        },
+        "C3": {
+          "role": "general_passive",
+          "max_voltage_v": 2.5,
+          "reason": "ADC分压节点滤波电容，ADC_IN按5.0V上界经1:1分压后约2.5V"
+        },
+        "C32": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "ADC_PA0输入滤波，受3.3V模拟域上界限制"
+        },
+        "C17": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "8MHz晶振负载电容，需人工复核负载匹配"
+        },
+        "C18": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "8MHz晶振负载电容，需人工复核负载匹配"
+        },
+        "C19": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "NRST复位滤波/延时电容，保护主控复位"
+        },
+        "C4": {
+          "role": "general_passive",
+          "max_voltage_v": 12.6,
+          "reason": "DCDC自举电容，跨BST-SW，按输入上界保守核算"
+        },
+        "R1": {
+          "role": "feedback_divider",
+          "max_voltage_v": 3.5,
+          "reason": "DCDC反馈上分压，连接SYS_3V3与DCDC_FB"
+        },
+        "R2": {
+          "role": "feedback_divider",
+          "max_voltage_v": 0.83,
+          "reason": "DCDC反馈下分压，FB节点按0.83V上界"
+        },
+        "R15": {
+          "role": "general_passive",
+          "max_voltage_v": 5.0,
+          "reason": "0.05%精密ADC分压上电阻，ADC_IN上界5.0V，建议人工复核保留"
+        },
+        "R16": {
+          "role": "general_passive",
+          "max_voltage_v": 2.5,
+          "reason": "ADC分压下电阻，节点最高约2.5V"
+        },
+        "R19": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "ADC输入串联保护电阻，受3.3V模拟域限制"
+        },
+        "R3": {
+          "role": "pull_up_down",
+          "max_voltage_v": 12.6,
+          "reason": "EN_3V3上拉分压，接VIN_12V，最高承受12.6V"
+        },
+        "R4": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "EN_3V3下拉分压，节点按3.5V上界"
+        },
+        "R7": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "NRST上拉，保护主控复位"
+        },
+        "R8": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "BOOT0下拉"
+        },
+        "R9": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "BOOT1/PB2下拉"
+        },
+        "R12": {
+          "role": "pull_up_down",
+          "max_voltage_v": 12.0,
+          "reason": "RS485 A失效安全偏置上拉，总线共模可能高于3.3V，人工复核"
+        },
+        "R13": {
+          "role": "pull_up_down",
+          "max_voltage_v": 12.0,
+          "reason": "RS485 B失效安全偏置下拉，总线共模可能高于3.3V，人工复核"
+        },
+        "R17": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "RS485 DE下拉，默认接收态"
+        },
+        "L1": {
+          "role": "general_passive",
+          "max_voltage_v": 12.6,
+          "reason": "DCDC功率电感，SW节点对输出按输入上界保守核算"
+        },
+        "L2": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "VDDA铁氧体滤波，隔离SYS_3V3模拟供电"
+        },
+        "Y1": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "8MHz晶振，与C17/C18构成振荡负载，需人工复核"
+        }
+      },
+      "feedback_dividers": [
+        {
+          "regulator_designator": "U1",
+          "vout_net": "SYS_3V3",
+          "fb_net": "DCDC_FB",
+          "target_vout_v": 3.3,
+          "r_top_designator": "R1",
+          "r_bot_designator": "R2"
+        }
+      ],
+      "run_basic_costdown": true,
+      "chip_swaps": [
+        {
+          "designator": "U1",
+          "target_lcsc_id": "C89358",
+          "target_vout_v": 3.3
+        }
+      ],
+      "explanation_zh": "供电推理：输入为12V级，VIN_RAW/VIN_FUSED按12.0V，经D1后VIN_12V约11.7V，声明上界12.6V；SYS_3V3=3.3V，AUX_1V8=1.8V，VDDA=3.3V，USB_VBUS=5.0V，USB_3V3=3.3V，GND=0。未发现缺可信上界的外部供电轨。基础库降本：run_basic_costdown置true；仅规划常规SYS去耦和输入滤波中可验证等价的扩展库阻容向基础库替换。C10钽电容、R15 0.05%精密分压、C17/C18晶振负载、C13反馈前馈、C19复位电容、RS485偏置/下拉及收发器相关敏感支路继续保留并人工复核，不自动换料。U1平替：计划U1→C89358(MT2492)，目标SYS_3V3=3.3V；其SOT-23-6与输入4.5–16V范围覆盖12V输入，但提供资料未给出Vref且需核对引脚/环路。现有R1=31.6k、R2=10k、C13=22pF为原U1反馈网络，按3.3V目标折算FB约0.793V；换料后必须由确定性引擎提取MT2492实际Vref，若不同则调整R1或R2并复算C13前馈与稳定性，未核验前不得写入。"
+    },
+    "rule_adjustments": {
+      "rail_voltages": {
+        "VIN_12V": 12.0,
+        "EN_3V3": 3.3
+      },
+      "component_roles": {
+        "C11": {
+          "role": "decoupling",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['SYS_3V3', 'GND']"
+        },
+        "C12": {
+          "role": "decoupling",
+          "max_voltage_v": 1.8,
+          "reason": "Connected to nets ['AUX_1V8', 'GND']"
+        },
+        "C14": {
+          "role": "decoupling",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['VDDA', 'GND']"
+        },
+        "C24": {
+          "role": "decoupling",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['USB_3V3', 'GND']"
+        },
+        "C25": {
+          "role": "decoupling",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['SYS_3V3', 'GND']"
+        },
+        "C26": {
+          "role": "decoupling",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['USB_VBUS', 'GND']"
+        },
+        "C27": {
+          "role": "decoupling",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['USB_3V3', 'GND']"
+        },
+        "C28": {
+          "role": "decoupling",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['USB_3V3', 'GND']"
+        },
+        "C31": {
+          "role": "decoupling",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['VDDA', 'GND']"
+        },
+        "D1": {
+          "role": "active_ic",
+          "max_voltage_v": 12.0,
+          "reason": "Connected to nets ['VIN_12V', 'VIN_FUSED']"
+        },
+        "D2": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['USB_DP', 'GND', 'USB_DM', 'USB_DM', 'USB_VBUS', 'USB_DP']"
+        },
+        "F1": {
+          "role": "active_ic",
+          "max_voltage_v": 5.0,
+          "reason": "Connected to nets ['VIN_RAW', 'VIN_FUSED']"
+        },
+        "J1": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['VIN_RAW', 'GND']"
+        },
+        "J2": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['GND', 'USB_VBUS', 'USB_CC1', 'USB_DM', 'USB_DP', 'USB_DM', 'USB_DP', 'USB_CC2', 'USB_VBUS', 'GND', 'GND', 'GND', 'GND', 'GND']"
+        },
+        "J3": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['SYS_3V3', 'SWDIO', 'SWCLK', 'GND']"
+        },
+        "J4": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['SYS_3V3', 'BOOT0', 'GND']"
+        },
+        "J5": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['RS485_A', 'RS485_B', 'GND']"
+        },
+        "J6": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['CANL', 'CANH', 'GND']"
+        },
+        "J7": {
+          "role": "active_ic",
+          "max_voltage_v": 1.8,
+          "reason": "Connected to nets ['ADC_IN', 'GND', 'AUX_1V8']"
+        },
+        "J8": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['NRST', 'GND']"
+        },
+        "R11": {
+          "role": "pull_up_down",
+          "max_voltage_v": 5.0,
+          "reason": "Connected to nets ['RS485_B', 'RS485_A']"
+        },
+        "R14": {
+          "role": "pull_up_down",
+          "max_voltage_v": 5.0,
+          "reason": "Connected to nets ['CANH', 'CANL']"
+        },
+        "R19": {
+          "role": "general_passive",
+          "max_voltage_v": 5.0,
+          "reason": "ADC输入串联保护电阻，受3.3V模拟域限制"
+        },
+        "R5": {
+          "role": "pull_up_down",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['GND', 'USB_CC1']"
+        },
+        "R6": {
+          "role": "pull_up_down",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['GND', 'USB_CC2']"
+        },
+        "SHEET1": {
+          "role": "active_ic",
+          "max_voltage_v": 5.0,
+          "reason": "Connected to nets []"
+        },
+        "U1": {
+          "role": "active_ic",
+          "max_voltage_v": 12.0,
+          "reason": "Connected to nets ['SW_BST', 'GND', 'DCDC_FB', 'EN_3V3', 'VIN_12V', 'DCDC_SW']"
+        },
+        "U2": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['AUX_1V8', 'SYS_3V3', 'GND', 'SYS_3V3']"
+        },
+        "U3": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['SYS_3V3', 'OSC_IN', 'OSC_OUT', 'NRST', 'GND', 'VDDA', 'ADC_PA0', 'RS485_TX', 'RS485_RX', 'RS485_DE', 'BOOT1_PB2', 'GND', 'SYS_3V3', 'USART1_TX', 'USART1_RX', 'CAN_RX', 'CAN_TX', 'SWDIO', 'GND', 'SYS_3V3', 'SWCLK', 'BOOT0', 'GND', 'SYS_3V3']"
+        },
+        "U4": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['GND', 'CH340_TX', 'CH340_RX', 'USB_3V3', 'USB_DP', 'USB_DM', 'GND', 'USB_3V3']"
+        },
+        "U5": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['USB_3V3', 'CH340_RX', 'CH340_TX', 'GND', 'GND', 'USART1_RX', 'USART1_TX', 'SYS_3V3']"
+        },
+        "U6": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['USB_VBUS', 'GND', 'USB_VBUS', 'USB_3V3']"
+        },
+        "U7": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['RS485_RX', 'RS485_DE', 'RS485_DE', 'RS485_TX', 'GND', 'RS485_A', 'RS485_B', 'SYS_3V3']"
+        },
+        "U8": {
+          "role": "active_ic",
+          "max_voltage_v": 3.3,
+          "reason": "Connected to nets ['CAN_TX', 'GND', 'SYS_3V3', 'CAN_RX', 'CANL', 'CANH']"
+        },
+        "U9": {
+          "role": "active_ic",
+          "max_voltage_v": 0.0,
+          "reason": "Connected to nets ['ADC_BUF', 'GND', 'ADC_DIV', 'ADC_BUF', 'VDDA']"
+        }
+      }
+    }
+  },
+  "first_apply": {
+    "summary": {
+      "status": "rolled_back",
+      "written": 0,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          4
+        ],
+        "pcb_ratline_count": [
+          0,
+          2
+        ]
+      }
+    },
+    "failure": {
+      "failure_stage": "after_save",
+      "message": "出现新的 ERC/PCB DRC 项、飞线增加或重开门禁不一致（飞线: 0->2）",
+      "differences": {
+        "sch_errors": {
+          "added": [],
+          "removed": []
+        },
+        "sch_warnings": {
+          "added": [],
+          "removed": []
+        },
+        "pcb_violations": {
+          "added": [
+            {
+              "ruleName": "Common",
+              "errorType": "No Connection",
+              "layerIds": [
+                1
+              ],
+              "position": {
+                "x": 785.2379999999999,
+                "y": 1507.404
+              },
+              "obj1": "4cf71bd48d3610c0e10",
+              "obj1Type": "SMD Pad",
+              "explanation": "Common",
+              "globalIndex": "err0",
+              "board": "5f525406586e4553",
+              "boardName": "PCB1",
+              "pad_identity": [
+                "U1",
+                "3",
+                "DCDC_FB"
+              ]
+            },
+            {
+              "ruleName": "Common",
+              "errorType": "No Connection",
+              "layerIds": [
+                1
+              ],
+              "position": {
+                "x": 860,
+                "y": 1500
+              },
+              "obj1": "249f3f6bc5bb97bd",
+              "obj1Type": "Track",
+              "explanation": "Common",
+              "globalIndex": "err1",
+              "board": "5f525406586e4553",
+              "boardName": "PCB1"
+            },
+            {
+              "ruleName": "Common",
+              "errorType": "No Connection",
+              "layerIds": [
+                1
+              ],
+              "position": {
+                "x": 694.7579999999999,
+                "y": 1470.0040000000001
+              },
+              "obj1": "4cf71bd48d3610c0e8",
+              "obj1Type": "SMD Pad",
+              "explanation": "Common",
+              "globalIndex": "err2",
+              "board": "5f525406586e4553",
+              "boardName": "PCB1",
+              "pad_identity": [
+                "U1",
+                "5",
+                "VIN_12V"
+              ]
+            },
+            {
+              "ruleName": "Common",
+              "errorType": "No Connection",
+              "layerIds": [
+                1
+              ],
+              "position": {
+                "x": 652.5,
+                "y": 1480
+              },
+              "obj1": "237247e4164e40e1",
+              "obj1Type": "Track",
+              "explanation": "Common",
+              "globalIndex": "err3",
+              "board": "5f525406586e4553",
+              "boardName": "PCB1"
+            }
+          ],
+          "removed": []
+        },
+        "ratlines_by_board": [
+          {
+            "board": "5f525406586e4553",
+            "before": 0,
+            "after": 2
+          }
+        ],
+        "counts": {
+          "pcb_violation_count": [
+            0,
+            4
+          ],
+          "pcb_ratline_count": [
+            0,
+            2
+          ]
+        }
+      }
+    },
+    "restored_manifest_sha256": {
+      "case9_4layer_stm32_dual_bus_node.eprj3": "2e8f51ed630e702b046a529fa1075adcaf0ccae41c60ae416068cd1048465c0a",
+      "pcb/PCB1.epcb2": "5e9d42f9ab500c5b2865f4174155a9725b751b5b75daca99bb401c2d9e04771d",
+      "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+      "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+      "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+      "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+    }
+  },
+  "replayed_plan": {
+    "project_sha256": "06332aa732333520e8977334da6bcdb92d3e1054e1e0978e4c65bfa15eacee4f",
+    "plan_sha256": "c98368d6ddc2e35d76316a36b483458977659ef29e06e85143f1367139e0eafb",
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_12V": 12.6,
+      "SYS_3V3": 3.5,
+      "AUX_1V8": 1.85,
+      "USB_3V3": 3.45,
+      "EN_3V3": 3.5,
+      "VIN_RAW": 12.6,
+      "VIN_FUSED": 12.6,
+      "VDDA": 3.5,
+      "USB_VBUS": 5.25,
+      "ADC_IN": 5.0,
+      "DCDC_FB": 0.83
+    },
+    "sensitive_capacitors": {
+      "C9": {
+        "review_required": true,
+        "sensitive_role": "regulator_output_bulk",
+        "anchors": [
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        }
+      },
+      "C10": {
+        "review_required": true,
+        "sensitive_role": "regulator_output_bulk",
+        "anchors": [
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        }
+      },
+      "C13": {
+        "review_required": true,
+        "sensitive_role": "feedback_feedforward",
+        "anchors": [
+          "U1.3 (FB)",
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "核对原厂前馈容值、公差、介质与闭环补偿要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "DCDC_FB"
+        }
+      },
+      "C17": {
+        "review_required": true,
+        "sensitive_role": "crystal_load",
+        "anchors": [
+          "Y1.1"
+        ],
+        "review_conditions": "核对晶体负载容值、公差和板级寄生参数。",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "pin_nets": {
+          "1": "OSC_IN",
+          "2": "GND"
+        }
+      },
+      "C18": {
+        "review_required": true,
+        "sensitive_role": "crystal_load",
+        "anchors": [
+          "Y1.3"
+        ],
+        "review_conditions": "核对晶体负载容值、公差和板级寄生参数。",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "pin_nets": {
+          "1": "OSC_OUT",
+          "2": "GND"
+        }
+      },
+      "C19": {
+        "review_required": true,
+        "sensitive_role": "startup_reset_rc",
+        "anchors": [
+          "U3.7 (NRST)"
+        ],
+        "review_conditions": "核对启动和复位时序、容差及实际充放电时间。",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "pin_nets": {
+          "1": "NRST",
+          "2": "GND"
+        }
+      }
+    },
+    "intercepted_risks": [
+      {
+        "designator": "SHEET1",
+        "code": "DESIGNATOR_UNVERIFIED",
+        "severity": "HIGH",
+        "message": "位号跨器件重复，无法唯一归属网络及 PCB。",
+        "recommendation": "重编位号后再试。"
+      },
+      {
+        "designator": "C9",
+        "code": "DIELECTRIC_DOWNGRADE_BLOCKED",
+        "severity": "HIGH",
+        "message": "电容温区降级：X7R 上限 125 °C，X5R 上限 85 °C。更高额定耐压不能补偿温区缩小。",
+        "recommendation": "保留原料，或人工核对同封装、同介质及相同精度等级的替代料。"
+      },
+      {
+        "designator": "C10",
+        "code": "POLARIZED_CAP_PROTECTED",
+        "severity": "HIGH",
+        "message": "保留有极性电容，自动更换介质可能改变 ESR 与环路稳定性。",
+        "recommendation": "人工核对极性、焊盘、纹波电流及稳压器 ESR 要求。"
+      },
+      {
+        "designator": "R15",
+        "code": "TOLERANCE_DOWNGRADE_BLOCKED",
+        "severity": "HIGH",
+        "message": "原电阻精度 ±0.05%，候选精度未知或更宽。",
+        "recommendation": "保留原料或选用相同或更高精度的电阻。"
+      },
+      {
+        "designator": "C3",
+        "code": "DIELECTRIC_DOWNGRADE_BLOCKED",
+        "severity": "HIGH",
+        "message": "电容介质防降级: 原件为 C0G 一类介质，候选为 X7R。环路补偿与高频精度要求保留 C0G/NP0。",
+        "recommendation": "保留原料，或人工核对同封装、同介质及相同精度等级的替代料。"
+      },
+      {
+        "designator": "C32",
+        "code": "DERATING_UNAVAILABLE",
+        "severity": "HIGH",
+        "message": "C32 (4.7nF, 0603) 位于 3.5V 供电轨，安全降额要求额定耐压 >= 6.5V，但立创 SMT 基础库无同封装合规物料。",
+        "recommendation": "已拦截盲目降级替换，保留高耐压配置或建议将封装升级至 0805/1206 后选用 >= 6.5V 电容。"
+      }
+    ],
+    "groups": [
+      {
+        "id": "chip-U1",
+        "kind": "chip_swap_bundle",
+        "designators": [
+          "U1",
+          "R1",
+          "R2"
+        ]
+      },
+      {
+        "id": "basic-C1",
+        "kind": "basic_costdown",
+        "designators": [
+          "C1"
+        ]
+      },
+      {
+        "id": "basic-C13",
+        "kind": "basic_costdown",
+        "designators": [
+          "C13"
+        ]
+      },
+      {
+        "id": "basic-C16",
+        "kind": "basic_costdown",
+        "designators": [
+          "C16"
+        ]
+      },
+      {
+        "id": "basic-C20",
+        "kind": "basic_costdown",
+        "designators": [
+          "C20"
+        ]
+      },
+      {
+        "id": "basic-C21",
+        "kind": "basic_costdown",
+        "designators": [
+          "C21"
+        ]
+      },
+      {
+        "id": "basic-C22",
+        "kind": "basic_costdown",
+        "designators": [
+          "C22"
+        ]
+      },
+      {
+        "id": "basic-C23",
+        "kind": "basic_costdown",
+        "designators": [
+          "C23"
+        ]
+      },
+      {
+        "id": "basic-C29",
+        "kind": "basic_costdown",
+        "designators": [
+          "C29"
+        ]
+      },
+      {
+        "id": "basic-C30",
+        "kind": "basic_costdown",
+        "designators": [
+          "C30"
+        ]
+      }
+    ]
+  },
+  "joint_apply": {
+    "summary": {
+      "status": "committed",
+      "written": 11,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      }
+    },
+    "smt_savings": {
+      "replaced_component_instances": 9,
+      "eliminated_extended_sku_types": 4,
+      "introduced_extended_sku_types": 1,
+      "net_eliminated_extended_sku_types": 3,
+      "estimated_saved_feeder_fee_cny": 60.0,
+      "eliminated_skus": [
+        "C25967",
+        "C3015156",
+        "C466768",
+        "C49375221"
+      ],
+      "introduced_skus": [
+        "C89358"
+      ]
+    },
+    "readback": {
+      "U1": "C89358",
+      "R1": "C23231",
+      "R2": "C22809",
+      "C1": "C14663",
+      "C16": "C15849",
+      "C20": "C14663",
+      "C21": "C14663",
+      "C22": "C14663",
+      "C23": "C15849",
+      "C29": "C14663",
+      "C30": "C15849"
+    },
+    "copper": {
+      "plane_geometry_equal": true,
+      "placements": {
+        "U1": {
+          "before": [
+            740,
+            1470,
+            0,
+            1
+          ],
+          "after": [
+            740,
+            1470,
+            90,
+            1
+          ]
+        }
+      },
+      "pad_nets": 257,
+      "traces": 369,
+      "vias": 122
+    },
+    "nominal_vout_v": 3.32,
+    "vout_error_pct": 0.60606060606061,
+    "verified_actions": [
+      {
+        "designator": "U1",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "primitive_id": "a6d9ff8d3d64e751",
+        "old_supplier_part": "C49375221",
+        "old_part_class": "Extended Part",
+        "old_value": "MSEUP3458VIR1",
+        "old_voltage": "",
+        "new_supplier_part": "C89358",
+        "new_part_class": "Extended Part",
+        "new_value": "MT2492",
+        "new_voltage": "",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "MT2492",
+        "rail_voltage_v": 0.0,
+        "role": "regulator_chip_swap",
+        "reason": "同封装 (SOT-23-6) 芯片国产平替",
+        "pin_nets": {
+          "1": "SW_BST",
+          "2": "GND",
+          "3": "DCDC_FB",
+          "4": "EN_3V3",
+          "5": "VIN_12V",
+          "6": "DCDC_SW"
+        },
+        "align_pcb_pads": true,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "R1",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "primitive_id": "1ff50a7c3385f186",
+        "old_supplier_part": "C25967",
+        "old_part_class": "Extended Part",
+        "old_value": "31.6kΩ",
+        "old_voltage": "",
+        "new_supplier_part": "C23231",
+        "new_part_class": "Basic Part",
+        "new_value": "68kΩ",
+        "new_voltage": "",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "0603WAF6802T5E",
+        "rail_voltage_v": 3.3,
+        "role": "feedback_divider",
+        "reason": "随 U1 平替 (Vref=0.6V) 联动重算分压：31.6kΩ → 68k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=2.72 V，P=0.0001088 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。",
+        "pin_nets": {
+          "2": "DCDC_FB",
+          "1": "SYS_3V3"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "R2",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "primitive_id": "d68111746139badd",
+        "old_supplier_part": "C25804",
+        "old_part_class": "Basic Part",
+        "old_value": "10kΩ",
+        "old_voltage": "",
+        "new_supplier_part": "C22809",
+        "new_part_class": "Basic Part",
+        "new_value": "15kΩ",
+        "new_voltage": "",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "0603WAF1502T5E",
+        "rail_voltage_v": 3.3,
+        "role": "feedback_divider",
+        "reason": "随 U1 平替 (Vref=0.6V) 联动重算分压：10kΩ → 15k (±1%)，Vout=3.32V (误差 0.6061%)。稳态 ΔV=0.6 V，P=2.4e-05 W，满足额定功率 0.1 W 的 50% 和最大工作电压 75 V 的 80%。",
+        "pin_nets": {
+          "2": "GND",
+          "1": "DCDC_FB"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C1",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "primitive_id": "3c7cf71f7656f10e",
+        "old_supplier_part": "C466768",
+        "old_part_class": "Extended Part",
+        "old_value": "100nF",
+        "old_voltage": "25V",
+        "new_supplier_part": "C14663",
+        "new_part_class": "Basic Part",
+        "new_value": "100nF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CC0603KRX7R9BB104",
+        "rail_voltage_v": 12.6,
+        "role": "hv_input_filter",
+        "reason": "识别所在电源轨 12.6V (要求耐压 >= 22.68V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "VIN_12V",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C16",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "primitive_id": "8e81080ebf41e632",
+        "old_supplier_part": "C3015156",
+        "old_part_class": "Extended Part",
+        "old_value": "1uF",
+        "old_voltage": "16V",
+        "new_supplier_part": "C15849",
+        "new_part_class": "Basic Part",
+        "new_value": "1uF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CL10A105KB8NNNC",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C20",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "primitive_id": "7cf83e86909ffca3",
+        "old_supplier_part": "C466768",
+        "old_part_class": "Extended Part",
+        "old_value": "100nF",
+        "old_voltage": "25V",
+        "new_supplier_part": "C14663",
+        "new_part_class": "Basic Part",
+        "new_value": "100nF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CC0603KRX7R9BB104",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C21",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "primitive_id": "3e5b99b716181c1f",
+        "old_supplier_part": "C466768",
+        "old_part_class": "Extended Part",
+        "old_value": "100nF",
+        "old_voltage": "25V",
+        "new_supplier_part": "C14663",
+        "new_part_class": "Basic Part",
+        "new_value": "100nF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CC0603KRX7R9BB104",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C22",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "primitive_id": "cd62469fc15e6560",
+        "old_supplier_part": "C466768",
+        "old_part_class": "Extended Part",
+        "old_value": "100nF",
+        "old_voltage": "25V",
+        "new_supplier_part": "C14663",
+        "new_part_class": "Basic Part",
+        "new_value": "100nF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CC0603KRX7R9BB104",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C23",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "primitive_id": "68acdec5cc2c378b",
+        "old_supplier_part": "C3015156",
+        "old_part_class": "Extended Part",
+        "old_value": "1uF",
+        "old_voltage": "16V",
+        "new_supplier_part": "C15849",
+        "new_part_class": "Basic Part",
+        "new_value": "1uF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CL10A105KB8NNNC",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C29",
+        "schematic_name": "Schematic1",
+        "page_name": "03_Bus_Analog",
+        "primitive_id": "a827c94761ec4e7c",
+        "old_supplier_part": "C466768",
+        "old_part_class": "Extended Part",
+        "old_value": "100nF",
+        "old_voltage": "25V",
+        "new_supplier_part": "C14663",
+        "new_part_class": "Basic Part",
+        "new_value": "100nF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CC0603KRX7R9BB104",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      },
+      {
+        "designator": "C30",
+        "schematic_name": "Schematic1",
+        "page_name": "03_Bus_Analog",
+        "primitive_id": "48f1183f3cfa07a4",
+        "old_supplier_part": "C3015156",
+        "old_part_class": "Extended Part",
+        "old_value": "1uF",
+        "old_voltage": "16V",
+        "new_supplier_part": "C15849",
+        "new_part_class": "Basic Part",
+        "new_value": "1uF",
+        "new_voltage": "50V",
+        "new_library_uuid": "0819f05c4eef4c71ace90d822a990e87",
+        "new_device_name": "CL10A105KB8NNNC",
+        "rail_voltage_v": 3.5,
+        "role": "decoupling",
+        "reason": "识别所在电源轨 3.5V (要求耐压 >= 6.5V)，匹配同封装 50V 嘉立创基础库",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        },
+        "align_pcb_pads": false,
+        "review_required": false,
+        "sensitive_role": "",
+        "review_evidence": {}
+      }
+    ],
+    "dfm": {
+      "board_mm": [
+        69.99986,
+        49.9999
+      ],
+      "copper_to_edge_mm": 0.6094471482314917,
+      "mask_web_mm": 0.11896500000000093,
+      "silk_to_mask_mm": 0.20319999999999783,
+      "min_drawn_text_height_mm": 1.1353799999999978,
+      "min_drill_mm": 0.3048,
+      "routing": {
+        "trace_count": 369,
+        "vias": 122,
+        "standard_45": 169,
+        "right_angles": 0,
+        "acute_angles": 0,
+        "other_angles": 0,
+        "short_reversals": 0,
+        "branch_junctions": 10,
+        "pad_or_via_junctions": 10,
+        "acute_junction_pairs": 0,
+        "min_track_width_mil": 6,
+        "checked_inter_net_track_clearance_mil": 6,
+        "min_segment_mil": 5.0
+      },
+      "pours": [
+        {
+          "layer": 15,
+          "net": "GND",
+          "islands": false,
+          "positiveRegions": 1
+        },
+        {
+          "layer": 16,
+          "net": "SYS_3V3",
+          "islands": false,
+          "positiveRegions": 1
+        }
+      ],
+      "format_files": 5,
+      "format_errors": 0,
+      "stack": [
+        1,
+        15,
+        16,
+        2
+      ],
+      "materials": [
+        {
+          "layer_id": 1,
+          "thickness_mm": 0.035,
+          "material": null
+        },
+        {
+          "layer_id": 361,
+          "thickness_mm": 0.0994,
+          "material": "3313"
+        },
+        {
+          "layer_id": 15,
+          "thickness_mm": 0.0152,
+          "material": null
+        },
+        {
+          "layer_id": 362,
+          "thickness_mm": 1.265,
+          "material": "FR4"
+        },
+        {
+          "layer_id": 16,
+          "thickness_mm": 0.0152,
+          "material": null
+        },
+        {
+          "layer_id": 363,
+          "thickness_mm": 0.0994,
+          "material": "3313"
+        },
+        {
+          "layer_id": 2,
+          "thickness_mm": 0.035,
+          "material": null
+        }
+      ],
+      "gate_counts": {
+        "sch_error_count": 0,
+        "sch_warn_count": 396,
+        "pcb_violation_count": 0,
+        "pcb_ratline_count": 0
+      },
+      "pairs": {
+        "USB": {
+          "layer": 1,
+          "reference": "Inner1 GND",
+          "lengths_mil": [
+            286.068542494924,
+            286.068542494924
+          ],
+          "mismatch_mil": 0.0,
+          "min_edge_gap_mil": 13.599999999999909,
+          "parallel_center_spacing_mil": [
+            19.59999999999991,
+            74.80000000000018
+          ],
+          "widths_mil": [
+            [
+              6,
+              8
+            ],
+            [
+              6,
+              8
+            ]
+          ],
+          "antipad_exclusions_mil": [
+            0,
+            0
+          ],
+          "reference_coverage": {
+            "samples_per_leg": [
+              435,
+              435
+            ],
+            "step_mil": 2,
+            "terminal_antipad_exclusions_mil": [
+              0,
+              0
+            ]
+          }
+        },
+        "CAN": {
+          "layer": 1,
+          "reference": "Inner1 GND",
+          "lengths_mil": [
+            307.9553390593273,
+            307.9553390593273
+          ],
+          "mismatch_mil": 0.0,
+          "min_edge_gap_mil": 42.0,
+          "parallel_center_spacing_mil": [
+            50.0,
+            100.0
+          ],
+          "widths_mil": [
+            [
+              8
+            ],
+            [
+              8
+            ]
+          ],
+          "antipad_exclusions_mil": [
+            0,
+            50
+          ],
+          "reference_coverage": {
+            "samples_per_leg": [
+              390,
+              390
+            ],
+            "step_mil": 2,
+            "terminal_antipad_exclusions_mil": [
+              0,
+              50
+            ]
+          }
+        },
+        "RS485": {
+          "layer": 1,
+          "reference": "Inner1 GND",
+          "lengths_mil": [
+            197.9553390593273,
+            197.9553390593273
+          ],
+          "mismatch_mil": 0.0,
+          "min_edge_gap_mil": 42.0,
+          "parallel_center_spacing_mil": [
+            50.0,
+            100.0
+          ],
+          "widths_mil": [
+            [
+              8
+            ],
+            [
+              8
+            ]
+          ],
+          "antipad_exclusions_mil": [
+            0,
+            50
+          ],
+          "reference_coverage": {
+            "samples_per_leg": [
+              225,
+              225
+            ],
+            "step_mil": 2,
+            "terminal_antipad_exclusions_mil": [
+              0,
+              50
+            ]
+          }
+        }
+      }
+    },
+    "csv_sha256": "b1b031b5bd9695f65fe3f0641d40458a2f5c3b28e05f917d26299bcc59df1fe4",
+    "csv_reexport_byte_equal": true
+  },
+  "sku_only": {
+    "acknowledgement_required_code": "SKU_BUNDLE_REVIEW_REQUIRED",
+    "rejection_wrote_zero": true,
+    "summary": {
+      "status": "committed",
+      "written": 8,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      }
+    },
+    "smt_savings": {
+      "replaced_component_instances": 8,
+      "eliminated_extended_sku_types": 2,
+      "introduced_extended_sku_types": 0,
+      "net_eliminated_extended_sku_types": 2,
+      "estimated_saved_feeder_fee_cny": 40.0,
+      "eliminated_skus": [
+        "C3015156",
+        "C466768"
+      ],
+      "introduced_skus": []
+    },
+    "scan": {
+      "C91701_rejected_without_review": true,
+      "before": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+        "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+        "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+        "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+        "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      },
+      "approved_skus": [
+        "C466768",
+        "C3015156"
+      ],
+      "after": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "eeda4e5d14909f037c80c2833a933d9cdd598915506361934262e365fd6f2b67",
+        "pcb/PCB1.epcb2": "9c03bd218850de7a5157b89d89277e78cce9ce5736507ecc71d10b5d174f869a",
+        "sch/Schematic1/01_Power.esch2": "d9c2a223a7a692f354034a1e5fe723f969186888308f8f5424a257c731de7711",
+        "sch/Schematic1/02_MCU_USB.esch2": "5bd2c9936850244d2307e32a3e4b5e3aecfa7c6bc47ef77241450fdb40e126a5",
+        "sch/Schematic1/03_Bus_Analog.esch2": "e02525cac1536b061f2a87491c5df28663a2a3de7863355d09e149ff9684705e",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      }
+    }
+  },
+  "unknown_upper_bound": {
+    "groups": 0,
+    "writes": 0,
+    "hashes": {
+      "before": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+        "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+        "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+        "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+        "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      },
+      "after": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+        "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+        "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+        "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+        "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      }
+    },
+    "risks": [
+      {
+        "designator": "SHEET1",
+        "code": "DESIGNATOR_UNVERIFIED",
+        "severity": "HIGH",
+        "message": "位号跨器件重复，无法唯一归属网络及 PCB。",
+        "recommendation": "重编位号后再试。"
+      },
+      {
+        "designator": "U1",
+        "code": "PIN_LIMIT_MISSING",
+        "severity": "HIGH",
+        "message": "VIN 缺少可信额定值或网络供电上界。",
+        "recommendation": "补充手册及供电规格。"
+      }
+    ]
+  },
+  "fault_injection": {
+    "failure": {
+      "failure_stage": "after_reopen",
+      "message": "整板 BOM 出现缺失、额外或错误改动",
+      "differences": {
+        "bom": [
+          {
+            "schematic_name": "Schematic1",
+            "page_name": "01_Power",
+            "designator": "U1",
+            "expected_lcsc": "C89358",
+            "readback_lcsc": "C88474"
+          }
+        ]
+      }
+    },
+    "summary": {
+      "status": "rolled_back",
+      "written": 0,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      }
+    },
+    "hashes": {
+      "post_write_before_rollback": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "c55cb5e0c6da9e42acdfb32b21bba2ef66ee14f5998f545049910fa8902de8c8",
+        "pcb/PCB1.epcb2": "23b3a20148f75b6a409435ef2af24e4027d4390c4adc36c84ecb01bbbb5287a3",
+        "sch/Schematic1/01_Power.esch2": "8a6cd904e134d94f9986f29811669d42740004ebc648f87ca0c41cffcf1bfd33",
+        "sch/Schematic1/02_MCU_USB.esch2": "8f1ba13c8a9b8ab54f59a7c86c6123cf9daade121ec67fb15d5aab1c61f59618",
+        "sch/Schematic1/03_Bus_Analog.esch2": "2d009ced40d47d44e247f97b747afab8b2765c218f07e621eaed8757540fbfcc",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      },
+      "actual": {
+        "designator": "U1",
+        "page": "01_Power",
+        "sku": "C89358"
+      },
+      "injected": "C88474",
+      "before": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+        "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+        "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+        "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+        "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      },
+      "restored": {
+        "case9_4layer_stm32_dual_bus_node.eprj3": "92461d9e2a5a1bd8dc0774894808cb6f8f43a4fbdb38c628faea2030707a4990",
+        "pcb/PCB1.epcb2": "0df6b322fd63bbf8dec0f473bdaaa7a9b186f77d4d61c275b0d1eb20ba3d3123",
+        "sch/Schematic1/01_Power.esch2": "3e601998c6baf700cb250157c4ee3c2c852665119aa318a3daf28d367db39bba",
+        "sch/Schematic1/02_MCU_USB.esch2": "be0577d2c7f23aa62ad9fcb20fd5f57831a050d187c8f3bfb504fe2279e0ec91",
+        "sch/Schematic1/03_Bus_Analog.esch2": "5d04470eda80e4451c237823e624dd834c420dbdab57a6ffaf978c8cf74ee308",
+        "sch/Schematic1/Schematic1.ecfg": "38e730a505980172b8b38de6fadb5e2c3eef303b20bdf03e240ed8ae0d09ed6e"
+      }
+    }
+  }
+}
