@@ -108,6 +108,9 @@ class ChipKnowledge:
     pin_functions: tuple[str, ...]
     pin_limits: tuple[ChipPinLimit, ...] = ()
     vref_v: float | None = None
+    vref_25c_v: tuple[float, float, float] | None = None
+    switching_hz: float | None = None
+    source: str = ""
 
 
 CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
@@ -116,7 +119,8 @@ CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
         "MT2492",
         ("BST", "GND", "FB", "EN", "VIN", "SW"),
         (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 17.0), ChipPinLimit("5", "VIN", 17.0, 16.0)),
-        vref_v=0.6,
+        vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=600_000,
+        source="Aerosemi MT2492 Rev1.0/V2.1 C89358 WJ202107 pp.2–3, TA=25°C, VIN 4.5–16 V (operating)",
     ),
     # MPS MP1584 datasheet p. 2: VIN operation 28 V, abs max 30 V.
     "C454188": ChipKnowledge(
@@ -136,7 +140,8 @@ CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
         "MSEUP3458VIR1",
         ("BST", "GND", "FB", "EN", "VIN", "SW"),
         (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 36.0), ChipPinLimit("5", "VIN", 36.0, 30.0)),
-        vref_v=0.8,
+        vref_v=0.8, vref_25c_v=(0.791, 0.807, 0.823), switching_hz=1_400_000,
+        source="MSKSEMI MSEUP3458VIR1 C49375221 PDF pp.3–4, TA=25°C, VIN 4–18 V (feedback test)",
     ),
 }
 

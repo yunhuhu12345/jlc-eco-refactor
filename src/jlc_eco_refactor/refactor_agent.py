@@ -25,6 +25,7 @@ from typing import Any
 
 from jlc_eco_refactor.eco_equivalence import Board, compare_schematic, violation_key
 from jlc_eco_refactor.electrical_guard import authorize, divider_target, voltage_span, arm_value, verify_write
+from jlc_eco_refactor.power_compatibility import BLOCK, attach_contacts, evaluate
 from jlc_eco_refactor.approval import (
     ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
 )
@@ -168,6 +169,7 @@ class RefactorReport:
     coverage: dict[str, list[str]] = field(default_factory=dict)
     explanation_zh: str = ""
     approval_plan: dict[str, Any] | None = None
+    power_compatibility: dict[str, Any] = field(default_factory=dict)
     rail_evidence: dict[str, dict[str, Any]] = field(default_factory=dict)
     export_failed: bool = False
     gate_checkpoints: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -746,6 +748,10 @@ class EcoRefactorAgent:
                         target = CHIP_KNOWLEDGE.get(chip["target_lcsc_id"])
                         if target and (not old or old.vref_v != target.vref_v):
                             raise ValueError("INVALID_APPROVAL_PLAN：跨 Vref 平替不得缺少分压动作")
+                if frozen_selection.selection_sha256:
+                    frozen_bom = {tuple(k): tuple(v) for k, v in frozen["board_bom"]}
+                    if live_bom(live_info) != frozen_bom:
+                        raise ValueError("STALE_PROJECT_PLAN：实时整板 BOM 与选择单不一致")
                 for sku in frozen_selection.selected_skus:
                     instances = {key for key, part in live_bom(live_info).items() if part == (sku, "Extended Part")}
                     approved = {(a.schematic_name, a.page_name, a.designator) for a in planned
@@ -926,6 +932,11 @@ class EcoRefactorAgent:
             pcb_placement_checks: list[dict[str, Any]] = []
             pcb_rebuilt_pour_count = 0
 
+            def power_checks(library):
+                return {d["regulator"]: evaluate(model.components, planned, library, decision["rail_evidence"], d)
+                        for d in divider_logs}
+
+            power = {}
             if not dry_run and planned:
                 if not created_by_cli:
                     raise ValueError("工程已在编辑器打开。请关闭该工程或在副本上执行写入，以便失败时安全回滚。")
@@ -958,6 +969,10 @@ class EcoRefactorAgent:
                         auth.check(a.designator, a.new_supplier_part if a.role == "regulator_chip_swap" else None)
                 verify_write(model.components, planned, fresh, decision["rail_evidence"], divider_logs,
                              user_targets, dynamic=decision.get("_verified_dynamic"))
+                power = power_checks(fresh)
+                for ref, result in power.items():
+                    if result["status"] == BLOCK:
+                        raise ValueError(f"POWER_COMPATIBILITY_BLOCK {ref} {result['summary']}")
                 if snapshot.snapshot_dir is None:
                     snapshot.create()
                 if frozen_selection is not None and snapshot.before_digest != frozen_selection.plan["project_sha256"]:
@@ -1028,6 +1043,8 @@ class EcoRefactorAgent:
                             teardrop_baseline, saved_teardrops(model.pcb_files),
                             lambda row: json.dumps(row, sort_keys=True),
                         )
+                    for result in power.values():
+                        attach_contacts(result, checkpoints[failure_stage]["equivalence"], pcb_placement_checks)
                     verified = list(planned)
                     final_info = readback
                 except Exception as exc:
@@ -1122,6 +1139,10 @@ class EcoRefactorAgent:
                         raise ValueError(f"TARGET_LIBRARY_DRIFT：{action.designator} 官方库参数已变化")
                 entries = [_frozen_action(action, devices[action.new_supplier_part]) for action in planned]
                 groups = group_actions(entries, divider_logs, old_bom)
+                power = power_checks(devices)
+                for group in groups:
+                    if group["divider"]:
+                        group["power_compatibility"] = power[group["divider"]["regulator"]]
                 approval_plan = {
                     "scope_question": question, "explicit_output_targets": user_targets,
                     "declared_limits": declared_rail_limits(question, model.nets, rail_limits),
@@ -1152,7 +1173,7 @@ class EcoRefactorAgent:
                 rail_voltages=decision.get("rail_voltages") or {},
                 planned_actions=planned, verified_actions=verified, coverage=coverage,
                 intercepted_risks=risks,
-                divider_recalculations=divider_logs,
+                divider_recalculations=divider_logs, power_compatibility=power,
                 smt_savings=savings,
                 before_drc=before_drc,
                 after_drc=after_drc,
@@ -1966,6 +1987,7 @@ def diagnostic_sections(report: RefactorReport):
         **{label: snapshot["drc"].get(key) for label, key in GATE_FIELDS if "drc" in snapshot},
     } for stage, snapshot in report.gate_checkpoints.items()}
     return [
+        ("电源兼容性 · 一阶计算与实测边界", report.power_compatibility),
         ("分阶段门禁", stages),
         ("结构化失败明细", report.failure_diagnostic),
         ("原生泪滴变更（独立于核心铜区、走线及过孔）", report.teardrop_changes),

@@ -360,6 +360,12 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
         parts.append(_section("原扩展库 SKU 省费包",
                               table(("原料号", "已核验 / 总实例", "整包估算", "保护与复核", "审批"), rows)))
     for group in plan["approval_groups"]:
+        if power := group.get("power_compatibility"):
+            parts.append(_section("电源兼容性 · " + text(group["group_id"]),
+                                  "<ul>" + "".join(f"<li>{text(line)}</li>" for line in power["summary"])
+                                  + "</ul><pre>" + text(json.dumps(power["checks"], ensure_ascii=False, indent=2))
+                                  + "</pre><p>" + text(power["sources"]) + "</p>"))
+    for group in plan["approval_groups"]:
         group_id = group["group_id"]
         chip = group["kind"] == "chip_swap_bundle"
         label = "芯片平替原子组" if chip else "独立阻容换料"
