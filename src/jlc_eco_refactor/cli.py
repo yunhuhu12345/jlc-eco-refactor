@@ -157,6 +157,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if result["ok"] else 1
 
     if args.command == "inspect":
+        if args.out:
+            directory, _ = resolve_eprj3_dir(args.project)
+            validate_output_paths(directory, [Path(args.out)])
         agent = EcoRefactorAgent(bridge=bridge, router=LlmRouter())
         digest = agent.inspect_only(args.project)
         text = json.dumps(digest, ensure_ascii=False, indent=2)

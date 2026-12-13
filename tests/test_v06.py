@@ -97,6 +97,7 @@ class RailProof(unittest.TestCase):
         for vin in ("VIN_BUS", "VIN_12V"):
             with self.subTest(vin=vin):
                 cap, downstream = passive("C1", vin, value="100nF"), passive("C5", "SYS_3V3", value="100nF")
+                cap.raw_properties["Description"] = downstream.raw_properties["Description"] = "X7R"
                 regulator = ComponentNode("U2", "U2", "S", "P", supplier_part="C6186",
                                           manufacturer_part="AMS1117-3.3", pin_nets={"2": "SYS_3V3"})
                 model = SimpleNamespace(components=[cap, downstream, regulator],
@@ -106,7 +107,7 @@ class RailProof(unittest.TestCase):
                     decision = {"rail_voltages": {vin: 12}, "unknown_supply_nets": ["SYS_3V3"]}
                     qualify_rail_limits(model, decision, None, limits)
                     evidence = decision["rail_evidence"]
-                    actions, risks = self.plan([cap, downstream], decision, lambda *a, **k: [candidate("100nF")])
+                    actions, risks = self.plan([cap, downstream], decision, lambda *a, **k: [candidate("100nF", Description="X7R")])
                     self.assertEqual(evidence["SYS_3V3"]["source"], "regulator_output_verified")
                     self.assertEqual(evidence["GND"]["source"], "ground_reference")
                     self.assertEqual(evidence[vin]["nominal_hint_v"], 12.0 if vin.endswith("12V") else None)

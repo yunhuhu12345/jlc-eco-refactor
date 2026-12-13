@@ -259,6 +259,8 @@ def _extract_text(text: str, facts: DatasheetFacts) -> None:
                 values = re.search(rf"({_NUMBER})[\s|]+({_NUMBER})[\s|]+({_NUMBER})[\s|]*V\b", tail, re.I)
                 voltage = float(values[2]) if values else _voltage(tail)
                 if voltage is not None and 0.05 <= voltage <= 10:
+                    if facts.vref_v is not None and abs(facts.vref_v - voltage) > 1e-6:
+                        raise ValueError(f"VREF_CONFLICT: {facts.vref_v} vs {voltage}")
                     facts.vref_v = voltage
                     excerpt.append(heading)
     facts.summary_excerpt = "\n".join(dict.fromkeys(excerpt))[:MAX_EXCERPT_CHARS]
@@ -279,8 +281,9 @@ def extract_datasheet(
     )
     for field_name in ("reference voltage", "feedback voltage", "vref", "vref v", "vfb"):
         if (value := _voltage(fields.get(field_name))) is not None:
+            if facts.vref_v is not None and abs(facts.vref_v - value) > 1e-6:
+                raise ValueError("VREF_CONFLICT")
             facts.vref_v = value
-            break
     for field_name in ("voltage - supply", "input voltage range", "operating input voltage"):
         low, high = _voltage_range(str(fields.get(field_name) or ""))
         if low is not None and high is not None and 0 <= low <= high:

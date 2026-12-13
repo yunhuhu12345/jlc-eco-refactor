@@ -55,7 +55,7 @@ class V03Guards(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.check_part("capacitor", {key: value}, {}).code,
                                  "POLARIZED_CAP_PROTECTED")
-        self.assertTrue(self.check_part("capacitor", {"Description": "MLCC"}, {}).passed)
+        self.assertTrue(self.check_part("capacitor", {"Description": "MLCC X7R"}, {"Temperature Coefficient":"X7R"}).passed)
 
     def test_resistor_tolerance(self):
         for old, new in [("0.1%", "0.5%"), ("0.5%", "1%"), ("1%", "5%"), ("1%", "")]:

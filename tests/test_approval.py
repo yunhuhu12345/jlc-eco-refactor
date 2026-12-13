@@ -28,6 +28,7 @@ class ApprovalTests(unittest.TestCase):
         self.file = self.root / "approval.json"
         self.bridge, self.router = Mock(), Mock()
         self.bridge.open_project_session.return_value = ("session", True)
+        self.bridge.close_session.return_value = True
         self.bridge.validate_eprj3_sources.return_value = [{"file":"x.esch2","ok":True,"errors":0,"warnings":0}]
         self.agent = EcoRefactorAgent(self.bridge, self.router)
         self.before = self.info()
@@ -35,7 +36,7 @@ class ApprovalTests(unittest.TestCase):
         devices = {}
         for ref, part in (("C1", "C101"), ("C5", "C105")):
             devices[part] = {"name": ref+"-new", "uuid":ref+"-id", "libraryUuid":"library",
-                             "otherProperty":{"Supplier Part":part,"Value":"1uF",
+                             "otherProperty":{"Supplier Part":part, "Supplier Footprint":"0603", "Temperature Coefficient":"X7R","Value":"1uF",
                                               "JLCPCB Part Class":"Basic Part","Voltage Rating":"50V"}}
         self.bridge.refresh_planned_library_devices.side_effect = lambda _, ids: {part: devices[part] for part in ids}
         self.router.analyze_topology.return_value = ({"rail_voltages":{"PWR":5.0}}, {})
@@ -52,13 +53,13 @@ class ApprovalTests(unittest.TestCase):
         for ref, old in (("C1","C201"),("C5","C205")):
             part = change[1] if change and change[0] == ref else old
             parts.append({"schematicName":"S","pageName":"P","designator":ref,"primitiveId":ref,
-                          "properties":{"Supplier Part":part, "Value":"1uF",
+                          "properties":{"Supplier Part":part, "Supplier Footprint":"0603", "Temperature Coefficient":"X7R", "Value":"1uF",
                                         "JLCPCB Part Class":"Extended Part" if part == old else "Basic Part"}})
         return {"projectId":"fixture","components":parts,"nets":{"PWR":["C1.1","C5.1"],"GND":["C1.2","C5.2"]},
                 "drc":DrcSnapshot(0,0,[],0,[])}
 
     def freeze(self):
-        plan = self.agent.plan(self.board, use_offline_heuristic=True)
+        plan = self.agent.plan(self.board, use_offline_heuristic=True, rail_limits={"PWR":5})
         self.file.write_text(json.dumps(plan), encoding="utf-8")
         return plan
 

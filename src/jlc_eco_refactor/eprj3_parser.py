@@ -111,6 +111,7 @@ def parse_v3_log_stream(text: str) -> list[LogDocument]:
             doc_type = str(payload.get("docType") or payload.get("type") or "UNKNOWN")
             doc_uuid = str(payload.get("uuid") or payload.get("docUuid") or outer.get("id") or "")
             current_doc = LogDocument(doc_type=doc_type, doc_uuid=doc_uuid, header=payload)
+            tickets = {}
             documents.append(current_doc)
             deleted_current_doc = False
             continue
@@ -125,9 +126,9 @@ def parse_v3_log_stream(text: str) -> list[LogDocument]:
 
         rec_id = str(outer.get("id", rec_type))
         key = (rec_type, rec_id)
-        existing = current_doc.records.get(key)
-        if existing is not None and existing[0] > ticket:
+        if key in tickets and (tickets[key] > ticket or (tickets[key] == ticket and key not in current_doc.records)):
             continue
+        tickets[key] = ticket
 
         if inner is None or inner == "":
             current_doc.records.pop(key, None)
@@ -548,7 +549,12 @@ def prune_llm_topology_digest(
     rails = rail_limits or {}
     targets = {ref.upper() for ref in target_designators}
     sensitive = {ref.upper() for ref in sensitive_designators}
-    pins = {c.designator: set(c.pin_nets.values()) - {""} for c in model.components}
+    # A ref may span several schematic units. Keep every instance in the
+    # target neighbourhood and project each unit's pin names separately.
+    identity = {(c.schematic_name, c.page_name, c.primitive_id, c.designator): c for c in model.components}
+    pins = {}
+    for c in identity.values():
+        pins.setdefault(c.designator, set()).update(set(c.pin_nets.values()) - {""})
     key_nets = {net for net in digest["nets"] if _POWER_SIGNAL.search(net)} | set(rails)
     input_nets = {net for net in key_nets if _EXTERNAL_SUPPLY_NAME.search(net)}
     required, full_pins = set(), set()
@@ -594,13 +600,17 @@ def prune_llm_topology_digest(
             required.add(ref)
 
     kept_nets = key_nets | {net for ref in full_pins for net in pins[ref]}
-    by_ref = {c.designator: c for c in model.components}
+    from collections import defaultdict, deque
+    by_ref = defaultdict(deque)
+    for key in identity:
+        by_ref[key[-1]].append(key)
     components = []
     omitted_pins = 0
     for source in digest["components"]:
         ref = source["designator"]
         if ref not in required:
             continue
+        key = by_ref[ref].popleft()
         retained = {pin: net for pin, net in source["pins"].items() if net in kept_nets}
         omitted = len(source["pins"]) - len(retained)
         item = {key: value for key, value in source.items() if value not in ("", "UNSPECIFIED")}
@@ -609,7 +619,7 @@ def prune_llm_topology_digest(
             item["omitted_pin_count"] = omitted
         omitted_pins += omitted
         if re.fullmatch(r"(?:U|IC)\d+[A-Z]?", ref, re.I):
-            names = {pin: name for pin, name in by_ref[ref].pin_names.items()
+            names = {pin: name for pin, name in identity[key].pin_names.items()
                      if pin in retained and name != pin and
                      (ref in full_pins or _POWER_SIGNAL.search(name))}
             if names:

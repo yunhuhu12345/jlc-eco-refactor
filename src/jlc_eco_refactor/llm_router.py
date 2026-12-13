@@ -348,9 +348,8 @@ class LlmRouter:
                 vendor_label=vendor,
             )
 
-        repo_root = Path(__file__).resolve().parents[2]
-        self.log_dir = Path(log_dir).resolve() if log_dir else (repo_root / "benchmarks" / "logs")
-        self.log_dir.mkdir(parents=True, exist_ok=True)
+        self.log_dir = Path(log_dir).resolve() if log_dir else (Path.cwd() / ".jlc_backups" / "logs")
+
 
     def analyze_topology(
         self,
@@ -721,6 +720,7 @@ class LlmRouter:
         safe_vendor = re.sub(r"[^a-zA-Z0-9_-]+", "_", self.redact(str(record.get("vendor") or "vendor")))[:80]
         safe_model = re.sub(r"[^a-zA-Z0-9_.-]+", "_", self.redact(str(record.get("model_requested") or "model")))[:80]
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.log_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.log_dir / f"{ts}_{safe_vendor}_{safe_model}.json"
         payload = json.dumps(self._redact_data(record), ensure_ascii=False, indent=2)
         try:
@@ -761,8 +761,11 @@ def infer_vendor_from_model_name(model_name: str) -> str:
 def infer_net_voltage_from_name(net_name: str) -> float | None:
     """从网络命名中提取确定性电压下限锚点（如 `VIN_24V` -> 24.0, `VCC_3V3` -> 3.3, `VBUS` -> 5.0）."""
     u = net_name.strip().upper()
-    if u in ("GND", "AGND", "PGND", "DGND", "VSS", "0V"):
+    if u in ("GND", "AGND", "PGND", "DGND", "VSS", "0", "0V"):
         return 0.0
+    if u.startswith("-"):
+        positive = infer_net_voltage_from_name(u[1:])
+        return -positive if positive is not None else None
     if "USB_5V" in u:
         return 5.0
     # 匹配 3V3 / 1V8 / 12V0 等内嵌格式
@@ -820,13 +823,13 @@ def infer_topology_heuristically(topology_digest: dict[str, Any]) -> dict[str, A
                     r_top_des = r_comp["designator"]
                     vout_net = other_net
             if r_top_des and r_bot_des:
-                target_v = rail_voltages.get(vout_net) or infer_net_voltage_from_name(vout_net) or 3.3
+                target_v = rail_voltages.get(vout_net) or infer_net_voltage_from_name(vout_net)
                 feedback_dividers.append(
                     {
                         "regulator_designator": reg_des or (ics[0]["designator"] if ics else "U1"),
                         "vout_net": vout_net,
                         "fb_net": net_name,
-                        "target_vout_v": target_v,
+                        **({"target_vout_v": target_v} if target_v is not None else {}),
                         "r_top_designator": r_top_des,
                         "r_bot_designator": r_bot_des,
                     }

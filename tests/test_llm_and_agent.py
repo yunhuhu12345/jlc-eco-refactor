@@ -66,13 +66,13 @@ class TestLlmAndAgent(unittest.TestCase):
             footprint="SOT-23-6",
             pin_nets={"4": "ENABLE", "5": "VIN_12V"},
         )
-        for enable_v, expected_code in ((12.0, "PIN_ABS_MAX_EXCEEDED"), (3.3, None)):
+        for enable_v, expected_code in ((18.0, "PIN_ABS_MAX_EXCEEDED"), (12.0, None), (3.3, None)):
             with self.subTest(enable_v=enable_v):
                 planned, risks, dividers, handled = [], [], [], set()
                 agent._plan_chip_swap(
                     session_id="test",
                     components=[regulator],
-                    decision={"rail_voltages": {"ENABLE": enable_v, "VIN_12V": 12.0}},
+                    decision={"rail_evidence": {"ENABLE":{"confirmed_upper_v":enable_v}, "VIN_12V":{"confirmed_upper_v":12}}, "rail_voltages": {"ENABLE": enable_v, "VIN_12V": 12.0}},
                     req=parse_chip_swap_arg("U1:C89358:vref=0.6,vout=3.3"),
                     planned=planned, risks=risks, divider_logs=dividers, handled_designators=handled,
                 )
@@ -82,7 +82,7 @@ class TestLlmAndAgent(unittest.TestCase):
                     self.assertEqual(dividers, [])
                     risk, = risks
                     self.assertEqual((risk.designator, risk.code, risk.severity), ("U1", expected_code, "HIGH"))
-                    for detail in ("EN", "4", "ENABLE", "12 V", "6 V"):
+                    for detail in ("EN", "4", "ENABLE", "18 V", "17 V"):
                         self.assertIn(detail, risk.message)
                 else:
                     self.assertEqual([risk.code for risk in risks], ["DIVIDER_TOPOLOGY_UNVERIFIED"])
@@ -102,11 +102,13 @@ class TestLlmAndAgent(unittest.TestCase):
         }
         parts = [
             ComponentNode("u1", "U1", "Sch", "P1", supplier_part="C49375221",
-                          footprint="SOT-23-6", pin_nets={"3": "FB", "4": "ENABLE", "5": "VIN"}),
-            ComponentNode("r1", "R1", "Sch", "P1", footprint="0603", pin_nets={"1": "OUT", "2": "FB"}),
-            ComponentNode("r2", "R2", "Sch", "P1", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
+                          footprint="SOT-23-6", pin_nets={"3": "FB", "4": "ENABLE", "5": "VIN", "6":"SW"}),
+            ComponentNode("l1", "L1", "Sch", "P1", pin_nets={"1":"SW","2":"OUT"}),
+            ComponentNode("r1", "R1", "Sch", "P1", value="31.6k", footprint="0603", pin_nets={"1": "OUT", "2": "FB"}),
+            ComponentNode("r2", "R2", "Sch", "P1", value="10k", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
         ]
         decision = {
+            "rail_evidence": {"ENABLE":{"confirmed_upper_v":3.3}, "VIN":{"confirmed_upper_v":12}},
             "rail_voltages": {"ENABLE": 3.3, "VIN": 12.0, "GND": 0.0},
             "feedback_dividers": [{
                 "regulator_designator": "U1", "fb_net": "FB", "vout_net": "OUT", "target_vout_v": 3.3,
@@ -150,17 +152,18 @@ class TestLlmAndAgent(unittest.TestCase):
             pcb_files=[project_path / "pcb/PCB1.epcb2"],
             components=[
                 ComponentNode("r1", "R1", "Sch", "P1", supplier_part="C2073738",
-                              part_class="Extended Part", footprint="0603", value="10kΩ"),
+                              part_class="Extended Part", footprint="0603", value="10kΩ", pin_nets={"1":"VIN", "2":"GND"}),
             ],
         )
         bridge = Mock()
+        bridge.close_session.return_value = True
         bridge.open_project_session.return_value = ("headless", True)
         bridge.inspect_full_project.return_value = {
-            "projectId": "fixture", "components": [], "nets": {}, "drc": DrcSnapshot(0, 0, [], 0, []),
+            "projectId": "fixture", "components": [], "nets": {"VIN":["R1.1"], "GND":["R1.2"]}, "drc": DrcSnapshot(0, 0, [], 0, []),
         }
         bridge.search_basic_library_candidates.return_value = [{
             "libraryUuid": "system", "name": "basic 10k",
-            "otherProperty": {"Supplier Part": "C25804", "Value": "10kΩ",
+            "otherProperty": {"Supplier Part": "C25804", "Value": "10kΩ", "Power":"0.1W", "Voltage Rating":"50V",
                               "Supplier Footprint": "0603", "JLCPCB Part Class": "Basic Part"},
         }]
         bridge.refresh_planned_library_devices.return_value = {"C25804":bridge.search_basic_library_candidates.return_value[0]}
@@ -173,7 +176,7 @@ class TestLlmAndAgent(unittest.TestCase):
             patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model),
             patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot") as snapshot,
         ):
-            report = EcoRefactorAgent(bridge=bridge, router=router).run(project_path)
+            report = EcoRefactorAgent(bridge=bridge, router=router).run(project_path,rail_limits={"VIN":3.3})
 
         bridge.execute_replacements_and_sync.assert_called_once()
         snapshot.return_value.rollback.assert_called_once()

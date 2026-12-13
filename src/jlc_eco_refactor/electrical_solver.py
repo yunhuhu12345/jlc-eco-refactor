@@ -111,11 +111,11 @@ class ChipKnowledge:
 
 
 CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
-    # Aerosemi MT2492 datasheet pp. 2–3: VIN operation 16 V, abs max 17 V.
+    # C89358 WJ202107 / Aerosemi MT2492 V2.1 pp. 2–3: VIN operation 16 V, abs max 17 V.
     "C89358": ChipKnowledge(
         "MT2492",
         ("BST", "GND", "FB", "EN", "VIN", "SW"),
-        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 6.0), ChipPinLimit("5", "VIN", 17.0, 16.0)),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 17.0), ChipPinLimit("5", "VIN", 17.0, 16.0)),
         vref_v=0.6,
     ),
     # MPS MP1584 datasheet p. 2: VIN operation 28 V, abs max 30 V.
@@ -280,7 +280,7 @@ def compute_required_capacitor_voltage(rail_voltage_v: float, derating_factor: f
 
 _DIELECTRIC_FIELDS = ("Temperature Coefficient", "Description", "LCSC Part Name", "Manufacturer Part")
 _CLASS_ONE_DIELECTRIC = re.compile(r"C0G|NP[0O]", re.IGNORECASE)
-_CLASS_TWO_OR_THREE_DIELECTRIC = re.compile(r"[XYZ][4-8][ABCDEFPRSTUV]", re.IGNORECASE)
+_CLASS_TWO_OR_THREE_DIELECTRIC = re.compile(r"[XYZ][4-9][ABCDEFPRSTUV]", re.IGNORECASE)
 _PRECISION_CAPACITOR_ROLES = {"signal_coupling", "compensation", "crystal_load", "feedback_feedforward", "startup_reset_rc"}
 
 
@@ -293,6 +293,19 @@ def _capacitor_dielectric(properties: dict[str, Any]) -> tuple[str | None, str |
         class_one.group().upper() if class_one else None,
         class_two_or_three.group().upper() if class_two_or_three else None,
     )
+
+
+def compatible_dielectric(old, class_one, new):
+    # EIA temperature bounds and worst absolute percentage drift.
+    low = {"X": -55, "Y": -30, "Z": 10}
+    high = {"4": 65, "5": 85, "6": 105, "7": 125, "8": 150, "9": 200}
+    drift = dict(A=1, B=1.5, C=2.2, D=3.3, E=4.7, F=7.5, P=10, R=15, S=22, T=33, U=56, V=82)
+    if not old:
+        return False
+    if class_one:
+        return not new and high[old[1]] <= 125
+    return bool(new and low[new[0]] <= low[old[0]] and high[new[1]] >= high[old[1]]
+                and drift[new[2]] <= drift[old[2]])
 
 
 def polarized_capacitor(properties: dict[str, Any], footprint: str = "") -> bool:
@@ -332,11 +345,11 @@ def parse_resistor_power_w(raw: str) -> float | None:
 
 def verify_resistor_stress(resistance_ohm: float, delta_v: float | None,
                            properties: dict[str, Any]) -> SafetyCheckResult:
-    if resistance_ohm <= 0:
-        return SafetyCheckResult(True, "0 Ω 跳线，跳过压差功率门禁，按电流能力另行核验。",
-                                 stress_status="skipped_no_delta_v")
+    if not math.isfinite(resistance_ohm) or resistance_ohm <= 1:
+        return SafetyCheckResult(False, "跳线或低阻采样位缺少电流、最大阻值或脉冲/TCR 证据。",
+                                 code="CURRENT_EVIDENCE_MISSING", stress_status="insufficient_rating")
     if delta_v is None or not math.isfinite(delta_v):
-        return SafetyCheckResult(True, "两端直流压差未证实，跳过功率与工作电压门禁。",
+        return SafetyCheckResult(False, "两端直流压差未证实，保留原件。", code="DELTA_V_UNVERIFIED",
                                  stress_status="skipped_no_delta_v")
     delta_v = abs(delta_v)
     normalized = {re.sub(r"[^a-z0-9]", "", key.lower()): value for key, value in properties.items()}
@@ -347,7 +360,12 @@ def verify_resistor_stress(resistance_ohm: float, delta_v: float | None,
                        "limitingelementvoltage", "voltagerating", "voltageworking", "voltagesupplymax")]
     rated_power = min((v for v in power_values if v), default=None)
     rated_voltage = min((v for v in voltage_values if v and v > 0), default=None)
-    actual = delta_v**2 / resistance_ohm
+    tolerance = _part_tolerance(properties)
+    if tolerance is None:
+        tolerance = 20  # conservative screening for conventional resistors
+    if not 0 <= tolerance < 100:
+        return SafetyCheckResult(False, "阻值公差无效", code="TOLERANCE_UNVERIFIED")
+    actual = delta_v**2 / (resistance_ohm * (1 - tolerance / 100))
     stress = f"稳态 ΔV={delta_v:g} V，P={actual:.4g} W"
     if rated_power is not None and actual > RESISTOR_POWER_DERATING * rated_power:
         return SafetyCheckResult(False, f"{stress}，超过额定功率 {rated_power:g} W 的 50%。",
@@ -383,7 +401,7 @@ def verify_candidate_safety(
     if component_kind == "capacitor" and polarized_capacitor(original_props or {}, exp_pkg):
         return SafetyCheckResult(False, "有极性电容需保留原料并人工核对极性、封装及 ESR。",
                                  code="POLARIZED_CAP_PROTECTED")
-    if exp_pkg and cand_pkg and exp_pkg not in cand_pkg and cand_pkg not in exp_pkg:
+    if not exp_pkg or not cand_pkg or not re.search(r"(?<![0-9])" + re.escape(exp_pkg) + r"(?![0-9])", cand_pkg, re.I):
         return SafetyCheckResult(False, f"封装不匹配: 期望 {exp_pkg}, 候选为 {cand_pkg}")
 
     if component_kind == "capacitor":
@@ -403,14 +421,14 @@ def verify_candidate_safety(
                 req_v,
                 cand_v or 0.0,
             )
-        if abs(cand_c - exp_c) / max(exp_c, 1e-18) > 0.05:
+        if not math.isclose(cand_c, exp_c, rel_tol=1e-12):
             return SafetyCheckResult(
                 False,
                 f"容值不一致: 期望 {expected_value_str}, 候选为 {candidate_props.get('Value')}",
                 req_v,
                 cand_v or 0.0,
             )
-        if original_props:
+        if original_props is not None:
             original_class_one, original_class_two = _capacitor_dielectric(original_props)
             candidate_class_one, candidate_lower_class = _capacitor_dielectric(candidate_props)
             if original_class_one and (candidate_lower_class or not candidate_class_one):
@@ -424,11 +442,9 @@ def verify_candidate_safety(
                     code="DIELECTRIC_DOWNGRADE_BLOCKED",
                 )
 
-            if original_class_two == "X7R" and candidate_lower_class == "X5R":
-                return SafetyCheckResult(
-                    False, "电容温区降级：X7R 上限 125 °C，X5R 上限 85 °C。更高额定耐压不能补偿温区缩小。",
-                    req_v, cand_v or 0.0, code="DIELECTRIC_DOWNGRADE_BLOCKED",
-                )
+            if not original_class_one and not compatible_dielectric(original_class_two, candidate_class_one, candidate_lower_class):
+                return SafetyCheckResult(False, f"介质或温区降级/未知: {original_class_two} → {candidate_lower_class}",
+                                         req_v, cand_v or 0.0, code="DIELECTRIC_DOWNGRADE_BLOCKED")
             if role in _PRECISION_CAPACITOR_ROLES:
                 original_tol = _part_tolerance(original_props)
                 candidate_tol = _part_tolerance(candidate_props)

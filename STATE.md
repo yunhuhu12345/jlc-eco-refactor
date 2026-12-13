@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## v0.13.0 第一阶段 · 电气复核（2026-12-13，版本号仍为 0.12.0）
+
+- 从 3588a78 开始。`electrical_guard.py` 对实际分压支路、输出电压证据、用户授权和写前新取的官方库器件做独立检查。`plan_sha256` 仅检出内容改变，不是授权签名。未知供电、采样/跳线电流证据不足及不明介质保留原件。核心依赖不变。
+- 勘误依据为立创 C89358 的 [WJ202107 规格书](https://atta.szlcsc.com/upload/public/pdf/source/20221209/5C81DA9662873D3A116170FFBF63E49D.pdf) 和 [Aerosemi MT2492 Rev1.0](https://pdf.voron.ua/files/pdf/AEROSEMI/MT2492.pdf) 第 2 页 Absolute Maximum Ratings。VIN、EN 均为 17 V，FB 为 6 V，推荐 VIN 上限仍为 16 V。旧归档中 EN 12 V 超过 6 V 的结论撤回，反例用 EN 18 V。不同修订的手册不得混用。
+- 新增 21 项电气测试，180 项 unittest 通过。修正测试夹具中的真实阻值、封装、供电上界及电感连接。未知位号与排除语义、C13 误选、并联支路、冲突 Vref、±12 V 及输出上界均有反例。
+
 ## v0.12.0 三页四层 STM32 双总线节点（2026-12-12）
 
 - 多单元器件的 4 元 BOM 身份键按物理位号归并。旧 SKU 仍有未替换的实例时整包省费归零，位号有歧义时拦截整包。

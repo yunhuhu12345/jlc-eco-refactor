@@ -110,8 +110,8 @@ class TestElectricalSolver(unittest.TestCase):
             for tolerance in ("±10%", "±20%"):
                 with self.subTest(role=role, tolerance=tolerance):
                     result = self._check_150pf(
-                        {"Tolerance": "±5%"},
-                        {"Tolerance": tolerance},
+                        {"Tolerance": "±5%", "Description":"C0G"},
+                        {"Tolerance": tolerance, "Description":"C0G"},
                         role=role,
                     )
                     self.assertFalse(result.passed)

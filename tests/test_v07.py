@@ -31,7 +31,7 @@ class ResistorStress(unittest.TestCase):
 
     def test_jumpers_and_unknown_signals(self):
         self.assertIn("跳线", verify_resistor_stress(0, 100, {}).reason)
-        self.assertTrue(verify_resistor_stress(0.005, None, {}).passed)
+        self.assertFalse(verify_resistor_stress(0.005, None, {}).passed)
         self.assertIn("未证实", verify_resistor_stress(47, None, {}).reason)
         self.assertIsNone(dc_resistor_delta({"1": "VIN", "2": "GPIO"},
                                            {"VIN": {"confirmed_upper_v": 100}}))
@@ -47,8 +47,8 @@ class ResistorStress(unittest.TestCase):
 
     def test_existing_feedback_arms_use_physical_fb(self):
         chip = ComponentNode("u", "U3", "S", "P", supplier_part="C141836", pin_nets={"4":"VIN", "5":"FB"})
-        top = ComponentNode("a", "R1", "S", "P", value="499kΩ", pin_nets={"1":"VOUT", "2":"FB"})
-        bottom = ComponentNode("b", "R2", "S", "P", value="499kΩ", pin_nets={"1":"FB", "2":"GND"})
+        top = ComponentNode("a", "R1", "S", "P", footprint="0603", value="499kΩ", pin_nets={"1":"VOUT", "2":"FB"})
+        bottom = ComponentNode("b", "R2", "S", "P", footprint="0603", value="499kΩ", pin_nets={"1":"FB", "2":"GND"})
         plan = {"feedback_dividers":[{"regulator_designator":"U3", "r_top_designator":"R1",
                                       "r_bot_designator":"R2", "fb_net":"FB", "vout_net":"VOUT"}]}
         self.assertEqual(feedback_resistor_deltas([chip, top, bottom], plan), {"R1": .6, "R2": .6})
@@ -58,9 +58,9 @@ class ResistorStress(unittest.TestCase):
     def test_cross_vref_uses_real_per_arm_difference(self):
         bridge = Mock()
         agent = EcoRefactorAgent(bridge=bridge, router=Mock())
-        source = ComponentNode("u", "U1", "S", "P", pin_nets={"5":"VIN", "3":"FB"})
-        top = ComponentNode("a", "R1", "S", "P", value="31.6kΩ", pin_nets={"1":"OUT", "2":"FB"})
-        bottom = ComponentNode("b", "R2", "S", "P", value="10kΩ", pin_nets={"1":"FB","2":"GND"})
+        source = ComponentNode("u", "U1", "S", "P", pin_nets={"5":"VIN", "3":"FB", "6":"OUT"}, pin_names={"3":"FB","6":"OUT"})
+        top = ComponentNode("a", "R1", "S", "P", footprint="0603", value="31.6kΩ", pin_nets={"1":"OUT", "2":"FB"})
+        bottom = ComponentNode("b", "R2", "S", "P", footprint="0603", value="10kΩ", pin_nets={"1":"FB","2":"GND"})
         def choose(**kwargs):
             return {"name":"r","libraryUuid":"sys", "otherProperty":{
                 "Value": kwargs["target_value_label"], "Power(Watts)":"100mW", "Voltage-Supply(Max)":"75V",

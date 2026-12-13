@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import re
 from typing import Any
 
+from jlc_eco_refactor.electrical_guard import authorize, divider_target, voltage_span, arm_value, verify_write
 from jlc_eco_refactor.approval import (
     ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
 )
@@ -222,8 +223,8 @@ def declared_rail_limits(question, nets, supplied, *, minimums=None):
             limits[net] = round(upper, 9)
             if minimums is not None and float(tolerance) <= 100:
                 minimums[net] = round(float(nominal) * (1 - float(tolerance) / 100), 9)
-    if any(net not in nets or not 0 < v < 1000 for net, v in limits.items()):
-        raise ValueError("供电上界必须对应实际网络，且为 0～1000 V 之间的有限正值")
+    if any(net not in nets or not 0 < abs(v) < 1000 for net, v in limits.items()):
+        raise ValueError("供电上界必须对应实际网络，且绝对值须在 0～1000 V 之间")
     return limits
 
 
@@ -269,7 +270,7 @@ def qualify_rail_limits(model, decision, question, supplied):
         else:
             source = "model_inferred" if proposed is not None else "unverified"
         if upper is not None:
-            rails[net] = max(upper, nominal or 0.0)
+            rails[net] = upper
         evidence[net] = {
             "source": source, "nominal_hint_v": nominal, "confirmed_upper_v": upper,
             "confirmed_lower_v": 0.0 if source == "ground_reference" else minimums.get(net),
@@ -293,6 +294,8 @@ def dc_resistor_delta(pin_nets, rail_evidence):
     minimum_a, minimum_b = (item.get("confirmed_lower_v") for item in bounds)
     if upper_a == 0 or upper_b == 0:
         return max(abs(upper_a), abs(upper_b))
+    if upper_a * upper_b < 0:
+        return abs(upper_a - upper_b)
     if minimum_a is None or minimum_b is None:
         return None
     return max(abs(upper_a - minimum_b), abs(upper_b - minimum_a))
@@ -327,7 +330,7 @@ def feedback_resistor_deltas(components, decision):
         other = set(bottom.pin_nets.values()) - {feedback}
         if feedback not in bottom.pin_nets.values() or len(other) != 1 or infer_net_voltage_from_name(next(iter(other))) != 0:
             continue
-        top_r, bottom_r = (parse_resistance_ohms(res.value) for res in (top, bottom))
+        top_r, bottom_r = map(arm_value, (top, bottom))
         if top_r and bottom_r:
             result[top.designator] = vref * top_r / bottom_r
             result[bottom.designator] = vref
@@ -347,7 +350,7 @@ def identify_sensitive_capacitors(components):
         ref = component.designator.upper()
         if re.fullmatch(r"[XY]\d+", ref) and 2 <= len(component.pin_nets) <= 4:
             for pin, net in component.pin_nets.items():
-                if net.upper() not in {"GND", "AGND", "DGND", "0"}:
+                if net.upper() not in {"GND", "AGND", "PGND", "VSS", "DGND", "0", "0V"}:
                     oscillators[net] = f"{ref}.{pin}"
         if not re.fullmatch(r"(U|IC)\d+", ref):
             continue
@@ -375,10 +378,10 @@ def identify_sensitive_capacitors(components):
             if name in {"EN", "CHIPPU", "NRST", "RESET", "RESETN", "RST", "NRESET"}:
                 resets[net] = pin_id
     resistors = {frozenset(c.pin_nets.values()) for c in components
-                 if re.fullmatch(r"R\d+", c.designator, re.I)}
+                 if re.fullmatch(r"R\d+[A-Z]?", c.designator, re.I)}
     roles = {}
     for cap in components:
-        if not re.fullmatch(r"C\d+", cap.designator, re.I) or len(cap.pin_nets) != 2:
+        if not re.fullmatch(r"C\d+[A-Z]?", cap.designator, re.I) or len(cap.pin_nets) != 2:
             continue
         nets = set(cap.pin_nets.values())
         if len(nets) != 2:
@@ -390,7 +393,7 @@ def identify_sensitive_capacitors(components):
                 roles[cap.designator] = ("feedback_feedforward", [feedback[net][1], outputs[other][1]],
                                         "核对原厂前馈容值、公差、介质与闭环补偿要求。")
                 break
-        if cap.designator not in roles and any(net.upper() in {"GND", "AGND", "DGND", "0"} for net in nets):
+        if cap.designator not in roles and any(net.upper() in {"GND", "AGND", "PGND", "VSS", "DGND", "0", "0V"} for net in nets):
             for net in sorted(nets):
                 if net in oscillators:
                     roles[cap.designator] = ("crystal_load", [oscillators[net]], "核对晶体负载容值、公差和板级寄生参数。")
@@ -398,7 +401,7 @@ def identify_sensitive_capacitors(components):
                 if net in resets and net not in power_inputs:
                     roles[cap.designator] = ("startup_reset_rc", [resets[net]], "核对启动和复位时序、容差及实际充放电时间。")
                     break
-                if net in outputs and (parse_capacitance_farads(cap.value) or 0) >= 9.99e-6:
+                if net in outputs and (parse_capacitance_farads(cap.value) or 0) >= 0.999e-6:
                     roles[cap.designator] = ("regulator_output_bulk", [outputs[net][1]],
                                             "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。")
                     break
@@ -410,29 +413,11 @@ def identify_sensitive_capacitors(components):
 
 
 def execution_scope(question, digest):
-    references, _ = _ask_mentions(question, digest)
-    if re.search(r"(?:只|仅|只需|仅需)(?:看|查|检查|核查|评估|分析|审计|预览)|(?:不|不要|禁止)(?:写入|修改|改动|替换)|inspect.only|dry.run", question, re.I):
-        return "inspect_only", references
-    if not re.search(r"替换|更换|平替|换成|降本|省钱|换料|优化|costdown|replace|swap", question, re.I):
-        return "inspect_only", references
-    # Limit words that qualify a measurement or supply condition do not
-    # restrict an explicitly board-wide ECO. Explicit designator lists win.
-    match = re.search(
-        r"(?:只|仅|only)(?:替换|更换|处理|修改|换)?\s*"
-        r"((?:[A-Za-z]+\d+[A-Za-z]?(?:\s*[,，、和及与]\s*(?=[A-Za-z]+\d)|\s*))+)",
-        question, re.I,
-    )
-    if match:
-        requested = set(re.findall(r"[A-Z]+\d+[A-Z]?", match[1].upper()))
-        if not requested <= references:
-            raise ValueError("目标位号不在工程中")
-        return "target_designators", requested
-    if re.search(r"(?:仅|只)(?:替换|处理|更换)", question):
-        if not references:
-            raise ValueError("未识别到限定的目标位号")
-        return "target_designators", references
-    if references and not re.search(r"全板|整板|全部|所有", question):
-        return "target_designators", references
+    auth = authorize(question, digest)
+    if not auth.write_intent:
+        return "inspect_only", auth.allowed_designators
+    if auth.allowed_designators:
+        return "target_designators", auth.allowed_designators
     return "full_board", set()
 
 
@@ -727,6 +712,8 @@ class EcoRefactorAgent:
                 cli_components=live_info["components"],
                 netlist_connections=live_info["nets"],
             )
+            user_targets = {}
+            auth = None
             approved_records = []
             boundaries = live_info.get("net_boundaries", {})
             ambiguous = {ep.rpartition(".")[0].upper() for owners in boundaries.values()
@@ -739,6 +726,12 @@ class EcoRefactorAgent:
                 planned = [_approved_action(record) for record in approved_records]
                 divider_logs = [group["divider"] for group in frozen_selection.groups if group["divider"] is not None]
                 decision = {key: frozen_selection.plan.get(key, {}) for key in ("rail_voltages", "rail_evidence")}
+                frozen = frozen_selection.plan
+                question = frozen.get("scope_question")
+                if question:
+                    auth = authorize(question, build_llm_topology_digest(model))
+                user_targets = frozen.get("explicit_output_targets", {})
+                qualify_rail_limits(model, decision, question, frozen.get("declared_limits"))
                 llm_audit = frozen_selection.audit()
                 risks = [InterceptedRisk(**risk) for risk in frozen_selection.plan["intercepted_risks"]]
                 datasheet_checks = {}
@@ -773,6 +766,7 @@ class EcoRefactorAgent:
                 library_facts: dict[str, DatasheetFacts] = {}
                 explanation_zh = ""
                 run_basic_costdown = True
+                auth = authorize(question, digest) if question else None
                 scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
                 if scope == "inspect_only":
                     dry_run = True
@@ -790,10 +784,16 @@ class EcoRefactorAgent:
                         session_id, digest, question, plan_file, datasheet, fetch_datasheet,
                         request_digest=request_digest,
                     )
+                    for swap in decision["chip_swaps"]:
+                        ref = swap["designator"].upper()
+                        auth.check(ref, swap["target_lcsc_id"].upper())
+                        for row in decision.get("feedback_dividers", []):
+                            if row["regulator_designator"].upper() == ref and swap.get("target_vout_v") is not None:
+                                row["model_target"] = swap["target_vout_v"]
                     requested_swaps = [
                         ChipSwapRequest(
                             item["designator"].upper(), item["target_lcsc_id"].upper(),
-                            item.get("new_vref_v"), item.get("target_vout_v"),
+                            item.get("new_vref_v"), auth.allowed_output_changes.get(item["designator"].upper()),
                         )
                         for item in decision["chip_swaps"]
                     ]
@@ -854,8 +854,12 @@ class EcoRefactorAgent:
 
                 # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
                 for req in chip_swaps or []:
+                    if auth:
+                        auth.check(req.designator.upper(), req.target_lcsc_id.upper())
                     if reference_counts[req.designator.upper()] > 1 or req.designator.upper() in unbound | ambiguous:
                         continue
+                    if req.target_vout_v is not None:
+                        user_targets[req.designator] = req.target_vout_v
                     self._plan_chip_swap(
                         session_id=session_id,
                         components=eligible,
@@ -878,7 +882,8 @@ class EcoRefactorAgent:
                 if run_basic_costdown:
                     self._plan_passive_basic_replacements(
                         session_id=session_id,
-                        components=[c for c in eligible if scope != "target_designators" or c.designator in allowed],
+                        components=[c for c in eligible if (scope != "target_designators" or c.designator in allowed)
+                                    and (not auth or c.designator not in auth.excluded_designators)],
                         decision=decision,
                         planned=planned,
                         risks=risks,
@@ -886,6 +891,9 @@ class EcoRefactorAgent:
                         sensitive=sensitive, resistor_stress=resistor_stress,
                     )
 
+                if auth and auth.write_intent:
+                    for action in planned:
+                        auth.check(action.designator.upper())
                 if freeze_approval and scope == "inspect_only":
                     planned.clear()
                     divider_logs.clear()
@@ -947,6 +955,11 @@ class EcoRefactorAgent:
                                else snapshot.compute_tree_digest())
                     if current != frozen_selection.plan["project_sha256"]:
                         raise ValueError("STALE_PROJECT_PLAN：应用前工程文件发生变化")
+                if auth:
+                    for a in planned:
+                        auth.check(a.designator, a.new_supplier_part if a.role == "regulator_chip_swap" else None)
+                verify_write(model.components, planned, fresh, decision["rail_evidence"], divider_logs,
+                             user_targets, dynamic=decision.get("_verified_dynamic"))
                 if snapshot.snapshot_dir is None:
                     snapshot.create()
                 if frozen_selection is not None and snapshot.before_digest != frozen_selection.plan["project_sha256"]:
@@ -1107,6 +1120,8 @@ class EcoRefactorAgent:
                 entries = [_frozen_action(action, devices[action.new_supplier_part]) for action in planned]
                 groups = group_actions(entries, divider_logs, old_bom)
                 approval_plan = {
+                    "scope_question": question, "explicit_output_targets": user_targets,
+                    "declared_limits": declared_rail_limits(question, model.nets, rail_limits),
                     "schema_version": "1.0", "project_name": model.project_name,
                     "project_manifest": model.manifest_path.name, "project_sha256": draft_sha,
                     "preserve_pours": preserve_pours, "resistor_stress_revision": 1,
@@ -1334,6 +1349,7 @@ class EcoRefactorAgent:
                 return
             target_pins = target_pins or facts.pin_names
             target_chip = _dynamic_chip_knowledge(target_dev["name"], facts, target_pins, source_pins)
+            decision.setdefault("_verified_dynamic", {})[ic.designator] = target_chip
 
         if target_chip is not None:
             rail_voltages = decision.get("rail_voltages") or {}
@@ -1369,7 +1385,8 @@ class EcoRefactorAgent:
                 rated = any(limit.name == pin and
                             (limit.absolute_max_v is not None or limit.operating_max_v is not None)
                             for limit in target_chip.pin_limits)
-                if not rated or net not in rail_voltages:
+                if (not rated or net not in rail_voltages or
+                        decision.get("rail_evidence", {}).get(net, {}).get("confirmed_upper_v") is None):
                     risks.append(InterceptedRisk(ic.designator, "PIN_LIMIT_MISSING", "HIGH",
                                                  f"{pin} 缺少可信额定值或网络供电上界。", "补充手册及供电规格。"))
                     return
@@ -1496,27 +1513,27 @@ class EcoRefactorAgent:
             return None
 
         handled_designators.update((top.designator.upper(), bottom.designator.upper()))
-        output_v = req.target_vout_v or divider.get("target_vout_v")
-        if output_v is None:
-            output_v = (decision.get("rail_voltages") or {}).get(output_net)
-        if output_v is None:
-            risks.append(
-                InterceptedRisk(
-                    designator=ic.designator,
-                    code="DIVIDER_OUTPUT_UNVERIFIED",
-                    severity="HIGH",
-                    message=f"缺少反馈输出网络 {output_net} 的目标电压。",
-                    recommendation="请指定目标输出电压或补全拓扑决策。",
-                )
-            )
+        try:
+            evidence = decision.get("rail_evidence", {})
+            output_v = divider_target(ic, top, bottom, components.values(), fb_net, output_net,
+                                      req.target_vout_v, divider.get("target_vout_v"), evidence)
+            if "model_target" in divider:
+                divider_target(ic, top, bottom, components.values(), fb_net, output_net,
+                               req.target_vout_v, divider["model_target"], evidence)
+        except ValueError as exc:
+            risks.append(InterceptedRisk(ic.designator, str(exc), "HIGH", "反馈回路或输出目标无法确认。", "核对原理图及输出规格。"))
             return None
 
         sol = solve_feedback_divider(v_target=float(output_v), v_ref_new=vref_v)
+        bound = evidence.get(output_net, {}).get("confirmed_upper_v")
+        if bound is not None and sol.v_actual > bound:
+            risks.append(InterceptedRisk(ic.designator, "OUTPUT_RAIL_LIMIT_EXCEEDED", "HIGH", "实际输出超过上界。", "核对分压。"))
+            return None
         actions: list[PlannedAction] = []
         for resistor, new_label, delta_v in (
             (top, sol.r_top_label, abs(sol.v_actual - vref_v)), (bottom, sol.r_bot_label, vref_v),
         ):
-            pkg = _extract_smd_size(resistor.footprint) or "0603"
+            pkg = _extract_smd_size(resistor.footprint)
             candidate, blocked = self._find_verified_basic_resistor(
                 session_id=session_id,
                 target_value_label=new_label,
@@ -1624,7 +1641,8 @@ class EcoRefactorAgent:
             role_info = roles_map.get(comp.designator) or {}
             role = str(role_info.get("role") or ("decoupling" if is_cap else "general_passive"))
             pin_v = [rail_voltages[n] for n in comp.pin_nets.values() if n in rail_voltages]
-            rail_v = max([float(role_info.get("max_voltage_v") or 0.0), *pin_v, 3.3])
+            span = voltage_span(list(comp.pin_nets.values()), decision.get("rail_evidence", {}))
+            rail_v = max([span or 0.0, *(abs(v) for v in pin_v)])
             review = sensitive.get(comp.designator, {})
             if review:
                 role = review["sensitive_role"]
@@ -1678,7 +1696,7 @@ class EcoRefactorAgent:
                     continue
                 if "max_voltage_v" in role_info and role_info["max_voltage_v"] is None:
                     missing.update(nets - rail_voltages.keys())
-                if missing or not comp.pin_nets:
+                if missing or span is None:
                     risks.append(InterceptedRisk(comp.designator, "SUPPLY_BOUND_MISSING", "HIGH",
                                                  f"缺少供电上界或连接证据：{', '.join(sorted(missing))}。",
                                                  "用 --rail-max NET=V 提供工作电压上界。"))
@@ -1729,6 +1747,9 @@ class EcoRefactorAgent:
 
             elif is_res:
                 res_ohm = parse_resistance_ohms(comp.value)
+                if role == "current_sense":
+                    risks.append(InterceptedRisk(comp.designator, "CURRENT_EVIDENCE_MISSING", "HIGH", "采样电阻保留。", "核对电流、TCR、脉冲。"))
+                    continue
                 if res_ohm is None:
                     continue
                 val_label = format_resistance_label(res_ohm)
@@ -1899,7 +1920,7 @@ def _dynamic_chip_knowledge(
         ChipPinLimit(number, name, ratings.get((number, name)), facts.vin_max_v if name == "VIN" else None)
         for number, name in sorted(keys)
     )
-    return ChipKnowledge(model, (), limits, facts.vref_v)
+    return ChipKnowledge(model, tuple(names.get(str(i + 1), "") for i in range(len(names))), limits, facts.vref_v)
 
 
 GATE_FIELDS = (("ERC", "sch_error_count"), ("PCB DRC", "pcb_violation_count"), ("飞线", "pcb_ratline_count"))

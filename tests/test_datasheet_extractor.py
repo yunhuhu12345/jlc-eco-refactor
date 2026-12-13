@@ -118,10 +118,11 @@ class TestDatasheetExtractor(unittest.TestCase):
         }]
         agent = EcoRefactorAgent(bridge=bridge, router=Mock())
         source = ComponentNode("u1", "U1", "Sch", "P1", supplier_part="C49375221",
-                               footprint="SOT-23-6", pin_nets={"EN": "ENABLE", "5": "VIN_12V", "3": "FB"})
+                               footprint="SOT-23-6", pin_nets={"EN": "ENABLE", "5": "VIN_12V", "3": "FB", "6":"SW"})
         resistors = [
-            ComponentNode("r1", "R1", "Sch", "P1", footprint="0603", pin_nets={"1": "VOUT_3V3", "2": "FB"}),
-            ComponentNode("r2", "R2", "Sch", "P1", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
+            ComponentNode("l1", "L1", "Sch", "P1", pin_nets={"1":"SW","2":"VOUT_3V3"}),
+            ComponentNode("r1", "R1", "Sch", "P1", value="31.6k", footprint="0603", pin_nets={"1": "VOUT_3V3", "2": "FB"}),
+            ComponentNode("r2", "R2", "Sch", "P1", value="10k", footprint="0603", pin_nets={"1": "FB", "2": "GND"}),
         ]
         agent._find_verified_basic_resistor = Mock(side_effect=lambda **kw: ({
             "libraryUuid": "system", "name": "basic resistor",
@@ -132,7 +133,7 @@ class TestDatasheetExtractor(unittest.TestCase):
                 actions, risks, dividers = [], [], []
                 agent._plan_chip_swap(
                     session_id="test", components=[source, *resistors],
-                    decision={"rail_voltages": {"ENABLE": en_voltage, "VIN_12V": 12.0},
+                    decision={"rail_evidence": {"ENABLE":{"confirmed_upper_v":en_voltage}, "VIN_12V":{"confirmed_upper_v":12}}, "rail_voltages": {"ENABLE": en_voltage, "VIN_12V": 12.0},
                               "feedback_dividers": [{"regulator_designator": "U1", "fb_net": "FB",
                                                      "vout_net": "VOUT_3V3", "r_top_designator": "R1",
                                                      "r_bot_designator": "R2", "target_vout_v": 3.3}]},

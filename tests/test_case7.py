@@ -27,6 +27,7 @@ class Case7Tests(unittest.TestCase):
             cls.model.nets.setdefault(net, []).append(f"{ref}.{pin}")
         for ref, sku in {"U1": "C49375221", "R1": "C25967", "R2": "C25804"}.items():
             cls.refs[ref].supplier_part = sku
+        cls.refs["R1"].value, cls.refs["R2"].value = "31.6k", "10k"
         cls.refs["U1"].footprint = "SOT-23-6"
         for ref in ("R1", "R2"):
             cls.refs[ref].footprint = "0603"

@@ -1,0 +1,215 @@
+"""Independent checks on physical circuit evidence and user-authorized scope."""
+from dataclasses import dataclass
+import math
+import re
+
+from .electrical_solver import CHIP_KNOWLEDGE, parse_resistance_ohms, parse_capacitance_farads
+from .llm_router import infer_net_voltage_from_name
+
+
+@dataclass(frozen=True)
+class Authorization:
+    allowed_designators: set[str]
+    excluded_designators: set[str]
+    explicit_chip_target_pairs: dict[str, str]
+    allowed_output_changes: dict[str, float]
+    write_intent: bool
+
+    def check(self, ref, target=None):
+        if (not self.write_intent or ref in self.excluded_designators
+                or (self.allowed_designators and ref not in self.allowed_designators)):
+            raise ValueError(f'WRITE_SCOPE_DENIED 超出授权范围 {ref}')
+        if target and self.explicit_chip_target_pairs.get(ref) != target:
+            raise ValueError(f'CHIP_TARGET_MISMATCH {ref} {target}')
+
+
+def authorize(question, digest):
+    text = question.upper()
+    known = {c['designator'].upper() for c in digest['components']}
+    pairs, changes = {}, {}
+    for clause in re.split(r'[，,;；。\n]', text):
+        for ref, part in re.findall(r'\b((?:IC|U)\d+[A-Z]?)\b[^,，;；。]{0,30}?\b(C\d+)\b', clause, re.ASCII):
+            if ref in pairs and pairs[ref] != part:
+                raise ValueError('CHIP_TARGET_MISMATCH')
+            pairs[ref] = part
+        change = re.search(r'(?:输出|VOUT|OUTPUT)\s*(?:改为|设为|CHANGE TO|=)\s*(\d+(?:\.\d+)?)\s*V', clause)
+        refs = re.findall(r'\b(?:IC|U)\d+[A-Z]?\b', clause, re.ASCII)
+        if change and len(refs) == 1:
+            changes[refs[0]] = float(change[1])
+    token = r'\b(?:R|C|L|D|Q|U|IC|J|CN|FB|Y|X|P|LED|TP|SW|F)\d+[A-Z]?\b'
+    refs = set(re.findall(token, text, re.ASCII)) - set(pairs.values())
+    if refs - known:
+        raise ValueError(f'目标位号不在工程中 {sorted(refs-known)}')
+    excluded = set()
+    protect = r'DO NOT|DON.T|NEVER|EXCEPT|EXCLUDE|KEEP|保留|排除|除外|禁止|不要|不改|不动|不替换|保护'
+    for clause in re.split(r'[;；。\n]', text):
+        marker = re.search(protect, clause)
+        if marker:
+            excluded.update(re.findall(token, clause[marker.end():], re.ASCII) or re.findall(token, clause, re.ASCII))
+    board = re.search(r'全板|整板|全部|所有|\bALL\b', text)
+    limit = re.search(r'(?:仅|只|\bONLY\b)\s*(?:替换|更换|处理|REPLACE|修改|优化)?\s*((?:[A-Z]+\d+[A-Z]?)(?:[、,和及 ]+[A-Z]+\d+[A-Z]?)*)', text)
+    allowed = refs - excluded if not board or limit else set()
+    if limit:
+        allowed = set(re.findall(token, limit[1], re.ASCII)) - excluded
+    write = bool(re.search(r'替换|更换|平替|换成|降本|省钱|换料|优化|COSTDOWN|REPLACE|SWAP|→|->', text))
+    if (re.search(r'(?:只|仅)(?:需)?(?:看|查|检查|核查|评估|分析|审计|预览)|INSPECT.ONLY|DRY.RUN|不写入|禁止写入|不要写入|除非|\bUNLESS\b', text)
+            or (not allowed and (excluded and not board or limit and not board))
+            or (re.search(protect, text) and not excluded)):
+        write = False
+    return Authorization(allowed, excluded, pairs, changes, write)
+
+
+def voltage_span(nets, evidence):
+    if len(nets) != 2:
+        return None
+    bounds = []
+    for net in nets:
+        row = evidence.get(net, {})
+        upper = row.get('confirmed_upper_v')
+        if upper is None or not math.isfinite(upper):
+            return None
+        low = row.get('confirmed_lower_v')
+        bounds.append(sorted((0 if low is None else low, upper)))
+    a, b = bounds
+    return max(abs(a[1]-b[0]), abs(b[1]-a[0]))
+
+
+def arm_value(component):
+    if not (re.fullmatch(r'R\d+[A-Z]?', component.designator, re.I)
+            and re.fullmatch(r'(?:RES[_-]?)?R?(?:0201|0402|0603|0805|1206|1210|2010|2512)(?:[_-].*)?', component.footprint, re.I)
+            and len(component.pin_nets) == 2):
+        return None
+    kind = ' '.join(str(component.raw_properties.get(k, '')) for k in ('Category','Type','Description','LCSC Part Name'))
+    if re.search(r'磁珠|电感|电容|电位器|二极管|ferrite|capacitor|inductor|diode|potentiometer', kind, re.I):
+        return None
+    value = parse_resistance_ohms(component.value)
+    return value if value and math.isfinite(value) and value > 0 else None
+
+
+def divider_target(ic, top, bottom, parts, fb, out, user, proposal, evidence):
+    def reject(code='DIVIDER_TOPOLOGY_UNVERIFIED'):
+        raise ValueError(code)
+    rt, rb = arm_value(top), arm_value(bottom)
+    if not rt or not rb or fb == out or set(top.pin_nets.values()) != {fb, out}:
+        reject()
+    other = set(bottom.pin_nets.values()) - {fb}
+    if len(other) != 1 or infer_net_voltage_from_name(next(iter(other))) != 0:
+        reject()
+    spec = CHIP_KNOWLEDGE.get(ic.supplier_part)
+    names = {str(i): name for i, name in enumerate(spec.pin_functions, 1)} if spec else ic.pin_names
+    pins = {names.get(pin, pin).upper(): net for pin, net in ic.pin_nets.items()}
+    if pins.get('FB', pins.get('VFB')) != fb:
+        reject()
+    paths = {pins.get('OUT'), pins.get('VOUT')}
+    sw = pins.get('SW', pins.get('LX'))
+    for part in parts:
+        nets = set(part.pin_nets.values())
+        if sw and sw in nets and len(nets) == 2 and re.fullmatch(r'L\d+[A-Z]?', part.designator, re.I):
+            paths.update(nets - {sw})
+        if fb not in nets or part in (ic, top, bottom):
+            continue
+        if re.fullmatch(r'C\d+[A-Z]?', part.designator, re.I) and parse_capacitance_farads(part.value):
+            continue
+        if re.fullmatch(r'(J|CN|TP)\d+', part.designator, re.I):
+            continue  # exposed connector/test point, no on-board shunt
+        reject()
+    if not out or out not in paths:
+        reject()
+    original = spec.vref_v * (1 + rt / rb) if spec and spec.vref_v else None
+    if original is None and user is None:
+        reject('ORIGINAL_VOUT_UNVERIFIED')
+    row = evidence.get(out, {})
+    limit = row.get('confirmed_upper_v')
+    nominal = infer_net_voltage_from_name(out)
+    target = user if user is not None else original
+    if user is None and nominal and math.isclose(nominal, original, rel_tol=.01):
+        target = nominal
+    for value in (target, proposal, row.get('inferred_v') if user is None else None):
+        if value is None:
+            continue
+        if not math.isfinite(value) or value <= 0:
+            reject('TARGET_VOUT_CONFLICT')
+        if limit is not None and value > limit:
+            reject('OUTPUT_RAIL_LIMIT_EXCEEDED')
+        if not math.isclose(value, target, rel_tol=.01):
+            reject('TARGET_VOUT_CONFLICT')
+    return target
+
+
+def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, dynamic=None):
+    """Recompute from live source and freshly fetched parts, never from plan verdicts."""
+    from .electrical_solver import find_chip_pin_overvoltages, verify_candidate_safety, verify_resistor_stress
+    from .datasheet_extractor import normalize_pin
+
+    by_ref = {p.designator: p for p in parts}
+    targets = {a.designator: a for a in actions}
+    if len(targets) != len(actions):
+        raise ValueError('AMBIGUOUS_ACTION')
+    arm_deltas = {}
+    limits = {n: r['confirmed_upper_v'] for n, r in evidence.items() if r.get('confirmed_upper_v') is not None}
+    for action in actions:
+        ref = action.designator
+        if sum(p.designator == ref for p in parts) != 1:
+            raise ValueError(f'AMBIGUOUS_ACTION {ref}')
+        src = by_ref[ref]
+        if action.role != 'regulator_chip_swap':
+            continue
+        old = CHIP_KNOWLEDGE.get(src.supplier_part)
+        new = CHIP_KNOWLEDGE.get(action.new_supplier_part) or (dynamic or {}).get(ref)
+        props = devices[action.new_supplier_part]['otherProperty']
+        normalize = lambda s: re.sub('[^A-Z0-9]', '', s.upper())
+        if not src.footprint or normalize(src.footprint) != normalize(props.get('Supplier Footprint', '')):
+            raise ValueError('PACKAGE_INCOMPATIBLE')
+        pins = tuple(normalize_pin(name) for name in old.pin_functions) if old else tuple(
+            normalize_pin(src.pin_names.get(str(i+1), '')) for i in range(len(src.pin_names)))
+        if not new or not pins or pins != tuple(new.pin_functions):
+            raise ValueError('PINOUT_INCOMPATIBLE')
+        for index, name in enumerate(pins, 1):
+            if name in ('VIN', 'EN'):
+                net = src.pin_nets.get(str(index), src.pin_nets.get(name))
+                if not (net in limits and 0 <= limits[net] < 1000 and any(
+                        p.name == name and p.absolute_max_v for p in new.pin_limits)):
+                    raise ValueError('PIN_LIMIT_MISSING')
+        if find_chip_pin_overvoltages(new, src.pin_nets, limits):
+            raise ValueError('PIN_LIMIT_EXCEEDED')
+        rows = [d for d in dividers if d['regulator'] == ref]
+        if not rows and old and old.vref_v == new.vref_v and ref not in user_targets:
+            continue
+        if len(rows) != 1 or not new.vref_v:
+            raise ValueError('DIVIDER_TOPOLOGY_UNVERIFIED')
+        row, = rows
+        top, bottom = (by_ref[row[k]] for k in ('r_top_designator', 'r_bot_designator'))
+        fb = src.pin_nets[str(pins.index('FB') + 1)]
+        out, = set(top.pin_nets.values()) - {fb}
+        target = divider_target(src, top, bottom, parts, fb, out, user_targets.get(ref), row['target_vout_v'], evidence)
+        rt, rb = (parse_resistance_ohms(targets[r.designator].new_value) for r in (top, bottom))
+        if not rt or not rb or not (rt > 0 and rb > 0):
+            raise ValueError('DIVIDER_OUTPUT_UNVERIFIED')
+        actual = new.vref_v * (1 + rt / rb)
+        if (not math.isclose(actual, row['actual_vout_v']) or abs(actual/target - 1) >= .01
+                or not math.isclose(new.vref_v, row['new_vref_v']) or actual > limits.get(out, math.inf)):
+            raise ValueError('DIVIDER_OUTPUT_UNVERIFIED')
+        for r, drop in ((top, actual-new.vref_v), (bottom, new.vref_v)):
+            if r.designator in arm_deltas or targets[r.designator].role != 'feedback_divider':
+                raise ValueError('DIVIDER_TOPOLOGY_UNVERIFIED')
+            arm_deltas[r.designator] = drop
+    for a in actions:
+        if a.role == 'regulator_chip_swap':
+            continue
+        src = by_ref[a.designator]
+        props = devices[a.new_supplier_part]['otherProperty']
+        package = re.search(r'(?<!\d)(0201|0402|0603|0805|1206|1210|2010|2512)(?!\d)', src.footprint)
+        kind = 'capacitor' if re.fullmatch(r'C\d+[A-Z]?', src.designator, re.I) else 'resistor'
+        delta = arm_deltas.get(a.designator, voltage_span(list(src.pin_nets.values()), evidence))
+        if delta is None or not package or a.role == 'current_sense':
+            raise ValueError(f'SUPPLY_OR_PACKAGE_UNVERIFIED {a.designator}')
+        if kind == 'resistor' and not re.fullmatch(r'R\d+[A-Z]?', src.designator, re.I):
+            raise ValueError('UNSUPPORTED_DEVICE')
+        check = verify_candidate_safety(component_kind=kind, role=a.role, rail_voltage_v=delta,
+                                        expected_footprint=package[1], original_props=src.raw_properties,
+                                        expected_value_str=a.new_value if a.designator in arm_deltas else src.value,
+                                        candidate_props=props)
+        if check.passed and kind == 'resistor':
+            check = verify_resistor_stress(parse_resistance_ohms(a.new_value), delta, props)
+        if not check.passed:
+            raise ValueError(f'{a.designator} {check.code}: {check.reason}')

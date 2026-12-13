@@ -36,15 +36,16 @@ class ReleaseGuards(unittest.TestCase):
         model = Eprj3ProjectModel(project_dir=board, manifest_path=board/"f.eprj3", project_name="f",
                                   manifest={}, pcb_files=[], components=[])
         row = {"pageName":"P1", "schematicName":"S", "designator":"R1", "primitiveId":"1",
-               "properties":{"Supplier Part":"C1", "JLCPCB Part Class":"Extended Part"}}
+               "properties":{"Supplier Part":"C1", "Supplier Footprint":"0603", "Value":"10k", "JLCPCB Part Class":"Extended Part"}}
         drc = DrcSnapshot(0, 0, [], 0, [])
-        info = {"projectId":"p", "nets":{"GND":["R1.1"]}, "components":[row], "drc":drc}
+        info = {"projectId":"p", "nets":{"GND":["R1.1"],"VIN":["R1.2"]}, "components":[row], "drc":drc}
         bridge, router = Mock(), Mock()
+        bridge.close_session.return_value = True
         bridge.open_project_session.return_value = ("s", True)
         bridge.inspect_full_project.return_value = info
         bridge.validate_eprj3_sources.return_value = [{"file":"x.esch2","ok":True,"errors":0}]
         bridge.execute_replacements_and_sync.return_value = {"applied":[dict(row, supplierPart="C3")], "drc":drc}
-        bridge.refresh_planned_library_devices.return_value = {"C2":{"name":"res","libraryUuid":"lib","otherProperty":{"Value":"10k","JLCPCB Part Class":"Basic Part"}}}
+        bridge.refresh_planned_library_devices.return_value = {"C2":{"name":"res","libraryUuid":"lib","otherProperty":{"Value":"10k","Power":"0.1W","Voltage Rating":"50V","Supplier Footprint":"0603","JLCPCB Part Class":"Basic Part"}}}
         router.analyze_topology.return_value = ({}, {})
         agent = EcoRefactorAgent(bridge=bridge, router=router)
         action = SimpleNamespace(designator="R1", schematic_name="S", page_name="P1", primitive_id="1",
@@ -54,7 +55,7 @@ class ReleaseGuards(unittest.TestCase):
              patch("jlc_eco_refactor.refactor_agent.load_eprj3_project", return_value=model), \
              patch("jlc_eco_refactor.refactor_agent.expected_validation_files", return_value=["x.esch2"]), \
              patch("jlc_eco_refactor.refactor_agent.ProjectSnapshot") as snapshot:
-            report = agent.run(board)
+            report = agent.run(board,rail_limits={"VIN":3.3})
         self.assertTrue(report.rolled_back)
         self.assertFalse(report.verified_actions)
         self.assertIn("目标料号不符", report.failure_diagnostic["message"])
@@ -76,6 +77,7 @@ class ReleaseGuards(unittest.TestCase):
                                       ComponentNode("p", "R12", "S", "P")])
         bridge = Mock()
         bridge.validate_eprj3_sources.return_value = []
+        bridge.close_session.return_value = True
         bridge.open_project_session.return_value = ("s", True)
         bridge.inspect_full_project.return_value = {"projectId":"p","components":[],"nets":{},
                                                    "drc":DrcSnapshot(0,0,[],0,[])}
