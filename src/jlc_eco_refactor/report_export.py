@@ -21,7 +21,7 @@ from jlc_eco_refactor.refactor_agent import (
 
 OUTPUT_FIELDS = ("report_out", "html_out", "json_out", "bom_diff_out", "receipt_out")
 CSV_FIELDS = (
-    "schematic_name", "page_name", "designator", "group_id", "approval_source",
+    "schematic_name", "page_name", "designator", "group_id", "approval_source", "selection_mode", "selection_sha256",
     "old_lcsc_id", "old_part_class", "old_value", "old_voltage", "new_lcsc_id",
     "new_part_class", "new_value", "new_voltage", "qty", "sku_fee_impact", "readback_status", "reason",
     "run_status", "eliminated_extended_sku_types", "introduced_extended_sku_types",
@@ -66,7 +66,7 @@ def render_bom_diff(report):
         introduced.discard(action.new_supplier_part)
         writer.writerow(_spreadsheet_cell(value) for value in (
             action.schematic_name, action.page_name, action.designator, group,
-            "+".join(sources.get(group, ())),
+            "+".join(sources.get(group, ())), audit.get("selection_mode", ""), audit.get("selection_sha256"),
             action.old_supplier_part, action.old_part_class, action.old_value, action.old_voltage,
             action.new_supplier_part, action.new_part_class, action.new_value, action.new_voltage,
             1, round(net * JLC_EXTENDED_FEEDER_FEE_CNY, 2),

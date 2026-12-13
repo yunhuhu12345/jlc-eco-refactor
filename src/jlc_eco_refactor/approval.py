@@ -130,12 +130,14 @@ class ApprovalSelection:
     ignored_file_approved_groups: list[str]
     acknowledged_reviews: dict[str, dict[str, Any]] = field(default_factory=dict)
     selected_skus: tuple[str, ...] = ()
+    selection_sha256: str | None = None
 
     def audit(self) -> dict[str, Any]:
         return {
             "mode": "approval_apply",
             "plan_sha256": self.plan["plan_sha256"],
             "project_sha256": self.plan["project_sha256"],
+            "selection_sha256": self.selection_sha256,
             "selection_mode": self.selection_mode,
             "approved_group_ids": list(self.approval_sources),
             "approval_sources": self.approval_sources,
@@ -148,7 +150,7 @@ class ApprovalSelection:
 
 
 def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
-                  only_ids=(), only_skus=(), ack_reviews=()) -> ApprovalSelection:
+                  only_ids=(), only_skus=(), ack_reviews=(), mixed=False, preview=False) -> ApprovalSelection:
     groups = plan.get("approval_groups") if isinstance(plan, dict) else None
     if not isinstance(groups, list) or plan.get("schema_version") != "1.0":
         raise ValueError("INVALID_APPROVAL_PLAN：审批单格式或版本无效")
@@ -200,7 +202,7 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
     selected, only = set(ids), set(only_ids)
     skus = {sku.upper() for sku in only_skus}
     acknowledgements = {ref.upper() for ref in ack_reviews}
-    if (only and (selected or approve_all or skus)) or (skus and (selected or approve_all)):
+    if (only and (selected or approve_all or (skus and not mixed))) or (skus and (selected or approve_all)):
         raise ValueError("--only-group / --only-sku 与其他选组方式互斥")
     by_id = {group["group_id"]: group for group in groups}
     sku_for_group = {}
@@ -221,14 +223,20 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
             sku_for_group[group_id] = sku
     if unknown := (selected | only) - seen_ids:
         raise ValueError("UNKNOWN_APPROVAL_GROUP：" + "、".join(sorted(unknown)))
-    mode = ("only_skus" if skus else "only_groups" if only else "approve_all" if approve_all
+    mode = ("selection_file" if mixed else "only_skus" if skus else "only_groups" if only else "approve_all" if approve_all
             else "merge_groups" if selected else "plan_file_only")
     sources = {}
     approved = []
     ignored = []
     for group in groups:
         key = group["group_id"]
-        if only or skus:
+        if mixed:
+            reasons = [f"selection_group:{key}"] if key in only else []
+            if key in sku_for_group:
+                reasons.append(f"selection_sku:{sku_for_group[key]}")
+            if group["approved"]:
+                ignored.append(key)
+        elif only or skus:
             reasons = (["cli_only_group"] if key in only else
                        [f"cli_only_sku:{sku_for_group[key]}"] if key in sku_for_group else [])
             if group["approved"] and (skus or not reasons):
@@ -243,15 +251,15 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
             approved.append(group)
     required = {action["designator"].upper(): (group["group_id"], action)
                 for group in approved for action in group["actions"] if action.get("review_required")}
-    if missing := required.keys() - acknowledgements:
+    if not preview and (missing := required.keys() - acknowledgements):
         code = "SKU_BUNDLE_REVIEW_REQUIRED" if skus else "CAPACITOR_REVIEW_REQUIRED"
         details = "；".join(f"{ref}（{required[ref][1]['sensitive_role']}）" for ref in sorted(missing))
         raise ValueError(f"{code}：请人工核对 {details} 后逐项使用 --ack-review")
     if extra := acknowledgements - required.keys():
         raise ValueError("UNKNOWN_REVIEW_ACK：本次选择没有这些待复核项 " + "、".join(sorted(extra)))
     recorded = {ref: {"group_id": group_id, "sensitive_role": action["sensitive_role"],
-                      "source": "cli_ack_review", "evidence": action["review_evidence"]}
-                for ref, (group_id, action) in required.items()}
+                      "source": "selection_ack_review" if mixed else "cli_ack_review", "evidence": action["review_evidence"]}
+                for ref, (group_id, action) in required.items() if ref in acknowledgements}
     return ApprovalSelection(plan, approved, mode, sources, ignored, recorded, tuple(sorted(skus)))
 
 

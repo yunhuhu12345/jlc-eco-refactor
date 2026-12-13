@@ -73,8 +73,15 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--offline-heuristic", action="store_true", help="采用内置规则规划")
     p_plan.add_argument("--swap-chip", action="append", default=[])
 
+    review = sub.add_parser("review", help="离线勾选原子组和完整 SKU 包，生成独立选择单")
+    review.add_argument("--approval-file", type=Path, required=True)
+    review.add_argument("--out", type=Path, required=True)
+    for flag in ("--select-group", "--select-sku", "--ack-review"):
+        review.add_argument(flag, action="append", default=[])
+
     p_apply = sub.add_parser("apply", help="仅写入冻结单中的已批准审批组")
     p_apply.add_argument("project")
+    p_apply.add_argument("--selection-file", type=Path)
     p_apply.add_argument("--approval-file", type=Path, required=True)
     p_apply.add_argument("--approve-group", action="append", default=[], metavar="ID")
     p_apply.add_argument("--approve-all", action="store_true")
@@ -121,7 +128,18 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "review":
+        from jlc_eco_refactor.review import run_review
+        try:
+            run_review(args, sys.stdin, sys.stdout)
+        except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            print(f"审批失败 {exc}", file=sys.stderr)
+            return 1
+        return 0
     if args.command == "apply":
+        if args.selection_file and any((args.only_group, args.only_sku, args.approve_group,
+                                        args.approve_all, args.ack_review)):
+            parser.error("--selection-file 与其他选组方式和 --ack-review 互斥")
         if ((args.only_group and args.only_sku)
             or ((args.only_group or args.only_sku) and (args.approve_group or args.approve_all))):
             parser.error("--only-group / --only-sku 与其他选组方式互斥")
@@ -239,7 +257,7 @@ def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> in
         directory, _ = resolve_eprj3_dir(args.project)
         validate_output_paths(
             directory, [getattr(args, "out", None), *_output_paths(args)],
-            inputs=tuple(getattr(args, key, None) for key in ("approval_file", "plan_file", "decision_file", "datasheet")),
+            inputs=tuple(getattr(args, key, None) for key in ("approval_file", "selection_file", "plan_file", "decision_file", "datasheet")),
         )
         if args.command == "plan":
             limits = {net: float(value) for net, value in (item.split("=", 1) for item in args.rail_max)}
@@ -263,7 +281,8 @@ def run_approval_command(args: argparse.Namespace, bridge: LcedaCliBridge) -> in
 
         result = agent.apply(args.project, args.approval_file,
                              approve_groups=args.approve_group, approve_all=args.approve_all,
-                             only_groups=args.only_group, only_skus=args.only_sku, ack_reviews=args.ack_review)
+                             only_groups=args.only_group, only_skus=args.only_sku, ack_reviews=args.ack_review,
+                             selection_file=args.selection_file)
         return _finish_run(result, args, router)
     except (RuntimeError, OSError, TimeoutExpired, ValueError) as exc:
         print(router.redact(str(exc)), file=sys.stderr)

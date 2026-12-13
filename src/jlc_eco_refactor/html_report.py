@@ -306,6 +306,7 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
         metadata += (("获批组", text("、".join(audit.get("approved_group_ids", ())))),
                      ("冻结单 SHA-256", text(audit.get("plan_sha256"))),
                      ("工程 SHA-256", text(audit.get("project_sha256"))),
+                     ("选择单 SHA-256", text(audit.get("selection_sha256"))),
                      ("选组模式", text(audit.get("selection_mode"))),
                      ("批准来源", text(audit.get("approval_sources"))),
                      ("忽略的旧文件批准组", text("、".join(audit.get("ignored_file_approved_groups", ())))))
@@ -332,6 +333,7 @@ def render_approval_preview(plan: dict, *, project: str, approval_file: str) -> 
     parts = [
         f'<header class="hero"><div class="wrap"><h1>{text(title)}</h1></div></header>',
         '<main class="wrap">',
+        f"<p>离线混合勾选并逐项确认敏感件</p><pre>jlc-eco review --approval-file {text(quote(approval_file))} --out selection.json\n{text(command)} --selection-file selection.json</pre>",
         f"<p>整单预计净省 <strong>¥{text(f'{total:.2f}')}</strong>。{text(feeder_sku_summary(plan['estimated_bom_diff']))}。整单金额包含待复核候选。批准多组可重复传 --only-group，批准多包可重复传 --only-sku。</p>",
         f"<p>工程 SHA-256 <code>{text(plan['project_sha256'])}</code></p>",
     ]

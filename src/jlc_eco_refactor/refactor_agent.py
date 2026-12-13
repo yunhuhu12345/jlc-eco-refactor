@@ -640,9 +640,15 @@ class EcoRefactorAgent:
 
     def apply(self, project_path: str | Path, approval_file: str | Path, *,
               approve_groups=(), approve_all: bool = False, only_groups=(),
-              only_skus=(), ack_reviews=()) -> RefactorReport:
-        selection = load_approval(approval_file, approve_groups, approve_all, only_ids=only_groups,
-                                  only_skus=only_skus, ack_reviews=ack_reviews)
+              only_skus=(), ack_reviews=(), selection_file=None) -> RefactorReport:
+        if selection_file is not None:
+            from jlc_eco_refactor.review import load_selection
+            if any((approve_groups, approve_all, only_groups, only_skus, ack_reviews)):
+                raise ValueError("--selection-file 与其他审批参数互斥")
+            selection = load_selection(approval_file, selection_file)
+        else:
+            selection = load_approval(approval_file, approve_groups, approve_all, only_ids=only_groups,
+                                      only_skus=only_skus, ack_reviews=ack_reviews)
         directory, manifest = resolve_eprj3_dir(project_path)
         snapshot = ProjectSnapshot(directory)
         if (manifest.name != selection.plan["project_manifest"]
@@ -1123,6 +1129,7 @@ class EcoRefactorAgent:
                     "project_manifest": model.manifest_path.name, "project_sha256": draft_sha,
                     "preserve_pours": preserve_pours, "resistor_stress_revision": 1,
                     "sensitive_capacitor_revision": 1, "approval_groups": groups,
+                    "board_bom": [[list(key), list(value)] for key, value in old_bom.items()],
                     "sku_bundles": sku_bundles(groups, old_bom, risks, sensitive),
                     "protected_and_skipped": coverage, "estimated_bom_diff": estimated_diff(old_bom, entries),
                     "intercepted_risks": [asdict(risk) for risk in risks],
@@ -1997,6 +2004,7 @@ def render_markdown_report(report: RefactorReport) -> str:
     if audit.get("selection_mode"):
         lines[2:2] = [
             f"- 审批单 SHA-256 `{audit['plan_sha256']}`，工程 SHA-256 `{audit['project_sha256']}`",
+            f"- 选择单 SHA-256 `{audit.get('selection_sha256') or '—'}`",
             f"- 选组模式 `{audit['selection_mode']}`，批准来源 `{audit['approval_sources']}`",
             f"- 忽略的旧文件批准组 `{', '.join(audit['ignored_file_approved_groups']) or '—'}`", "",
         ]
