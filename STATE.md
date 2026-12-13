@@ -164,4 +164,8 @@
 
 ## Case 9 Rev.B · 2026-12-13 ERC 对照实验
 
-4.1.128 半离线副本三页各返回相同 132 条 NETOBJECTONGRID。仅改 35/66/31 条 32 单位短线为 30 后各页均为空。逐页原始明细见 benchmarks/case9_revb，汇总按完整原生记录保留跨页最大重数。PCB 与 ECO 尚待验收。
+4.1.128 半离线副本三页各返回相同 132 条 NETOBJECTONGRID。仅改 35/66/31 条 32 单位短线为 30 后各页均为空。逐页原始明细见 benchmarks/case9_revb，汇总按完整原生记录保留跨页最大重数。PCB 与 ECO 验收结果见下。
+
+## v0.13.0 第二阶段 · Case 9 Rev.B
+
+72 件三页 A3，双 Gerber 五项通过。原生 ERC、PCB DRC、飞线均为 0。9 组 11 件真实写入重开通过，独立 after_reopen 故障恢复 6 文件。C16/C23/C30 使用副本复核，未实测环路和 USB 换层回流。201 项测试通过。详见 [验收报告](benchmarks/report_v0.13_case9_revb_refinement.md)。版本仍为 0.12.0。

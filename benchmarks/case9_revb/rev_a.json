@@ -1,0 +1,413 @@
+{
+  "off_grid": 132,
+  "minimum_mil": {
+    "ADC_BUF": 6,
+    "ADC_DIV": 6,
+    "ADC_IN": 6,
+    "ADC_PA0": 6,
+    "AUX_1V8": 6,
+    "BOOT0": 6,
+    "BOOT1_PB2": 6,
+    "CANH": 8,
+    "CANL": 8,
+    "CAN_RX": 6,
+    "CAN_TX": 6,
+    "CH340_RX": 6,
+    "CH340_TX": 6,
+    "DCDC_FB": 6,
+    "DCDC_SW": 16,
+    "EN_3V3": 6,
+    "GND": 6,
+    "NRST": 6,
+    "OSC_IN": 6,
+    "OSC_OUT": 6,
+    "RS485_A": 8,
+    "RS485_B": 8,
+    "RS485_DE": 6,
+    "RS485_RX": 6,
+    "RS485_TX": 6,
+    "SWCLK": 6,
+    "SWDIO": 6,
+    "SW_BST": 6,
+    "SYS_3V3": 6,
+    "USART1_RX": 6,
+    "USART1_TX": 6,
+    "USB_3V3": 6,
+    "USB_CC1": 6,
+    "USB_CC2": 6,
+    "USB_DM": 6,
+    "USB_DP": 6,
+    "USB_VBUS": 6,
+    "VDDA": 6,
+    "VIN_12V": 6,
+    "VIN_FUSED": 6,
+    "VIN_RAW": 18
+  },
+  "necks": [
+    {
+      "net": "VIN_12V",
+      "width": 6,
+      "length": 115.0,
+      "start": [
+        310,
+        1525
+      ],
+      "end": [
+        310,
+        1640
+      ]
+    },
+    {
+      "net": "VIN_12V",
+      "width": 6,
+      "length": 28.284271247461902,
+      "start": [
+        310,
+        1525
+      ],
+      "end": [
+        330,
+        1505
+      ]
+    },
+    {
+      "net": "VIN_12V",
+      "width": 6,
+      "length": 80.0,
+      "start": [
+        335,
+        1370
+      ],
+      "end": [
+        335,
+        1450
+      ]
+    },
+    {
+      "net": "VIN_12V",
+      "width": 6,
+      "length": 14.142135623730951,
+      "start": [
+        410,
+        1365
+      ],
+      "end": [
+        420,
+        1355
+      ]
+    },
+    {
+      "net": "VIN_12V",
+      "width": 6,
+      "length": 61.0,
+      "start": [
+        635,
+        1480
+      ],
+      "end": [
+        696,
+        1480
+      ]
+    },
+    {
+      "net": "VIN_FUSED",
+      "width": 6,
+      "length": 7.0710678118654755,
+      "start": [
+        355,
+        1800
+      ],
+      "end": [
+        360,
+        1805
+      ]
+    },
+    {
+      "net": "VIN_FUSED",
+      "width": 6,
+      "length": 75.0,
+      "start": [
+        360,
+        1805
+      ],
+      "end": [
+        435,
+        1805
+      ]
+    },
+    {
+      "net": "VIN_FUSED",
+      "width": 6,
+      "length": 28.284271247461902,
+      "start": [
+        435,
+        1805
+      ],
+      "end": [
+        455,
+        1785
+      ]
+    }
+  ],
+  "osc": {
+    "OSC_IN": {
+      "length_mil": 521.0660171779821,
+      "layers": [
+        1
+      ],
+      "vias": 0
+    },
+    "OSC_OUT": {
+      "length_mil": 402.78174593052023,
+      "layers": [
+        1,
+        2
+      ],
+      "vias": 2
+    }
+  },
+  "usb": {
+    "A": {
+      "planar_mil": [
+        286.068542494924,
+        286.068542494924
+      ],
+      "skew_mil": 0.0
+    },
+    "B": {
+      "planar_mil": [
+        524.7198410471448,
+        524.153441354702
+      ],
+      "skew_mil": 0.5663996924428147,
+      "dm_vertical_mm": 3.0584,
+      "estimated_3d_skew_mm": 3.0440134478119525
+    }
+  },
+  "vdda_mm": {
+    "C14": 13.434218238810923,
+    "C31": 17.7559359025313
+  },
+  "adc_mm": 14.36273539643476,
+  "digital_mm": {
+    "24": {
+      "C20": 12.238744286731379,
+      "C21": 4.222279214358046,
+      "C22": 3.4111831196815015,
+      "C23": 3.931514694872705
+    },
+    "36": {
+      "C20": 11.683362221723675,
+      "C21": 10.347617711570136,
+      "C22": 7.076756353301985,
+      "C23": 5.3859320979752425
+    },
+    "48": {
+      "C20": 4.983566737267598,
+      "C21": 10.549992660509297,
+      "C22": 12.184477691916054,
+      "C23": 11.048088481941118
+    }
+  },
+  "routing": {
+    "trace_count": 369,
+    "vias": 122,
+    "standard_45": 169,
+    "right_angles": 0,
+    "acute_angles": 0,
+    "other_angles": 0,
+    "short_reversals": 0,
+    "branch_junctions": 10,
+    "pad_or_via_junctions": 10,
+    "acute_junction_pairs": 0,
+    "min_track_width_mil": 6,
+    "checked_inter_net_track_clearance_mil": 6,
+    "min_segment_mil": 5.0
+  },
+  "d2_ground_via_mm": 0.6299199999999988,
+  "dm_return_mm": [
+    3.3269152318626936,
+    3.2949938903737
+  ],
+  "vss_ground_via_mm": {
+    "8": 1.27,
+    "23": 1.27,
+    "35": 1.27,
+    "47": 1.27
+  },
+  "dfm": {
+    "board_mm": [
+      69.99986,
+      49.9999
+    ],
+    "copper_to_edge_mm": 0.6094471482314917,
+    "mask_web_mm": 0.11896500000000093,
+    "silk_to_mask_mm": 0.20319999999999783,
+    "min_drawn_text_height_mm": 1.1353799999999978,
+    "min_drill_mm": 0.3048,
+    "format_errors": 0,
+    "materials": [
+      {
+        "layer_id": 1,
+        "thickness_mm": 0.035,
+        "material": null
+      },
+      {
+        "layer_id": 361,
+        "thickness_mm": 0.0994,
+        "material": "3313"
+      },
+      {
+        "layer_id": 15,
+        "thickness_mm": 0.0152,
+        "material": null
+      },
+      {
+        "layer_id": 362,
+        "thickness_mm": 1.265,
+        "material": "FR4"
+      },
+      {
+        "layer_id": 16,
+        "thickness_mm": 0.0152,
+        "material": null
+      },
+      {
+        "layer_id": 363,
+        "thickness_mm": 0.0994,
+        "material": "3313"
+      },
+      {
+        "layer_id": 2,
+        "thickness_mm": 0.035,
+        "material": null
+      }
+    ],
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 132,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "5f525406586e4553": 0
+      }
+    }
+  },
+  "pairs": {
+    "USB": {
+      "layer": 1,
+      "reference": "Inner1 GND",
+      "lengths_mil": [
+        286.068542494924,
+        286.068542494924
+      ],
+      "mismatch_mil": 0.0,
+      "min_edge_gap_mil": 13.599999999999909,
+      "parallel_center_spacing_mil": [
+        19.59999999999991,
+        74.80000000000018
+      ],
+      "widths_mil": [
+        [
+          6,
+          8
+        ],
+        [
+          6,
+          8
+        ]
+      ],
+      "antipad_exclusions_mil": [
+        0,
+        0
+      ],
+      "reference_coverage": {
+        "samples_per_leg": [
+          435,
+          435
+        ],
+        "step_mil": 2,
+        "terminal_antipad_exclusions_mil": [
+          0,
+          0
+        ]
+      }
+    },
+    "CAN": {
+      "layer": 1,
+      "reference": "Inner1 GND",
+      "lengths_mil": [
+        307.9553390593273,
+        307.9553390593273
+      ],
+      "mismatch_mil": 0.0,
+      "min_edge_gap_mil": 42.0,
+      "parallel_center_spacing_mil": [
+        50.0,
+        100.0
+      ],
+      "widths_mil": [
+        [
+          8
+        ],
+        [
+          8
+        ]
+      ],
+      "antipad_exclusions_mil": [
+        0,
+        50
+      ],
+      "reference_coverage": {
+        "samples_per_leg": [
+          390,
+          390
+        ],
+        "step_mil": 2,
+        "terminal_antipad_exclusions_mil": [
+          0,
+          50
+        ]
+      }
+    },
+    "RS485": {
+      "layer": 1,
+      "reference": "Inner1 GND",
+      "lengths_mil": [
+        197.9553390593273,
+        197.9553390593273
+      ],
+      "mismatch_mil": 0.0,
+      "min_edge_gap_mil": 42.0,
+      "parallel_center_spacing_mil": [
+        50.0,
+        100.0
+      ],
+      "widths_mil": [
+        [
+          8
+        ],
+        [
+          8
+        ]
+      ],
+      "antipad_exclusions_mil": [
+        0,
+        50
+      ],
+      "reference_coverage": {
+        "samples_per_leg": [
+          225,
+          225
+        ],
+        "step_mil": 2,
+        "terminal_antipad_exclusions_mil": [
+          0,
+          50
+        ]
+      }
+    }
+  }
+}

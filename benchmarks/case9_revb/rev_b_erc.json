@@ -1,0 +1,26 @@
+[
+  {
+    "page": {
+      "name": "01_Power",
+      "uuid": "47618e4c259a47ba",
+      "parentSchematicUuid": "e4d26de76f3b4b41"
+    },
+    "errors": []
+  },
+  {
+    "page": {
+      "name": "02_MCU_USB",
+      "uuid": "8591a392828b4707",
+      "parentSchematicUuid": "e4d26de76f3b4b41"
+    },
+    "errors": []
+  },
+  {
+    "page": {
+      "name": "03_Bus_Analog",
+      "uuid": "839f4458a6f9482b",
+      "parentSchematicUuid": "e4d26de76f3b4b41"
+    },
+    "errors": []
+  }
+]

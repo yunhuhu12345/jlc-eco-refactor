@@ -1,0 +1,100 @@
+{
+  "baseline": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "after_save": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "after_reopen": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "after_rollback": {
+    "observed": true,
+    "project_sha256": "1e7acbb14cadee6ea188679d174c2a00462f8421e0adecea5b222adcc1e044ac",
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "failure": {
+    "failure_stage": "after_reopen",
+    "message": "WP3_INJECTED_AFTER_REOPEN",
+    "differences": {}
+  },
+  "rolled_back": true,
+  "verified_actions": 0,
+  "format": [
+    {
+      "errors": 0,
+      "warnings": 4
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 0
+    }
+  ],
+  "restored_sha256": {
+    "case9_revb_4layer_stm32_dual_bus_node.eprj3": "cc68685dc0899bea9dc423accb570b7cac6f801561574c667655e6612ebb4c6f",
+    "pcb\\PCB1.epcb2": "ce8f2e9a67c718402c0f954cde78906614da15fdc71328fa5bcd3d7a55142cd0",
+    "sch\\Schematic1\\01_Power.esch2": "9acdaac511f09e3a38ee2489f7aeb4a10e806b0ee156ea5938550ab5e4f4c122",
+    "sch\\Schematic1\\02_MCU_USB.esch2": "305ecb995078c535e3c21b8734092e7aa40151692d6c7940011557b771c3cd4d",
+    "sch\\Schematic1\\03_Bus_Analog.esch2": "646bf963c38f966529e39b893d291877a3dc84dbacd6110c5b67ad3a9cb19262",
+    "sch\\Schematic1\\Schematic1.ecfg": "d689dcd4ae50ea4c418e41cffd90a36924fb4714a273c100cd9218e5267544e1"
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "baseline": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "after_save": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    }
+  },
+  "after_reopen": {
+    "observed": true,
+    "drc": {
+      "sch_error_count": 0,
+      "sch_warn_count": 0,
+      "sch_errors": [],
+      "pcb_violation_count": 0,
+      "pcb_violations": [],
+      "pcb_ratline_count": 0,
+      "pcb_ratlines_by_board": {
+        "1f2a57cb6d384299": 0
+      },
+      "sch_warnings": []
+    },
+    "equivalence": {
+      "components": 72,
+      "pad_nets": 261,
+      "fills": 2,
+      "chip_contacts": [
+        {
+          "ref": "U1",
+          "pin": "3",
+          "shift_mil": 7.912001011122202,
+          "overlap": 0.7134008207410419,
+          "endpoint_margins_mil": [
+            3.068500000000004
+          ]
+        },
+        {
+          "ref": "U1",
+          "pin": "2",
+          "shift_mil": 7.912001011122202,
+          "overlap": 0.7134008207410419,
+          "endpoint_margins_mil": [
+            10.468500000000095
+          ]
+        },
+        {
+          "ref": "U1",
+          "pin": "1",
+          "shift_mil": 7.912001011122202,
+          "overlap": 0.7134008207410419,
+          "endpoint_margins_mil": [
+            9.868499999999958
+          ]
+        },
+        {
+          "ref": "U1",
+          "pin": "6",
+          "shift_mil": 7.90800101163374,
+          "overlap": 0.7134827172880198,
+          "endpoint_margins_mil": [
+            9.344499999999961
+          ]
+        },
+        {
+          "ref": "U1",
+          "pin": "5",
+          "shift_mil": 7.908001011633739,
+          "overlap": 0.7134827172880198,
+          "endpoint_margins_mil": [
+            7.4764999999999056
+          ]
+        },
+        {
+          "ref": "U1",
+          "pin": "4",
+          "shift_mil": 7.908001011633739,
+          "overlap": 0.7134827172880198,
+          "endpoint_margins_mil": [
+            8.068500000000004
+          ]
+        }
+      ],
+      "verified": true
+    }
+  },
+  "after_rollback": {
+    "observed": false
+  },
+  "failure": {},
+  "rolled_back": false,
+  "verified_actions": 11,
+  "format": [
+    {
+      "errors": 0,
+      "warnings": 4
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 1
+    },
+    {
+      "errors": 0,
+      "warnings": 0
+    }
+  ]
+}
