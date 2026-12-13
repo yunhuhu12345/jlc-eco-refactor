@@ -24,7 +24,7 @@ class Authorization:
 
 
 def authorize(question, digest):
-    text = question.upper()
+    text = question.upper().strip()
     known = {c['designator'].upper() for c in digest['components']}
     pairs, changes = {}, {}
     for clause in re.split(r'[，,;；。\n]', text):
@@ -41,7 +41,12 @@ def authorize(question, digest):
     if refs - known:
         raise ValueError(f'目标位号不在工程中 {sorted(refs-known)}')
     excluded = set()
-    protect = r'DO NOT|DON.T|NEVER|EXCEPT|EXCLUDE|KEEP|保留|排除|除外|禁止|不要|不改|不动|不替换|保护'
+    # Unsupported ranges, conditional operations and class-only restrictions
+    # must never expand to a board-wide write.
+    ambiguous = re.search(r'\b[A-Z]+\d+\s*[-~至到–]\s*[A-Z]*\d+|(?:只|仅)(?:替换|优化|更换|处理)?(?:电容|电阻|芯片)|\bONLY\s+(?:REPLACE\s+)?(?:CAPACITORS|RESISTORS)|\bIF\b|如果|仅当', text, re.ASCII)
+    if not refs and re.search(r'\b[A-Z]+\d+[A-Z]?\b', text, re.ASCII):
+        ambiguous = True
+    protect = r'DO NOT|DON.T|NEVER|EXCEPT|EXCLUDE|KEEP|保留|排除|除外|禁止|不要|不改|不动|不替换|保护|不允许|不得|跳过|别换|勿改|不换|\bNOT\b'
     for clause in re.split(r'[;；。\n]', text):
         marker = re.search(protect, clause)
         if marker:
@@ -52,8 +57,9 @@ def authorize(question, digest):
     if limit:
         allowed = set(re.findall(token, limit[1], re.ASCII)) - excluded
     write = bool(re.search(r'替换|更换|平替|换成|降本|省钱|换料|优化|COSTDOWN|REPLACE|SWAP|→|->', text))
-    if (re.search(r'(?:只|仅)(?:需)?(?:看|查|检查|核查|评估|分析|审计|预览)|INSPECT.ONLY|DRY.RUN|不写入|禁止写入|不要写入|除非|\bUNLESS\b', text)
-            or (not allowed and (excluded and not board or limit and not board))
+    if (ambiguous or re.search(r'(?:只|仅)(?:需)?(?:看|查|检查|核查|评估|分析|审计|预览)|INSPECT.ONLY|DRY.RUN|不写入|禁止写入|不要写入|除非|\bUNLESS\b', text)
+            or (not allowed and (excluded and not board or limit))
+            or (not refs and re.search(r'仅|只|\bONLY\b', text))
             or (re.search(protect, text) and not excluded)):
         write = False
     return Authorization(allowed, excluded, pairs, changes, write)
@@ -90,22 +96,23 @@ def divider_target(ic, top, bottom, parts, fb, out, user, proposal, evidence):
     def reject(code='DIVIDER_TOPOLOGY_UNVERIFIED'):
         raise ValueError(code)
     rt, rb = arm_value(top), arm_value(bottom)
-    if not rt or not rb or fb == out or set(top.pin_nets.values()) != {fb, out}:
+    if not rt or not rb or fb == out or infer_net_voltage_from_name(fb) == 0 or set(top.pin_nets.values()) != {fb, out}:
         reject()
     other = set(bottom.pin_nets.values()) - {fb}
-    if len(other) != 1 or infer_net_voltage_from_name(next(iter(other))) != 0:
+    if fb not in bottom.pin_nets.values() or len(other) != 1 or infer_net_voltage_from_name(next(iter(other))) != 0:
         reject()
     spec = CHIP_KNOWLEDGE.get(ic.supplier_part)
     names = {str(i): name for i, name in enumerate(spec.pin_functions, 1)} if spec else ic.pin_names
     pins = {names.get(pin, pin).upper(): net for pin, net in ic.pin_nets.items()}
-    if pins.get('FB', pins.get('VFB')) != fb:
+    if list(ic.pin_nets.values()).count(fb) != 1 or pins.get('FB', pins.get('VFB')) != fb:
         reject()
     paths = {pins.get('OUT'), pins.get('VOUT')}
     sw = pins.get('SW', pins.get('LX'))
     for part in parts:
         nets = set(part.pin_nets.values())
-        if sw and sw in nets and len(nets) == 2 and re.fullmatch(r'L\d+[A-Z]?', part.designator, re.I):
-            paths.update(nets - {sw})
+        if sw and sw in nets and len(nets) == len(part.pin_nets) == 2 and re.fullmatch(r'L\d+[A-Z]?', part.designator, re.I):
+            if not re.search(r'磁珠|ferrite|bead', str(part.raw_properties), re.I):
+                paths.update(nets - {sw})
         if fb not in nets or part in (ic, top, bottom):
             continue
         if re.fullmatch(r'C\d+[A-Z]?', part.designator, re.I) and parse_capacitance_farads(part.value):
@@ -120,6 +127,7 @@ def divider_target(ic, top, bottom, parts, fb, out, user, proposal, evidence):
         reject('ORIGINAL_VOUT_UNVERIFIED')
     row = evidence.get(out, {})
     limit = row.get('confirmed_upper_v')
+    minimum = row.get('confirmed_lower_v')
     nominal = infer_net_voltage_from_name(out)
     target = user if user is not None else original
     if user is None and nominal and math.isclose(nominal, original, rel_tol=.01):
@@ -129,7 +137,7 @@ def divider_target(ic, top, bottom, parts, fb, out, user, proposal, evidence):
             continue
         if not math.isfinite(value) or value <= 0:
             reject('TARGET_VOUT_CONFLICT')
-        if limit is not None and value > limit:
+        if (limit is not None and value > limit) or (minimum is not None and value < minimum):
             reject('OUTPUT_RAIL_LIMIT_EXCEEDED')
         if not math.isclose(value, target, rel_tol=.01):
             reject('TARGET_VOUT_CONFLICT')
@@ -162,7 +170,7 @@ def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, d
             raise ValueError('PACKAGE_INCOMPATIBLE')
         pins = tuple(normalize_pin(name) for name in old.pin_functions) if old else tuple(
             normalize_pin(src.pin_names.get(str(i+1), '')) for i in range(len(src.pin_names)))
-        if not new or not pins or pins != tuple(new.pin_functions):
+        if not new or not pins or pins != tuple(new.pin_functions) or not action.align_pcb_pads:
             raise ValueError('PINOUT_INCOMPATIBLE')
         for index, name in enumerate(pins, 1):
             if name in ('VIN', 'EN'):
@@ -186,7 +194,8 @@ def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, d
         if not rt or not rb or not (rt > 0 and rb > 0):
             raise ValueError('DIVIDER_OUTPUT_UNVERIFIED')
         actual = new.vref_v * (1 + rt / rb)
-        if (not math.isclose(actual, row['actual_vout_v']) or abs(actual/target - 1) >= .01
+        if (actual < (evidence.get(out, {}).get('confirmed_lower_v') or 0)
+                or not math.isclose(actual, row['actual_vout_v']) or abs(actual/target - 1) >= .01
                 or not math.isclose(new.vref_v, row['new_vref_v']) or actual > limits.get(out, math.inf)):
             raise ValueError('DIVIDER_OUTPUT_UNVERIFIED')
         for r, drop in ((top, actual-new.vref_v), (bottom, new.vref_v)):
@@ -201,7 +210,7 @@ def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, d
         package = re.search(r'(?<!\d)(0201|0402|0603|0805|1206|1210|2010|2512)(?!\d)', src.footprint)
         kind = 'capacitor' if re.fullmatch(r'C\d+[A-Z]?', src.designator, re.I) else 'resistor'
         delta = arm_deltas.get(a.designator, voltage_span(list(src.pin_nets.values()), evidence))
-        if delta is None or not package or a.role == 'current_sense':
+        if len(set(src.pin_nets.values())) != 2 or delta is None or not package or a.role == 'current_sense':
             raise ValueError(f'SUPPLY_OR_PACKAGE_UNVERIFIED {a.designator}')
         if kind == 'resistor' and not re.fullmatch(r'R\d+[A-Z]?', src.designator, re.I):
             raise ValueError('UNSUPPORTED_DEVICE')

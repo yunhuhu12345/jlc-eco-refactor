@@ -102,7 +102,8 @@ class AuthorizationTests(unittest.TestCase):
                 auth.check(ref, cid)
 
     def test_ambiguous_protection_is_preview(self):
-        self.assertFalse(authorize('全板降本，保留敏感件', self.digest).write_intent)
+        for q in ('全板降本，保留敏感件','only replace capacitors','只替换电阻','replace U1-U2'):
+            self.assertFalse(authorize(q, self.digest).write_intent)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -132,8 +133,9 @@ class EvidenceTests(unittest.TestCase):
 
     def test_conflicting_manual(self):
         for other in (.8,1.1):
-            with self.assertRaisesRegex(ValueError, 'VREF_CONFLICT'):
-                _extract_text(f'Vref 0.6 V\nExample Vref {other} V', DatasheetFacts())
+            for gap in ('\n', ', '):
+                with self.assertRaisesRegex(ValueError, 'VREF_CONFLICT'):
+                    _extract_text(f'Vref 0.6 V{gap}Example Vref {other} V', DatasheetFacts())
 
     def test_c89358_wj202107_page_two(self):
         chip = CHIP_KNOWLEDGE['C89358']

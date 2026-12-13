@@ -844,7 +844,7 @@ def infer_topology_heuristically(topology_digest: dict[str, Any]) -> dict[str, A
         des = str(c["designator"])
         pin_nets = list((c.get("pins") or {}).values())
         known_v = [rail_voltages[n] for n in pin_nets if n in rail_voltages]
-        max_v = max(known_v) if known_v else 5.0
+        max_v = max(map(abs, known_v), default=0.0)
         if des in divider_r_set:
             role = "feedback_divider"
         elif des.upper().startswith("C"):
@@ -881,7 +881,8 @@ def normalize_topology_decision(
         try:
             v_llm = float(val)
             # 若网络名明确带有 24V 等硬锚点，取二者较高值做保守安全降额，绝不低估高压风险
-            merged_rails[str(net)] = max(v_llm, merged_rails.get(str(net), 0.0))
+            anchored = merged_rails.get(str(net), v_llm)
+            merged_rails[str(net)] = max((anchored, v_llm), key=abs)
         except (TypeError, ValueError):
             continue
 

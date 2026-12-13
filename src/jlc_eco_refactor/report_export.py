@@ -58,7 +58,8 @@ def render_bom_diff(report):
     output = StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(CSV_FIELDS)
-    for action in actions:
+    # Board totals are non-additive. Emit once, separately from each SKU contribution.
+    for index, action in enumerate(actions):
         group = group_map.get(action.designator, "")
         net = int(action.old_supplier_part in eliminated) - int(action.new_supplier_part in introduced)
         eliminated.discard(action.old_supplier_part)
@@ -70,7 +71,7 @@ def render_bom_diff(report):
             action.new_supplier_part, action.new_part_class, action.new_value, action.new_voltage,
             1, round(net * JLC_EXTENDED_FEEDER_FEE_CNY, 2),
             "preview" if report.dry_run else "verified", action.reason, summary["status"],
-            *(savings.get(key, 0) for key in CSV_FIELDS[-4:]),
+            *(savings.get(key, 0) if index == 0 else "" for key in CSV_FIELDS[-4:]),
         ))
     return output.getvalue()
 

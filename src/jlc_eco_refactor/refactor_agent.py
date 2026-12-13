@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import re
 from typing import Any
 
+from jlc_eco_refactor.eco_equivalence import Board, compare_schematic, violation_key
 from jlc_eco_refactor.electrical_guard import authorize, divider_target, voltage_span, arm_value, verify_write
 from jlc_eco_refactor.approval import (
     ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
@@ -55,8 +56,6 @@ from jlc_eco_refactor.eprj3_parser import (
     ComponentNode,
     ProjectSnapshot,
     saved_pad_identities,
-    saved_pad_nets,
-    saved_copper_geometry,
     saved_teardrops,
     build_llm_topology_digest,
     prune_llm_topology_digest,
@@ -475,18 +474,11 @@ def check_drc_regression(before: DrcSnapshot, after: DrcSnapshot, *,
                 if pads and row.get("obj1Type") in {"SMD Pad", "Through Hole Pad"} and not row.get("obj2")
                 and (row.get("board"), row.get("obj1")) in pads else row for row in rows]
 
-    def pcb_identity(row):
-        if row.get("pad_identity") and row.get("errorType") == "No Connection":
-            fields = ("board", "ruleName", "layerIds", "pad_identity")
-        else:
-            fields = ("board", "ruleName", "errorType", "layerIds", "obj1Type", "obj2Type", "position", "netName")
-        return json.dumps([row.get(field) for field in fields], sort_keys=True)
-
     differences = {
         "sch_errors": multiset_difference(before.sch_errors, after.sch_errors, sch_identity),
         "sch_warnings": multiset_difference(before.sch_warnings, after.sch_warnings, sch_identity),
         "pcb_violations": multiset_difference(annotated(before.pcb_violations, before_pads),
-                                               annotated(after.pcb_violations, after_pads), pcb_identity),
+                                               annotated(after.pcb_violations, after_pads), violation_key),
         "ratlines_by_board": [{"board": board, "before": before.pcb_ratlines_by_board.get(board),
                                "after": after.pcb_ratlines_by_board.get(board)}
                               for board in sorted(before.pcb_ratlines_by_board.keys()
@@ -725,12 +717,15 @@ class EcoRefactorAgent:
                 approved_records = [action for group in frozen_selection.groups for action in group["actions"]]
                 planned = [_approved_action(record) for record in approved_records]
                 divider_logs = [group["divider"] for group in frozen_selection.groups if group["divider"] is not None]
-                decision = {key: frozen_selection.plan.get(key, {}) for key in ("rail_voltages", "rail_evidence")}
+                # The serialized rail map includes ceilings, not model setpoints.
+                decision = {"rail_voltages": {}}
                 frozen = frozen_selection.plan
                 question = frozen.get("scope_question")
                 if question:
                     auth = authorize(question, build_llm_topology_digest(model))
                 user_targets = frozen.get("explicit_output_targets", {})
+                if auth and any(auth.allowed_output_changes.get(ref) != v for ref, v in user_targets.items()):
+                    raise ValueError("TARGET_VOUT_CONFLICT")
                 qualify_rail_limits(model, decision, question, frozen.get("declared_limits"))
                 llm_audit = frozen_selection.audit()
                 risks = [InterceptedRisk(**risk) for risk in frozen_selection.plan["intercepted_risks"]]
@@ -787,6 +782,10 @@ class EcoRefactorAgent:
                     for swap in decision["chip_swaps"]:
                         ref = swap["designator"].upper()
                         auth.check(ref, swap["target_lcsc_id"].upper())
+                        if swap.get("target_vout_v") is not None and not any(
+                            d["regulator_designator"].upper() == ref for d in decision.get("feedback_dividers", [])
+                        ):
+                            raise ValueError("ORIGINAL_VOUT_UNVERIFIED")
                         for row in decision.get("feedback_dividers", []):
                             if row["regulator_designator"].upper() == ref and swap.get("target_vout_v") is not None:
                                 row["model_target"] = swap["target_vout_v"]
@@ -822,6 +821,7 @@ class EcoRefactorAgent:
 
                 qualify_rail_limits(model, decision, question, rail_limits)
                 decision["resistor_stress"] = resistor_stress
+                decision["_physical_parts"] = model.components
 
                 planned: list[PlannedAction] = []
                 risks: list[InterceptedRisk] = []
@@ -923,17 +923,9 @@ class EcoRefactorAgent:
             if not dry_run and planned:
                 if not created_by_cli:
                     raise ValueError("工程已在编辑器打开。请关闭该工程或在副本上执行写入，以便失败时安全回滚。")
-                affected = {a.designator for a in planned}
-                flagged = any((before_drc.sch_error_count, before_drc.sch_warn_count,
-                               before_drc.pcb_violation_count, before_drc.pcb_ratline_count))
-                chip_changed = any(a.role == "regulator_chip_swap" for a in planned)
-                if preserve_pours and chip_changed:
+                if preserve_pours and any(a.role == "regulator_chip_swap" for a in planned):
                     raise ValueError("保留原覆铜模式仅支持阻容换料")
-                if preserve_pours or chip_changed:
-                    affected = {c.designator for c in model.components}
-                pad_baseline = saved_pad_nets(model.pcb_files, affected) if flagged or preserve_pours or chip_changed else None
-                copper_baseline = (saved_copper_geometry(model.pcb_files, include_rebuilt=preserve_pours)
-                                   if preserve_pours or chip_changed else None)
+                baseline = Board.capture(model.pcb_files, planned, preserve_pours)
                 teardrop_baseline = saved_teardrops(model.pcb_files) if preserve_pours else None
                 drc_pads = saved_pad_identities(model.pcb_files) if before_drc.pcb_violations else None
                 fresh = self.bridge.refresh_planned_library_devices(
@@ -990,7 +982,7 @@ class EcoRefactorAgent:
                     checkpoints[failure_stage] = {"observed": True, "drc": asdict(after_drc)}
                     pcb_placement_checks = exec_res.get("pcb_placement_checks", [])
                     pcb_rebuilt_pour_count = exec_res.get("pcb_rebuilt_pour_count", 0)
-                    if self.bridge.close_session(session_id, destroy=True) is False:
+                    if self.bridge.close_session(session_id, destroy=True) is not True:
                         raise ValueError("保存会话未关闭，无法复核磁盘工程")
                     created_by_cli = False
                     anchored_pages = restore_tied_page_meta_origins(page_meta_origins, model.project_dir)
@@ -1022,11 +1014,9 @@ class EcoRefactorAgent:
                     check_drc_regression(save_drc, reopened_drc, before_pads=updated_pads,
                                          after_pads=reopened_pads, stage=failure_stage, require_same_counts=True)
                     reconcile(planned, exec_res["applied"], live_info, readback)
-                    if pad_baseline is not None and saved_pad_nets(model.pcb_files, affected) != pad_baseline:
-                        raise ValueError("受影响 PCB 焊盘网络与保存前不符")
-                    if (copper_baseline is not None
-                        and saved_copper_geometry(model.pcb_files, include_rebuilt=preserve_pours) != copper_baseline):
-                        raise ValueError("保存后走线、过孔或覆铜几何已变化")
+                    compare_schematic(live_info, readback, planned, fresh)
+                    checkpoints[failure_stage]["equivalence"] = baseline.verify(
+                        Board.capture(model.pcb_files, planned, preserve_pours))
                     if teardrop_baseline is not None:
                         teardrop_changes = multiset_difference(
                             teardrop_baseline, saved_teardrops(model.pcb_files),
@@ -1040,8 +1030,15 @@ class EcoRefactorAgent:
                     })
                     keep_snapshot = True
                     if created_by_cli:
-                        self.bridge.close_session(session_id, destroy=True)
                         created_by_cli = False
+                        try:
+                            released = self.bridge.close_session(session_id, destroy=True)
+                        except Exception:
+                            released = False
+                        if released is not True:
+                            raise RuntimeError(f"会话未确认释放，存在恢复风险，未覆盖磁盘，保留快照 {snapshot.snapshot_dir}") from exc
+                    elif failure_stage == "after_reopen":
+                        raise RuntimeError(f"重开会话归属不明，存在恢复风险，保留快照 {snapshot.snapshot_dir}") from exc
                     try:
                         if not snapshot.rollback():
                             raise RuntimeError("回滚后的工程校验不一致")
@@ -1163,8 +1160,8 @@ class EcoRefactorAgent:
                 resistor_stress=resistor_stress, sensitive_capacitors=sensitive,
             )
         finally:
-            if created_by_cli:
-                self.bridge.close_session(session_id, destroy=True)
+            if created_by_cli and self.bridge.close_session(session_id, destroy=True) is not True and not dry_run:
+                raise RuntimeError(f"会话未确认释放，保留快照 {snapshot.snapshot_dir}")
             if legacy_manifest is not None and not verified and not rolled_back and not keep_snapshot:
                 if (snapshot.compute_tree_digest(legacy_manifest=legacy_manifest) == snapshot.before_digest
                     and native_manifest_migration(legacy_manifest, model.manifest_path.read_bytes())):
@@ -1352,7 +1349,8 @@ class EcoRefactorAgent:
             decision.setdefault("_verified_dynamic", {})[ic.designator] = target_chip
 
         if target_chip is not None:
-            rail_voltages = decision.get("rail_voltages") or {}
+            rail_voltages = {n:r["confirmed_upper_v"] for n,r in decision.get("rail_evidence", {}).items()
+                             if r.get("confirmed_upper_v") is not None}
             violations = find_chip_pin_overvoltages(target_chip, pin_nets, rail_voltages)
             for violation in violations:
                 limit_label = "绝对最大额定值" if violation.absolute_limit else "推荐工作上限"
@@ -1385,7 +1383,7 @@ class EcoRefactorAgent:
                 rated = any(limit.name == pin and
                             (limit.absolute_max_v is not None or limit.operating_max_v is not None)
                             for limit in target_chip.pin_limits)
-                if (not rated or net not in rail_voltages or
+                if (not rated or net not in rail_voltages or rail_voltages[net] < 0 or
                         decision.get("rail_evidence", {}).get(net, {}).get("confirmed_upper_v") is None):
                     risks.append(InterceptedRisk(ic.designator, "PIN_LIMIT_MISSING", "HIGH",
                                                  f"{pin} 缺少可信额定值或网络供电上界。", "补充手册及供电规格。"))
@@ -1449,8 +1447,11 @@ class EcoRefactorAgent:
             risks.append(InterceptedRisk(ic.designator, "VREF_MISSING", "HIGH",
                                          "缺少可信反馈基准或固定输出规格。", "请补充可核验的芯片资料。"))
             return
+        has_proposal = any(d.get("regulator_designator", "").upper() == ic.designator.upper()
+                           and (d.get("target_vout_v") is not None or "model_target" in d)
+                           for d in decision.get("feedback_dividers", []))
         if (
-            source_chip and source_chip.vref_v == vref_v
+            not has_proposal and source_chip and source_chip.vref_v == vref_v
             and req.new_vref_v is None and req.target_vout_v is None
         ):
             planned.append(chip_action)
@@ -1515,10 +1516,10 @@ class EcoRefactorAgent:
         handled_designators.update((top.designator.upper(), bottom.designator.upper()))
         try:
             evidence = decision.get("rail_evidence", {})
-            output_v = divider_target(ic, top, bottom, components.values(), fb_net, output_net,
+            output_v = divider_target(ic, top, bottom, decision.get("_physical_parts", components.values()), fb_net, output_net,
                                       req.target_vout_v, divider.get("target_vout_v"), evidence)
             if "model_target" in divider:
-                divider_target(ic, top, bottom, components.values(), fb_net, output_net,
+                divider_target(ic, top, bottom, decision.get("_physical_parts", components.values()), fb_net, output_net,
                                req.target_vout_v, divider["model_target"], evidence)
         except ValueError as exc:
             risks.append(InterceptedRisk(ic.designator, str(exc), "HIGH", "反馈回路或输出目标无法确认。", "核对原理图及输出规格。"))

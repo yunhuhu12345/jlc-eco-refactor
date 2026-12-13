@@ -149,7 +149,7 @@ class TestLlmAndAgent(unittest.TestCase):
             project_dir=project_path,
             manifest_path=project_path / "fixture.eprj3",
             project_name="fixture", manifest={},
-            pcb_files=[project_path / "pcb/PCB1.epcb2"],
+            pcb_files=[],
             components=[
                 ComponentNode("r1", "R1", "Sch", "P1", supplier_part="C2073738",
                               part_class="Extended Part", footprint="0603", value="10kΩ", pin_nets={"1":"VIN", "2":"GND"}),

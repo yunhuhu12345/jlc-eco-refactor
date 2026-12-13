@@ -431,8 +431,9 @@ class LcedaCliBridge:
         if destroy:
             args.extend(["--destroy", "true"])
         try:
-            self.run_cli_json(args, timeout_sec=30)
-            return True
+            result = self.run_cli_json(args, timeout_sec=30).get("value")
+            return (isinstance(result, dict) and result.get("sessionId") == session_id
+                    and result.get("status") == "closed")
         except LcedaCliError:
             return False
         finally:

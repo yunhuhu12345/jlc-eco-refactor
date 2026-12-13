@@ -254,8 +254,11 @@ def _extract_text(text: str, facts: DatasheetFacts) -> None:
                     facts.vin_min_v = low
                     facts.vin_max_v = high
                     excerpt.append(heading)
-            if (ref := _VREF.search(heading)) and not re.search(r"threshold|current|accuracy", heading, re.I):
-                tail = heading[ref.end():]
+            refs = list(_VREF.finditer(heading))
+            for index, ref in enumerate(refs):
+                if re.search(r"threshold|current|accuracy", heading, re.I):
+                    continue
+                tail = heading[ref.end():refs[index+1].start() if index+1 < len(refs) else None]
                 values = re.search(rf"({_NUMBER})[\s|]+({_NUMBER})[\s|]+({_NUMBER})[\s|]*V\b", tail, re.I)
                 voltage = float(values[2]) if values else _voltage(tail)
                 if voltage is not None and 0.05 <= voltage <= 10:

@@ -375,8 +375,8 @@ def verify_resistor_stress(resistance_ohm: float, delta_v: float | None,
                                  code="RESISTOR_VOLTAGE_EXCEEDED", stress_status="verified")
     missing = [name for name, value in (("额定功率", rated_power), ("最大工作电压", rated_voltage)) if value is None]
     if missing:
-        return SafetyCheckResult(not delta_v, f"{stress}，系统库缺少{'、'.join(missing)}，对应门禁未核验。",
-                                 code="RESISTOR_RATING_UNVERIFIED" if delta_v else None, stress_status="insufficient_rating")
+        return SafetyCheckResult(False, f"{stress}，系统库缺少{'、'.join(missing)}，对应门禁未核验。",
+                                 code="RESISTOR_RATING_UNVERIFIED", stress_status="insufficient_rating")
     return SafetyCheckResult(True, f"{stress}，满足额定功率 {rated_power:g} W 的 50% "
                              f"和最大工作电压 {rated_voltage:g} V 的 80%。", stress_status="verified")
 

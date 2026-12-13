@@ -53,7 +53,7 @@ class ApprovalTests(unittest.TestCase):
         for ref, old in (("C1","C201"),("C5","C205")):
             part = change[1] if change and change[0] == ref else old
             parts.append({"schematicName":"S","pageName":"P","designator":ref,"primitiveId":ref,
-                          "properties":{"Supplier Part":part, "Supplier Footprint":"0603", "Temperature Coefficient":"X7R", "Value":"1uF",
+                          "properties":{"Supplier Part":part, "Supplier Footprint":"0603", "Temperature Coefficient":"X7R", "Value":"1uF", "Voltage Rating":"50V" if part != old else "16V",
                                         "JLCPCB Part Class":"Extended Part" if part == old else "Basic Part"}})
         return {"projectId":"fixture","components":parts,"nets":{"PWR":["C1.1","C5.1"],"GND":["C1.2","C5.2"]},
                 "drc":DrcSnapshot(0,0,[],0,[])}
