@@ -1,0 +1,2319 @@
+{
+  "cloud": {
+    "timestamp": "2026-12-13T07:13:29.812377+00:00",
+    "status": "ok",
+    "model_requested": "deepseek-v4.1-flash",
+    "model_returned": "deepseek-v4.1-flash",
+    "latency_ms": 102765.49,
+    "prompt_tokens": 7253,
+    "completion_tokens": 17706,
+    "total_tokens": 24959,
+    "estimated_cost_cny": 0.168646,
+    "attempts": [
+      {
+        "model": "deepseek-v4.1-flash",
+        "prompt_tokens": 7253,
+        "completion_tokens": 17706,
+        "total_tokens": 24959,
+        "estimated_cost_cny": 0.168646,
+        "finish_reason": "stop",
+        "truncated": false
+      }
+    ],
+    "correction_requests": 0,
+    "truncated_attempts": 0,
+    "subgraph_pruning": {
+      "full_component_count": 75,
+      "pruned_component_count": 69,
+      "full_net_count": 41,
+      "pruned_net_count": 29,
+      "full_digest_bytes": 16868,
+      "pruned_digest_bytes": 13334,
+      "digest_reduction_pct": 20.95,
+      "omitted_basic_passive_count": 2,
+      "omitted_signal_net_count": 12,
+      "omitted_pin_count": 24
+    },
+    "request_input_bytes": 14561,
+    "model_fields": {
+      "rail_voltages": {
+        "GND": 0.0,
+        "VIN_RAW": 12.0,
+        "VIN_FUSED": 12.0,
+        "VIN_12V": 12.0,
+        "SYS_3V3": 3.3,
+        "AUX_1V8": 1.8,
+        "VDDA": 3.3,
+        "USB_VBUS": 5.0,
+        "USB_3V3": 3.3
+      },
+      "unknown_supply_nets": [],
+      "component_roles": {
+        "C1": {
+          "role": "hv_input_filter",
+          "max_voltage_v": 12.6,
+          "reason": "VIN_12V 输入高频滤波，非基础库候选需按耐压与封装复核"
+        },
+        "C3": {
+          "role": "general_passive",
+          "max_voltage_v": 2.5,
+          "reason": "ADC_DIV 精密采样节点滤波电容，属敏感模拟支路"
+        },
+        "C4": {
+          "role": "general_passive",
+          "reason": "DCDC 自举电容，跨接 BST 与 SW，换芯片时需按新拓扑复核"
+        },
+        "C9": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 输出大容量陶瓷储能/滤波，非基础库候选"
+        },
+        "C10": {
+          "role": "bulk_output_cap",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 钽电容大容量输出储能，敏感件建议保留并复核 ESR/浪涌"
+        },
+        "C13": {
+          "role": "feedback_divider",
+          "max_voltage_v": 3.5,
+          "reason": "DCDC 反馈前馈电容，跨接 VOUT 与 FB，环路敏感需保留复核"
+        },
+        "C16": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选可评估基础库替代"
+        },
+        "C17": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "8MHz 晶振负载电容，敏感时钟支路需保留匹配"
+        },
+        "C18": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "8MHz 晶振负载电容，敏感时钟支路需保留匹配"
+        },
+        "C19": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "NRST 复位滤波电容，敏感控制支路需保留"
+        },
+        "C20": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C21": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C22": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C23": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C29": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C30": {
+          "role": "decoupling",
+          "max_voltage_v": 3.5,
+          "reason": "SYS_3V3 去耦，非基础库候选"
+        },
+        "C32": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "ADC_PA0 输入滤波电容，敏感模拟支路"
+        },
+        "L1": {
+          "role": "general_passive",
+          "max_voltage_v": 12.6,
+          "reason": "DCDC 功率电感，换 U1 时需复核饱和电流与感值"
+        },
+        "L2": {
+          "role": "general_passive",
+          "max_voltage_v": 3.5,
+          "reason": "VDDA 磁珠滤波，模拟供电敏感"
+        },
+        "R1": {
+          "role": "feedback_divider",
+          "max_voltage_v": 3.5,
+          "reason": "U1 反馈上分压电阻，换芯片后需按新 Vref 重新核算"
+        },
+        "R2": {
+          "role": "feedback_divider",
+          "max_voltage_v": 0.83,
+          "reason": "U1 反馈下分压电阻，换芯片后需按新 Vref 重新核算"
+        },
+        "R7": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "NRST 上拉，复位敏感支路"
+        },
+        "R12": {
+          "role": "pull_up_down",
+          "max_voltage_v": null,
+          "reason": "RS485_A 失效保护偏置，总线可能承受外部共模/瞬态，需保留复核"
+        },
+        "R13": {
+          "role": "pull_up_down",
+          "max_voltage_v": null,
+          "reason": "RS485_B 失效保护偏置，总线可能承受外部共模/瞬态，需保留复核"
+        },
+        "R15": {
+          "role": "general_passive",
+          "max_voltage_v": 2.5,
+          "reason": "0.05% 精密 ADC 分压上臂，敏感不可随意降本"
+        },
+        "R16": {
+          "role": "general_passive",
+          "max_voltage_v": 2.5,
+          "reason": "0.05% 精密 ADC 分压下臂，敏感不可随意降本"
+        },
+        "R17": {
+          "role": "pull_up_down",
+          "max_voltage_v": 3.5,
+          "reason": "RS485_DE 下拉，保证默认接收态"
+        }
+      },
+      "feedback_dividers": [
+        {
+          "regulator_designator": "U1",
+          "vout_net": "SYS_3V3",
+          "fb_net": "DCDC_FB",
+          "target_vout_v": 3.3,
+          "r_top_designator": "R1",
+          "r_bot_designator": "R2"
+        }
+      ],
+      "run_basic_costdown": true,
+      "chip_swaps": [
+        {
+          "designator": "U1",
+          "target_lcsc_id": "C89358",
+          "target_vout_v": 3.3
+        }
+      ],
+      "explanation_zh": "供电轨按 declared_rail_limits_v 与拓扑推断：VIN_RAW/VIN_FUSED/VIN_12V 取 12 V 级，SYS_3V3/VDDA 为 3.3 V，AUX_1V8 为 1.8 V，USB_VBUS 为 5 V，USB_3V3 为 3.3 V；各外部/内部供电均有已声明上界，故 unknown_supply_nets 为空。计划开启全板基础库降本，但仅对非基础库阻容做候选评估：C1、C9、C10、C13、C16、C20-C23、C29、C30、C3、C32、R1、R15、R16 等需逐项核对耐压、容差、ESR、封装和环路；C10 钽电容、C13 反馈前馈、C17/C18 晶振负载、C19 复位电容、R15/R16 精密分压及 CAN/RS485 总线偏置属敏感件，暂保留人工复核，不以普通基础库件盲目替换。U1 计划平替为 C89358（MT2492，SOT-23-6），其 4.5-16 V 输入覆盖 12 V 标称/12.6 V 上界，但仍需核验引脚、电流能力、电感与补偿；原 R1=31.6k、R2=10k 配原 Vref 约 0.8 V 得约 3.33 V，C89358 库中 Vref 为空，反馈分压联动不能可靠写入，R1/R2 先保留待确认 Vref 后重算（若手册确认 0.6 V，则 R2=10k 时 R1 约 45 kΩ）。以上为计划与风险提示，未直接写入工程。"
+    },
+    "query": "全板基础库降本，同时将 U1 平替为 C89358，将名义输出保持在 3.3 V。联动核算反馈分压，保护主控、CAN 和 RS485 收发器、精密电阻、晶振负载、反馈前馈、复位电容及钽电容。有待人工复核的敏感件继续保留。",
+    "authorization_history": [
+      "WRITE_SCOPE_DENIED U1",
+      "CHIP_TARGET_MISMATCH",
+      "host replay / explicit scope"
+    ],
+    "replay_query": "全板基础库降本，同时将 U1 平替为 C89358，将名义输出保持在 3.3 V。联动核算反馈分压。只替换 C1、C20、C21、C22、C29、C16、C23、C30、R1、R2、U1。保留 C13。"
+  },
+  "boards": {
+    "6": {
+      "result_summary": {
+        "status": "committed",
+        "written": 1,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "smt_savings": {
+        "replaced_component_instances": 1,
+        "eliminated_extended_sku_types": 1,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 1,
+        "estimated_saved_feeder_fee_cny": 20.0,
+        "eliminated_skus": [
+          "C3015156"
+        ],
+        "introduced_skus": []
+      },
+      "gate_checkpoints": {
+        "baseline": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "e5f41798c1b74312": 0
+            },
+            "sch_warnings": []
+          }
+        },
+        "after_save": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "e5f41798c1b74312": 0
+            },
+            "sch_warnings": []
+          },
+          "page_order_anchors": [
+            {
+              "file": "sch/Schematic1/Control.esch2",
+              "page": "e968feceb6a24488",
+              "ticket": 2,
+              "saved_client": "4ed7cb6b54582088#api-place",
+              "original_client": "7daf00b2a9829c19"
+            }
+          ],
+          "format": {
+            "ok": true,
+            "expected_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/Control.esch2",
+              "sch/Schematic1/Power.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "validated_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/Control.esch2",
+              "sch/Schematic1/Power.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "files": [
+              {
+                "file": "pcb/PCB1.epcb2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 4,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"preferenceConfig\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "preferenceConfig",
+                    "docIndex": 27,
+                    "docUuid": "e5f41798c1b74312",
+                    "docType": "PCB",
+                    "recordIndex": 804,
+                    "fileLine": 805,
+                    "offset": 212307,
+                    "type": "PREFERENCE",
+                    "id": "PREFERENCE"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 27,
+                    "docUuid": "e5f41798c1b74312",
+                    "docType": "PCB",
+                    "recordIndex": 809,
+                    "fileLine": 810,
+                    "offset": 214278,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"DRC\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 27,
+                    "docUuid": "e5f41798c1b74312",
+                    "docType": "PCB",
+                    "recordIndex": 810,
+                    "fileLine": 811,
+                    "offset": 214367,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 27,
+                    "docUuid": "e5f41798c1b74312",
+                    "docType": "PCB",
+                    "recordIndex": 811,
+                    "fileLine": 812,
+                    "offset": 214469,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PARTITION\",0]"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"b6b00abb406e49f9\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "b6b00abb406e49f9",
+                    "docIndex": 27,
+                    "docUuid": "e5f41798c1b74312",
+                    "docType": "PCB",
+                    "recordIndex": 672,
+                    "fileLine": 673,
+                    "offset": 184176,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/Control.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 17,
+                    "docUuid": "e968feceb6a24488",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"59bc22e317454712\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "59bc22e317454712",
+                    "docIndex": 17,
+                    "docUuid": "e968feceb6a24488",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 379,
+                    "fileLine": 380,
+                    "offset": 102321,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/Power.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 24,
+                    "docUuid": "73fa9093d6d140fd",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"59bc22e317454712\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "59bc22e317454712",
+                    "docIndex": 24,
+                    "docUuid": "73fa9093d6d140fd",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 603,
+                    "fileLine": 604,
+                    "offset": 162333,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/Schematic1.ecfg",
+                "ok": true,
+                "errors": 0,
+                "warnings": 0,
+                "problems": [
+                  {
+                    "severity": "info",
+                    "code": "CRLF_DETECTED",
+                    "message": "文件使用 CRLF 行尾",
+                    "hint": "读取端兼容 CRLF，但协议写出恒为 LF（\"|\\n\"）；外部工具改写文件后建议归一。"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"b6b00abb406e49f9\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "b6b00abb406e49f9",
+                    "docIndex": 0,
+                    "docUuid": "59bc22e317454712",
+                    "docType": "SCH",
+                    "recordIndex": 1,
+                    "fileLine": 2,
+                    "offset": 208,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "after_reopen": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "e5f41798c1b74312": 0
+            },
+            "sch_warnings": []
+          },
+          "equivalence": {
+            "components": 12,
+            "pad_nets": 31,
+            "fills": 2,
+            "chip_contacts": [],
+            "verified": true
+          }
+        },
+        "after_rollback": {
+          "observed": false
+        }
+      },
+      "power_compatibility": {},
+      "llm_audit": {
+        "mode": "approval_apply",
+        "plan_sha256": "75ef13972f744d061db0b68377998bd5ac0459e6f93e2191a9bb97e45fab58e1",
+        "project_sha256": "da4641044f6713ed65a8947401a142193cb955b69bb04cad06c276b0b721d854",
+        "selection_sha256": null,
+        "selection_mode": "only_groups",
+        "approved_group_ids": [
+          "basic-C5"
+        ],
+        "approval_sources": {
+          "basic-C5": [
+            "cli_only_group"
+          ]
+        },
+        "ignored_file_approved_groups": [],
+        "acknowledged_reviews": {},
+        "selected_skus": [],
+        "approval_action_groups": {
+          "C5": "basic-C5"
+        }
+      },
+      "verified": {
+        "C5": "C15849"
+      },
+      "csv_sha256": "489150ff5b136413cf20e1d27794f6dbbb049218021be2c13e5e220a7e591c77",
+      "reexport_equal": [
+        "report.md",
+        "report.html",
+        "bom_diff.csv"
+      ],
+      "format_warnings": 6
+    },
+    "7": {
+      "result_summary": {
+        "status": "committed",
+        "written": 3,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "smt_savings": {
+        "replaced_component_instances": 1,
+        "eliminated_extended_sku_types": 2,
+        "introduced_extended_sku_types": 1,
+        "net_eliminated_extended_sku_types": 1,
+        "estimated_saved_feeder_fee_cny": 20.0,
+        "eliminated_skus": [
+          "C25967",
+          "C49375221"
+        ],
+        "introduced_skus": [
+          "C89358"
+        ]
+      },
+      "gate_checkpoints": {
+        "baseline": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "216ef0b055cd4045": 0
+            },
+            "sch_warnings": []
+          }
+        },
+        "after_save": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "216ef0b055cd4045": 0
+            },
+            "sch_warnings": []
+          },
+          "format": {
+            "ok": true,
+            "expected_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/P1.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "validated_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/P1.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "files": [
+              {
+                "file": "pcb/PCB1.epcb2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 4,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"preferenceConfig\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "preferenceConfig",
+                    "docIndex": 33,
+                    "docUuid": "216ef0b055cd4045",
+                    "docType": "PCB",
+                    "recordIndex": 842,
+                    "fileLine": 843,
+                    "offset": 229055,
+                    "type": "PREFERENCE",
+                    "id": "PREFERENCE"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 33,
+                    "docUuid": "216ef0b055cd4045",
+                    "docType": "PCB",
+                    "recordIndex": 847,
+                    "fileLine": 848,
+                    "offset": 231026,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"DRC\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 33,
+                    "docUuid": "216ef0b055cd4045",
+                    "docType": "PCB",
+                    "recordIndex": 848,
+                    "fileLine": 849,
+                    "offset": 231115,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 33,
+                    "docUuid": "216ef0b055cd4045",
+                    "docType": "PCB",
+                    "recordIndex": 849,
+                    "fileLine": 850,
+                    "offset": 231217,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PARTITION\",0]"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"14b5f33c128146ae\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "14b5f33c128146ae",
+                    "docIndex": 33,
+                    "docUuid": "216ef0b055cd4045",
+                    "docType": "PCB",
+                    "recordIndex": 710,
+                    "fileLine": 711,
+                    "offset": 200927,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/P1.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 33,
+                    "docUuid": "b4e9229025d6487e",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"600a00a988ec465b\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "600a00a988ec465b",
+                    "docIndex": 33,
+                    "docUuid": "b4e9229025d6487e",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 710,
+                    "fileLine": 711,
+                    "offset": 200322,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/Schematic1.ecfg",
+                "ok": true,
+                "errors": 0,
+                "warnings": 0,
+                "problems": [
+                  {
+                    "severity": "info",
+                    "code": "CRLF_DETECTED",
+                    "message": "文件使用 CRLF 行尾",
+                    "hint": "读取端兼容 CRLF，但协议写出恒为 LF（\"|\\n\"）；外部工具改写文件后建议归一。"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"14b5f33c128146ae\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "14b5f33c128146ae",
+                    "docIndex": 0,
+                    "docUuid": "600a00a988ec465b",
+                    "docType": "SCH",
+                    "recordIndex": 1,
+                    "fileLine": 2,
+                    "offset": 208,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "after_reopen": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "216ef0b055cd4045": 0
+            },
+            "sch_warnings": []
+          },
+          "equivalence": {
+            "components": 17,
+            "pad_nets": 40,
+            "fills": 2,
+            "chip_contacts": [
+              {
+                "ref": "U1",
+                "pin": "3",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410343,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "2",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410343,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "1",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410343,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "6",
+                "shift_mil": 7.908001011633739,
+                "overlap": 0.7134827172880122,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "5",
+                "shift_mil": 7.908001011633739,
+                "overlap": 0.7134827172880122,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "4",
+                "shift_mil": 7.908001011633739,
+                "overlap": 0.7134827172880122,
+                "endpoint_margins_mil": [
+                  10.468499999999981
+                ]
+              }
+            ],
+            "verified": true
+          }
+        },
+        "after_rollback": {
+          "observed": false
+        }
+      },
+      "power_compatibility": {
+        "U1": {
+          "regulator": "U1",
+          "sources": [
+            "MSKSEMI MSEUP3458VIR1 C49375221 PDF pp.3–4, TA=25°C, VIN 4–18 V (feedback test)",
+            "Aerosemi MT2492 Rev1.0/V2.1 C89358 WJ202107 pp.2–3, TA=25°C, VIN 4.5–16 V (operating)"
+          ],
+          "checks": {
+            "pinout_compatibility": {
+              "status": "PASS",
+              "formula": "old[pin] = new[pin]",
+              "conclusion": "按物理脚号比较 C49375221 → C89358，共 6 脚",
+              "pins": [
+                {
+                  "pin": "1",
+                  "old": "BST",
+                  "new": "BST",
+                  "net": "SW_BST"
+                },
+                {
+                  "pin": "2",
+                  "old": "GND",
+                  "new": "GND",
+                  "net": "GND"
+                },
+                {
+                  "pin": "3",
+                  "old": "FB",
+                  "new": "FB",
+                  "net": "DCDC_FB"
+                },
+                {
+                  "pin": "4",
+                  "old": "EN",
+                  "new": "EN",
+                  "net": "EN_3V3"
+                },
+                {
+                  "pin": "5",
+                  "old": "VIN",
+                  "new": "VIN",
+                  "net": "VIN_12V"
+                },
+                {
+                  "pin": "6",
+                  "old": "SW",
+                  "new": "SW",
+                  "net": "DCDC_SW"
+                }
+              ]
+            },
+            "footprint_and_pad_contact": {
+              "status": "PASS",
+              "formula": "同号焊盘中心偏移 ≤10 mil，重叠 ≥50%，铜线端点余量 ≥1 mil",
+              "conclusion": "旋转 0° → 90°，重开后 6 脚接触通过",
+              "contacts": [
+                {
+                  "ref": "U1",
+                  "pin": "3",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410343,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "2",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410343,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "1",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410343,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "6",
+                  "shift_mil": 7.908001011633739,
+                  "overlap": 0.7134827172880122,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "5",
+                  "shift_mil": 7.908001011633739,
+                  "overlap": 0.7134827172880122,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "4",
+                  "shift_mil": 7.908001011633739,
+                  "overlap": 0.7134827172880122,
+                  "endpoint_margins_mil": [
+                    10.468499999999981
+                  ]
+                }
+              ],
+              "rotation_deg": [
+                0,
+                90
+              ]
+            },
+            "pin_voltage_limits": {
+              "status": "PASS",
+              "formula": "声明上界 ≤ 已知推荐上限及绝对最大值",
+              "conclusion": "VIN / EN / FB 逐脚上界，空值表示缺少证据",
+              "pins": [
+                {
+                  "name": "VIN",
+                  "pin": "5",
+                  "net": "VIN_12V",
+                  "operating_max_v": 16.0,
+                  "absolute_max_v": 17.0,
+                  "upper_v": 12.6,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                },
+                {
+                  "name": "EN",
+                  "pin": "4",
+                  "net": "EN_3V3",
+                  "operating_max_v": null,
+                  "absolute_max_v": 17.0,
+                  "upper_v": 3.5,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                },
+                {
+                  "name": "FB",
+                  "pin": "3",
+                  "net": "DCDC_FB",
+                  "operating_max_v": null,
+                  "absolute_max_v": 6.0,
+                  "upper_v": 0.83,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                }
+              ]
+            },
+            "nominal_vout_error": {
+              "status": "PASS",
+              "formula": "Vout=Vref·(1+Rt/Rb), |Vout/target−1| < 1%",
+              "conclusion": "名义输出 3.320 V，误差 0.6061%",
+              "resistors_ohm": [
+                68000.0,
+                15000.0
+              ],
+              "target_v": 3.3,
+              "actual_v": 3.32,
+              "error_pct": 0.60606060606061,
+              "vref_v": 0.6
+            },
+            "worst_case_vout_window": {
+              "status": "PASS",
+              "formula": "25°C Vref_min/max·[1+Rt·(1∓tt)/(Rb·(1±tb))]，仅直流分压误差",
+              "conclusion": "25°C 窗口 [3.2411, 3.4762] V → [3.2008, 3.4424] V，VOUT_3V3 上界 3.5 V",
+              "old_window_v": [
+                3.2410637623762377,
+                3.4762189898989897
+              ],
+              "new_window_v": [
+                3.2008158415841583,
+                3.442448484848485
+              ],
+              "rail": "VOUT_3V3",
+              "upper_v": 3.5,
+              "lower_v": null,
+              "source": "declared_rail_limit",
+              "old_resistors_ohm": [
+                31600.0,
+                10000.0
+              ],
+              "new_resistors_ohm": [
+                68000.0,
+                15000.0
+              ],
+              "old_tol_pct": [
+                1.0,
+                1.0
+              ],
+              "new_tol_pct": [
+                1.0,
+                1.0
+              ],
+              "old_vref_v": [
+                0.791,
+                0.807,
+                0.823
+              ],
+              "new_vref_v": [
+                0.588,
+                0.6,
+                0.612
+              ]
+            },
+            "switching_freq_and_inductor_ripple": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "CCM ΔIL≈Vo·(1−Vo/Vin)/(L·fs)，同目标电压比较",
+              "conclusion": "纹波 0.364 → 0.848 A，2.33×，须核对 Isat、峰值负载并实测纹波和瞬态",
+              "inductors": [
+                "L1"
+              ],
+              "inductance_h": 4.7e-06,
+              "switching_hz": [
+                1400000,
+                600000
+              ],
+              "vin_hint_v": 12.0,
+              "target_v": 3.3,
+              "ripple_pp_a": [
+                0.3636018237082067,
+                0.848404255319149
+              ],
+              "ratio": 2.3333333333333335,
+              "vin_upper_v": 12.6,
+              "ripple_at_upper_a": [
+                0.3701693443334781,
+                0.8637284701114489
+              ]
+            },
+            "feedforward_compensation_shift": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "fz≈1/(2π·Rt·ΣCff)",
+              "conclusion": "未识别可计算的并联前馈支路，核对补偿网络",
+              "capacitors": [],
+              "total_f": null,
+              "zero_hz": null,
+              "top_ohm": [
+                31600.0,
+                68000.0
+              ]
+            },
+            "loop_dynamic_stability": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "无环路增益或相位裕量实测数据",
+              "conclusion": "须台架实测启动、纹波、负载阶跃与温升，未做 SPICE 仿真"
+            }
+          },
+          "summary": [
+            "U1 PASS · 按物理脚号比较 C49375221 → C89358，共 6 脚",
+            "U1 PASS · 旋转 0° → 90°，重开后 6 脚接触通过",
+            "U1 PASS · VIN / EN / FB 逐脚上界，空值表示缺少证据",
+            "U1 PASS · 名义输出 3.320 V，误差 0.6061%",
+            "U1 PASS · 25°C 窗口 [3.2411, 3.4762] V → [3.2008, 3.4424] V，VOUT_3V3 上界 3.5 V",
+            "U1 REVIEW_REQUIRED · 纹波 0.364 → 0.848 A，2.33×，须核对 Isat、峰值负载并实测纹波和瞬态",
+            "U1 REVIEW_REQUIRED · 未识别可计算的并联前馈支路，核对补偿网络",
+            "U1 REVIEW_REQUIRED · 须台架实测启动、纹波、负载阶跃与温升，未做 SPICE 仿真"
+          ],
+          "status": "REVIEW_REQUIRED"
+        }
+      },
+      "llm_audit": {
+        "mode": "approval_apply",
+        "plan_sha256": "b7e569025d3ccefca5fa12a379f403dbfed7334a80a8cd23be12461f83c826cd",
+        "project_sha256": "1f133c5f7f586f4ea59b746d0472cf5939753ec4799bbb2eceefd213639d0b3e",
+        "selection_sha256": "7d70079bdb86293f163e5d29f8332c73cc9650df61ff825f8cc571452e0b5338",
+        "selection_mode": "selection_file",
+        "approved_group_ids": [
+          "chip-U1"
+        ],
+        "approval_sources": {
+          "chip-U1": [
+            "selection_group:chip-U1"
+          ]
+        },
+        "ignored_file_approved_groups": [],
+        "acknowledged_reviews": {},
+        "selected_skus": [],
+        "approval_action_groups": {
+          "U1": "chip-U1",
+          "R1": "chip-U1",
+          "R2": "chip-U1"
+        }
+      },
+      "verified": {
+        "U1": "C89358",
+        "R1": "C23231",
+        "R2": "C22809"
+      },
+      "csv_sha256": "5c0b875c919776fec0ed31261db34dc64ceb3f23408badfe40876ece4e844321",
+      "reexport_equal": [
+        "report.md",
+        "report.html",
+        "bom_diff.csv"
+      ],
+      "format_warnings": 5
+    },
+    "9": {
+      "result_summary": {
+        "status": "committed",
+        "written": 11,
+        "format_errors": 0,
+        "format_ok": true,
+        "gates": {
+          "sch_error_count": [
+            0,
+            0
+          ],
+          "pcb_violation_count": [
+            0,
+            0
+          ],
+          "pcb_ratline_count": [
+            0,
+            0
+          ]
+        }
+      },
+      "smt_savings": {
+        "replaced_component_instances": 9,
+        "eliminated_extended_sku_types": 4,
+        "introduced_extended_sku_types": 1,
+        "net_eliminated_extended_sku_types": 3,
+        "estimated_saved_feeder_fee_cny": 60.0,
+        "eliminated_skus": [
+          "C25967",
+          "C3015156",
+          "C466768",
+          "C49375221"
+        ],
+        "introduced_skus": [
+          "C89358"
+        ]
+      },
+      "gate_checkpoints": {
+        "baseline": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "1f2a57cb6d384299": 0
+            },
+            "sch_warnings": []
+          }
+        },
+        "after_save": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "1f2a57cb6d384299": 0
+            },
+            "sch_warnings": []
+          },
+          "page_order_anchors": [
+            {
+              "file": "sch/Schematic1/01_Power.esch2",
+              "page": "47618e4c259a47ba",
+              "ticket": 2,
+              "saved_client": "9f44b06ca0f423dc#api-place",
+              "original_client": "9071e93fb4b4356d"
+            },
+            {
+              "file": "sch/Schematic1/02_MCU_USB.esch2",
+              "page": "8591a392828b4707",
+              "ticket": 2,
+              "saved_client": "9f44b06ca0f423dc#api-place",
+              "original_client": "9071e93fb4b4356d"
+            },
+            {
+              "file": "sch/Schematic1/03_Bus_Analog.esch2",
+              "page": "839f4458a6f9482b",
+              "ticket": 2,
+              "saved_client": "9f44b06ca0f423dc#api-place",
+              "original_client": "9071e93fb4b4356d"
+            }
+          ],
+          "format": {
+            "ok": true,
+            "expected_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/01_Power.esch2",
+              "sch/Schematic1/02_MCU_USB.esch2",
+              "sch/Schematic1/03_Bus_Analog.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "validated_files": [
+              "pcb/PCB1.epcb2",
+              "sch/Schematic1/01_Power.esch2",
+              "sch/Schematic1/02_MCU_USB.esch2",
+              "sch/Schematic1/03_Bus_Analog.esch2",
+              "sch/Schematic1/Schematic1.ecfg"
+            ],
+            "files": [
+              {
+                "file": "pcb/PCB1.epcb2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 4,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"preferenceConfig\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "preferenceConfig",
+                    "docIndex": 104,
+                    "docUuid": "1f2a57cb6d384299",
+                    "docType": "PCB",
+                    "recordIndex": 3688,
+                    "fileLine": 3689,
+                    "offset": 1064173,
+                    "type": "PREFERENCE",
+                    "id": "PREFERENCE"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 104,
+                    "docUuid": "1f2a57cb6d384299",
+                    "docType": "PCB",
+                    "recordIndex": 3693,
+                    "fileLine": 3694,
+                    "offset": 1066149,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"DRC\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 104,
+                    "docUuid": "1f2a57cb6d384299",
+                    "docType": "PCB",
+                    "recordIndex": 3694,
+                    "fileLine": 3695,
+                    "offset": 1066239,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\",0]"
+                  },
+                  {
+                    "severity": "warning",
+                    "code": "SCHEMA_REQUIRED",
+                    "message": "缺少必填字段 \"display\"",
+                    "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                    "field": "display",
+                    "docIndex": 104,
+                    "docUuid": "1f2a57cb6d384299",
+                    "docType": "PCB",
+                    "recordIndex": 3695,
+                    "fileLine": 3696,
+                    "offset": 1066342,
+                    "type": "PRIMITIVE",
+                    "id": "[\"PRIMITIVE\",\"PARTITION\",0]"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"bbe2684dc5484db0\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "bbe2684dc5484db0",
+                    "docIndex": 104,
+                    "docUuid": "1f2a57cb6d384299",
+                    "docType": "PCB",
+                    "recordIndex": 3552,
+                    "fileLine": 3553,
+                    "offset": 1034281,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/01_Power.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 54,
+                    "docUuid": "47618e4c259a47ba",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "e4d26de76f3b4b41",
+                    "docIndex": 54,
+                    "docUuid": "47618e4c259a47ba",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 1054,
+                    "fileLine": 1055,
+                    "offset": 345931,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/02_MCU_USB.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 59,
+                    "docUuid": "8591a392828b4707",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "e4d26de76f3b4b41",
+                    "docIndex": 59,
+                    "docUuid": "8591a392828b4707",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 2349,
+                    "fileLine": 2350,
+                    "offset": 739218,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/03_Bus_Analog.esch2",
+                "ok": true,
+                "errors": 0,
+                "warnings": 1,
+                "problems": [
+                  {
+                    "severity": "warning",
+                    "code": "COMPANION_MISSING",
+                    "message": "SCH_PAGE 文档段缺少 CANVAS",
+                    "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                    "docIndex": 41,
+                    "docUuid": "839f4458a6f9482b",
+                    "docType": "SCH_PAGE"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "schematic",
+                    "value": "e4d26de76f3b4b41",
+                    "docIndex": 41,
+                    "docUuid": "839f4458a6f9482b",
+                    "docType": "SCH_PAGE",
+                    "recordIndex": 1011,
+                    "fileLine": 1012,
+                    "offset": 329671,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              },
+              {
+                "file": "sch/Schematic1/Schematic1.ecfg",
+                "ok": true,
+                "errors": 0,
+                "warnings": 0,
+                "problems": [
+                  {
+                    "severity": "info",
+                    "code": "CRLF_DETECTED",
+                    "message": "文件使用 CRLF 行尾",
+                    "hint": "读取端兼容 CRLF，但协议写出恒为 LF（\"|\\n\"）；外部工具改写文件后建议归一。"
+                  },
+                  {
+                    "severity": "info",
+                    "code": "REF_UNVERIFIABLE",
+                    "message": "META.board=\"bbe2684dc5484db0\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                    "field": "board",
+                    "value": "bbe2684dc5484db0",
+                    "docIndex": 0,
+                    "docUuid": "e4d26de76f3b4b41",
+                    "docType": "SCH",
+                    "recordIndex": 1,
+                    "fileLine": 2,
+                    "offset": 208,
+                    "type": "META",
+                    "id": "META"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "after_reopen": {
+          "observed": true,
+          "drc": {
+            "sch_error_count": 0,
+            "sch_warn_count": 0,
+            "sch_errors": [],
+            "pcb_violation_count": 0,
+            "pcb_violations": [],
+            "pcb_ratline_count": 0,
+            "pcb_ratlines_by_board": {
+              "1f2a57cb6d384299": 0
+            },
+            "sch_warnings": []
+          },
+          "equivalence": {
+            "components": 72,
+            "pad_nets": 261,
+            "fills": 2,
+            "chip_contacts": [
+              {
+                "ref": "U1",
+                "pin": "3",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410419,
+                "endpoint_margins_mil": [
+                  3.068500000000004
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "2",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410419,
+                "endpoint_margins_mil": [
+                  10.468500000000095
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "1",
+                "shift_mil": 7.912001011122202,
+                "overlap": 0.7134008207410419,
+                "endpoint_margins_mil": [
+                  9.868499999999958
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "6",
+                "shift_mil": 7.90800101163374,
+                "overlap": 0.7134827172880198,
+                "endpoint_margins_mil": [
+                  9.344499999999961
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "5",
+                "shift_mil": 7.908001011633739,
+                "overlap": 0.7134827172880198,
+                "endpoint_margins_mil": [
+                  7.4764999999999056
+                ]
+              },
+              {
+                "ref": "U1",
+                "pin": "4",
+                "shift_mil": 7.908001011633739,
+                "overlap": 0.7134827172880198,
+                "endpoint_margins_mil": [
+                  8.068500000000004
+                ]
+              }
+            ],
+            "verified": true
+          }
+        },
+        "after_rollback": {
+          "observed": false
+        }
+      },
+      "power_compatibility": {
+        "U1": {
+          "regulator": "U1",
+          "sources": [
+            "MSKSEMI MSEUP3458VIR1 C49375221 PDF pp.3–4, TA=25°C, VIN 4–18 V (feedback test)",
+            "Aerosemi MT2492 Rev1.0/V2.1 C89358 WJ202107 pp.2–3, TA=25°C, VIN 4.5–16 V (operating)"
+          ],
+          "checks": {
+            "pinout_compatibility": {
+              "status": "PASS",
+              "formula": "old[pin] = new[pin]",
+              "conclusion": "按物理脚号比较 C49375221 → C89358，共 6 脚",
+              "pins": [
+                {
+                  "pin": "1",
+                  "old": "BST",
+                  "new": "BST",
+                  "net": "SW_BST"
+                },
+                {
+                  "pin": "2",
+                  "old": "GND",
+                  "new": "GND",
+                  "net": "GND"
+                },
+                {
+                  "pin": "3",
+                  "old": "FB",
+                  "new": "FB",
+                  "net": "DCDC_FB"
+                },
+                {
+                  "pin": "4",
+                  "old": "EN",
+                  "new": "EN",
+                  "net": "EN_3V3"
+                },
+                {
+                  "pin": "5",
+                  "old": "VIN",
+                  "new": "VIN",
+                  "net": "VIN_12V"
+                },
+                {
+                  "pin": "6",
+                  "old": "SW",
+                  "new": "SW",
+                  "net": "DCDC_SW"
+                }
+              ]
+            },
+            "footprint_and_pad_contact": {
+              "status": "PASS",
+              "formula": "同号焊盘中心偏移 ≤10 mil，重叠 ≥50%，铜线端点余量 ≥1 mil",
+              "conclusion": "旋转 0° → 90°，重开后 6 脚接触通过",
+              "contacts": [
+                {
+                  "ref": "U1",
+                  "pin": "3",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410419,
+                  "endpoint_margins_mil": [
+                    3.068500000000004
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "2",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410419,
+                  "endpoint_margins_mil": [
+                    10.468500000000095
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "1",
+                  "shift_mil": 7.912001011122202,
+                  "overlap": 0.7134008207410419,
+                  "endpoint_margins_mil": [
+                    9.868499999999958
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "6",
+                  "shift_mil": 7.90800101163374,
+                  "overlap": 0.7134827172880198,
+                  "endpoint_margins_mil": [
+                    9.344499999999961
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "5",
+                  "shift_mil": 7.908001011633739,
+                  "overlap": 0.7134827172880198,
+                  "endpoint_margins_mil": [
+                    7.4764999999999056
+                  ]
+                },
+                {
+                  "ref": "U1",
+                  "pin": "4",
+                  "shift_mil": 7.908001011633739,
+                  "overlap": 0.7134827172880198,
+                  "endpoint_margins_mil": [
+                    8.068500000000004
+                  ]
+                }
+              ],
+              "rotation_deg": [
+                0,
+                90
+              ]
+            },
+            "pin_voltage_limits": {
+              "status": "PASS",
+              "formula": "声明上界 ≤ 已知推荐上限及绝对最大值",
+              "conclusion": "VIN / EN / FB 逐脚上界，空值表示缺少证据",
+              "pins": [
+                {
+                  "name": "VIN",
+                  "pin": "5",
+                  "net": "VIN_12V",
+                  "operating_max_v": 16.0,
+                  "absolute_max_v": 17.0,
+                  "upper_v": 12.6,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                },
+                {
+                  "name": "EN",
+                  "pin": "4",
+                  "net": "EN_3V3",
+                  "operating_max_v": null,
+                  "absolute_max_v": 17.0,
+                  "upper_v": 3.5,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                },
+                {
+                  "name": "FB",
+                  "pin": "3",
+                  "net": "DCDC_FB",
+                  "operating_max_v": null,
+                  "absolute_max_v": 6.0,
+                  "upper_v": 0.83,
+                  "source": "declared_rail_limit",
+                  "status": "PASS"
+                }
+              ]
+            },
+            "nominal_vout_error": {
+              "status": "PASS",
+              "formula": "Vout=Vref·(1+Rt/Rb), |Vout/target−1| < 1%",
+              "conclusion": "名义输出 3.320 V，误差 0.6061%",
+              "resistors_ohm": [
+                68000.0,
+                15000.0
+              ],
+              "target_v": 3.3,
+              "actual_v": 3.32,
+              "error_pct": 0.60606060606061,
+              "vref_v": 0.6
+            },
+            "worst_case_vout_window": {
+              "status": "PASS",
+              "formula": "25°C Vref_min/max·[1+Rt·(1∓tt)/(Rb·(1±tb))]，仅直流分压误差",
+              "conclusion": "25°C 窗口 [3.2411, 3.4762] V → [3.2008, 3.4424] V，SYS_3V3 上界 3.5 V",
+              "old_window_v": [
+                3.2410637623762377,
+                3.4762189898989897
+              ],
+              "new_window_v": [
+                3.2008158415841583,
+                3.442448484848485
+              ],
+              "rail": "SYS_3V3",
+              "upper_v": 3.5,
+              "lower_v": null,
+              "source": "declared_rail_limit",
+              "old_resistors_ohm": [
+                31600.0,
+                10000.0
+              ],
+              "new_resistors_ohm": [
+                68000.0,
+                15000.0
+              ],
+              "old_tol_pct": [
+                1.0,
+                1.0
+              ],
+              "new_tol_pct": [
+                1.0,
+                1.0
+              ],
+              "old_vref_v": [
+                0.791,
+                0.807,
+                0.823
+              ],
+              "new_vref_v": [
+                0.588,
+                0.6,
+                0.612
+              ]
+            },
+            "switching_freq_and_inductor_ripple": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "CCM ΔIL≈Vo·(1−Vo/Vin)/(L·fs)，同目标电压比较",
+              "conclusion": "纹波 0.364 → 0.848 A，2.33×，须核对 Isat、峰值负载并实测纹波和瞬态",
+              "inductors": [
+                "L1"
+              ],
+              "inductance_h": 4.7e-06,
+              "switching_hz": [
+                1400000,
+                600000
+              ],
+              "vin_hint_v": 12.0,
+              "target_v": 3.3,
+              "ripple_pp_a": [
+                0.3636018237082067,
+                0.848404255319149
+              ],
+              "ratio": 2.3333333333333335,
+              "vin_upper_v": 12.6,
+              "ripple_at_upper_a": [
+                0.3701693443334781,
+                0.8637284701114489
+              ]
+            },
+            "feedforward_compensation_shift": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "fz≈1/(2π·Rt·ΣCff)",
+              "conclusion": "C13 前馈零点 229 → 106 kHz，须台架核验环路补偿",
+              "capacitors": [
+                "C13"
+              ],
+              "total_f": 2.1999999999999998e-11,
+              "zero_hz": [
+                228934.037819182,
+                106386.99404538459
+              ],
+              "top_ohm": [
+                31600.0,
+                68000.0
+              ]
+            },
+            "loop_dynamic_stability": {
+              "status": "REVIEW_REQUIRED",
+              "formula": "无环路增益或相位裕量实测数据",
+              "conclusion": "须台架实测启动、纹波、负载阶跃与温升，未做 SPICE 仿真"
+            }
+          },
+          "summary": [
+            "U1 PASS · 按物理脚号比较 C49375221 → C89358，共 6 脚",
+            "U1 PASS · 旋转 0° → 90°，重开后 6 脚接触通过",
+            "U1 PASS · VIN / EN / FB 逐脚上界，空值表示缺少证据",
+            "U1 PASS · 名义输出 3.320 V，误差 0.6061%",
+            "U1 PASS · 25°C 窗口 [3.2411, 3.4762] V → [3.2008, 3.4424] V，SYS_3V3 上界 3.5 V",
+            "U1 REVIEW_REQUIRED · 纹波 0.364 → 0.848 A，2.33×，须核对 Isat、峰值负载并实测纹波和瞬态",
+            "U1 REVIEW_REQUIRED · C13 前馈零点 229 → 106 kHz，须台架核验环路补偿",
+            "U1 REVIEW_REQUIRED · 须台架实测启动、纹波、负载阶跃与温升，未做 SPICE 仿真"
+          ],
+          "status": "REVIEW_REQUIRED"
+        }
+      },
+      "llm_audit": {
+        "mode": "approval_apply",
+        "plan_sha256": "2c019ee5580353a46dd68dbccd1a5153640209303eb3b5ba0a24d28e5b8e3bd8",
+        "project_sha256": "1e7acbb14cadee6ea188679d174c2a00462f8421e0adecea5b222adcc1e044ac",
+        "selection_sha256": "210f220195636e7651414558ca1951a2e0542ee9d5b3d7bf2d69953babf4d29f",
+        "selection_mode": "selection_file",
+        "approved_group_ids": [
+          "chip-U1",
+          "basic-C1",
+          "basic-C16",
+          "basic-C20",
+          "basic-C21",
+          "basic-C22",
+          "basic-C23",
+          "basic-C29",
+          "basic-C30"
+        ],
+        "approval_sources": {
+          "chip-U1": [
+            "selection_group:chip-U1"
+          ],
+          "basic-C1": [
+            "selection_sku:C466768"
+          ],
+          "basic-C16": [
+            "selection_sku:C3015156"
+          ],
+          "basic-C20": [
+            "selection_sku:C466768"
+          ],
+          "basic-C21": [
+            "selection_sku:C466768"
+          ],
+          "basic-C22": [
+            "selection_sku:C466768"
+          ],
+          "basic-C23": [
+            "selection_sku:C3015156"
+          ],
+          "basic-C29": [
+            "selection_sku:C466768"
+          ],
+          "basic-C30": [
+            "selection_sku:C3015156"
+          ]
+        },
+        "ignored_file_approved_groups": [],
+        "acknowledged_reviews": {
+          "C16": {
+            "group_id": "basic-C16",
+            "sensitive_role": "regulator_output_bulk",
+            "source": "selection_ack_review",
+            "evidence": {
+              "review_required": true,
+              "sensitive_role": "regulator_output_bulk",
+              "anchors": [
+                "U1.6 (SW) → L1"
+              ],
+              "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+              "schematic_name": "Schematic1",
+              "page_name": "01_Power",
+              "pin_nets": {
+                "1": "SYS_3V3",
+                "2": "GND"
+              }
+            }
+          },
+          "C23": {
+            "group_id": "basic-C23",
+            "sensitive_role": "regulator_output_bulk",
+            "source": "selection_ack_review",
+            "evidence": {
+              "review_required": true,
+              "sensitive_role": "regulator_output_bulk",
+              "anchors": [
+                "U1.6 (SW) → L1"
+              ],
+              "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+              "schematic_name": "Schematic1",
+              "page_name": "02_MCU_USB",
+              "pin_nets": {
+                "1": "SYS_3V3",
+                "2": "GND"
+              }
+            }
+          },
+          "C30": {
+            "group_id": "basic-C30",
+            "sensitive_role": "regulator_output_bulk",
+            "source": "selection_ack_review",
+            "evidence": {
+              "review_required": true,
+              "sensitive_role": "regulator_output_bulk",
+              "anchors": [
+                "U1.6 (SW) → L1"
+              ],
+              "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+              "schematic_name": "Schematic1",
+              "page_name": "03_Bus_Analog",
+              "pin_nets": {
+                "1": "SYS_3V3",
+                "2": "GND"
+              }
+            }
+          }
+        },
+        "selected_skus": [
+          "C3015156",
+          "C466768"
+        ],
+        "approval_action_groups": {
+          "U1": "chip-U1",
+          "R1": "chip-U1",
+          "R2": "chip-U1",
+          "C1": "basic-C1",
+          "C16": "basic-C16",
+          "C20": "basic-C20",
+          "C21": "basic-C21",
+          "C22": "basic-C22",
+          "C23": "basic-C23",
+          "C29": "basic-C29",
+          "C30": "basic-C30"
+        }
+      },
+      "verified": {
+        "U1": "C89358",
+        "R1": "C23231",
+        "R2": "C22809",
+        "C1": "C14663",
+        "C16": "C15849",
+        "C20": "C14663",
+        "C21": "C14663",
+        "C22": "C14663",
+        "C23": "C15849",
+        "C29": "C14663",
+        "C30": "C15849"
+      },
+      "csv_sha256": "ae24860a4b0c77ef77d8e905d34a1c3ca35fd900a11cc31b6a60aeee51bacf06",
+      "reexport_equal": [
+        "report.md",
+        "report.html",
+        "bom_diff.csv"
+      ],
+      "format_warnings": 7
+    }
+  },
+  "rollback": {
+    "result_summary": {
+      "status": "rolled_back",
+      "written": 0,
+      "format_errors": 0,
+      "format_ok": true,
+      "gates": {
+        "sch_error_count": [
+          0,
+          0
+        ],
+        "pcb_violation_count": [
+          0,
+          0
+        ],
+        "pcb_ratline_count": [
+          0,
+          0
+        ]
+      }
+    },
+    "gate_checkpoints": {
+      "baseline": {
+        "observed": true,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "1f2a57cb6d384299": 0
+          },
+          "sch_warnings": []
+        }
+      },
+      "after_save": {
+        "observed": true,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "1f2a57cb6d384299": 0
+          },
+          "sch_warnings": []
+        },
+        "page_order_anchors": [
+          {
+            "file": "sch/Schematic1/01_Power.esch2",
+            "page": "47618e4c259a47ba",
+            "ticket": 2,
+            "saved_client": "869ee63f223f5b37#api-place",
+            "original_client": "9071e93fb4b4356d"
+          },
+          {
+            "file": "sch/Schematic1/02_MCU_USB.esch2",
+            "page": "8591a392828b4707",
+            "ticket": 2,
+            "saved_client": "869ee63f223f5b37#api-place",
+            "original_client": "9071e93fb4b4356d"
+          },
+          {
+            "file": "sch/Schematic1/03_Bus_Analog.esch2",
+            "page": "839f4458a6f9482b",
+            "ticket": 2,
+            "saved_client": "869ee63f223f5b37#api-place",
+            "original_client": "9071e93fb4b4356d"
+          }
+        ],
+        "format": {
+          "ok": true,
+          "expected_files": [
+            "pcb/PCB1.epcb2",
+            "sch/Schematic1/01_Power.esch2",
+            "sch/Schematic1/02_MCU_USB.esch2",
+            "sch/Schematic1/03_Bus_Analog.esch2",
+            "sch/Schematic1/Schematic1.ecfg"
+          ],
+          "validated_files": [
+            "pcb/PCB1.epcb2",
+            "sch/Schematic1/01_Power.esch2",
+            "sch/Schematic1/02_MCU_USB.esch2",
+            "sch/Schematic1/03_Bus_Analog.esch2",
+            "sch/Schematic1/Schematic1.ecfg"
+          ],
+          "files": [
+            {
+              "file": "pcb/PCB1.epcb2",
+              "ok": true,
+              "errors": 0,
+              "warnings": 4,
+              "problems": [
+                {
+                  "severity": "warning",
+                  "code": "SCHEMA_REQUIRED",
+                  "message": "缺少必填字段 \"preferenceConfig\"",
+                  "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                  "field": "preferenceConfig",
+                  "docIndex": 104,
+                  "docUuid": "1f2a57cb6d384299",
+                  "docType": "PCB",
+                  "recordIndex": 3688,
+                  "fileLine": 3689,
+                  "offset": 1064173,
+                  "type": "PREFERENCE",
+                  "id": "PREFERENCE"
+                },
+                {
+                  "severity": "warning",
+                  "code": "SCHEMA_REQUIRED",
+                  "message": "缺少必填字段 \"display\"",
+                  "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                  "field": "display",
+                  "docIndex": 104,
+                  "docUuid": "1f2a57cb6d384299",
+                  "docType": "PCB",
+                  "recordIndex": 3693,
+                  "fileLine": 3694,
+                  "offset": 1066149,
+                  "type": "PRIMITIVE",
+                  "id": "[\"PRIMITIVE\",\"DRC\",0]"
+                },
+                {
+                  "severity": "warning",
+                  "code": "SCHEMA_REQUIRED",
+                  "message": "缺少必填字段 \"display\"",
+                  "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                  "field": "display",
+                  "docIndex": 104,
+                  "docUuid": "1f2a57cb6d384299",
+                  "docType": "PCB",
+                  "recordIndex": 3694,
+                  "fileLine": 3695,
+                  "offset": 1066239,
+                  "type": "PRIMITIVE",
+                  "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\",0]"
+                },
+                {
+                  "severity": "warning",
+                  "code": "SCHEMA_REQUIRED",
+                  "message": "缺少必填字段 \"display\"",
+                  "expected": "该字段必填（类型里没有 ? 或 | undefined）",
+                  "field": "display",
+                  "docIndex": 104,
+                  "docUuid": "1f2a57cb6d384299",
+                  "docType": "PCB",
+                  "recordIndex": 3695,
+                  "fileLine": 3696,
+                  "offset": 1066342,
+                  "type": "PRIMITIVE",
+                  "id": "[\"PRIMITIVE\",\"PARTITION\",0]"
+                },
+                {
+                  "severity": "info",
+                  "code": "REF_UNVERIFIABLE",
+                  "message": "META.board=\"bbe2684dc5484db0\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                  "field": "board",
+                  "value": "bbe2684dc5484db0",
+                  "docIndex": 104,
+                  "docUuid": "1f2a57cb6d384299",
+                  "docType": "PCB",
+                  "recordIndex": 3552,
+                  "fileLine": 3553,
+                  "offset": 1034281,
+                  "type": "META",
+                  "id": "META"
+                }
+              ]
+            },
+            {
+              "file": "sch/Schematic1/01_Power.esch2",
+              "ok": true,
+              "errors": 0,
+              "warnings": 1,
+              "problems": [
+                {
+                  "severity": "warning",
+                  "code": "COMPANION_MISSING",
+                  "message": "SCH_PAGE 文档段缺少 CANVAS",
+                  "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                  "docIndex": 54,
+                  "docUuid": "47618e4c259a47ba",
+                  "docType": "SCH_PAGE"
+                },
+                {
+                  "severity": "info",
+                  "code": "REF_UNVERIFIABLE",
+                  "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                  "field": "schematic",
+                  "value": "e4d26de76f3b4b41",
+                  "docIndex": 54,
+                  "docUuid": "47618e4c259a47ba",
+                  "docType": "SCH_PAGE",
+                  "recordIndex": 1054,
+                  "fileLine": 1055,
+                  "offset": 345931,
+                  "type": "META",
+                  "id": "META"
+                }
+              ]
+            },
+            {
+              "file": "sch/Schematic1/02_MCU_USB.esch2",
+              "ok": true,
+              "errors": 0,
+              "warnings": 1,
+              "problems": [
+                {
+                  "severity": "warning",
+                  "code": "COMPANION_MISSING",
+                  "message": "SCH_PAGE 文档段缺少 CANVAS",
+                  "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                  "docIndex": 59,
+                  "docUuid": "8591a392828b4707",
+                  "docType": "SCH_PAGE"
+                },
+                {
+                  "severity": "info",
+                  "code": "REF_UNVERIFIABLE",
+                  "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                  "field": "schematic",
+                  "value": "e4d26de76f3b4b41",
+                  "docIndex": 59,
+                  "docUuid": "8591a392828b4707",
+                  "docType": "SCH_PAGE",
+                  "recordIndex": 2349,
+                  "fileLine": 2350,
+                  "offset": 739218,
+                  "type": "META",
+                  "id": "META"
+                }
+              ]
+            },
+            {
+              "file": "sch/Schematic1/03_Bus_Analog.esch2",
+              "ok": true,
+              "errors": 0,
+              "warnings": 1,
+              "problems": [
+                {
+                  "severity": "warning",
+                  "code": "COMPANION_MISSING",
+                  "message": "SCH_PAGE 文档段缺少 CANVAS",
+                  "hint": "生成的格式应包含 DOCHEAD → CANVAS → 其他图元；缺 CANVAS 时编辑器使用缺省画布配置。",
+                  "docIndex": 41,
+                  "docUuid": "839f4458a6f9482b",
+                  "docType": "SCH_PAGE"
+                },
+                {
+                  "severity": "info",
+                  "code": "REF_UNVERIFIABLE",
+                  "message": "META.schematic=\"e4d26de76f3b4b41\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                  "field": "schematic",
+                  "value": "e4d26de76f3b4b41",
+                  "docIndex": 41,
+                  "docUuid": "839f4458a6f9482b",
+                  "docType": "SCH_PAGE",
+                  "recordIndex": 1011,
+                  "fileLine": 1012,
+                  "offset": 329671,
+                  "type": "META",
+                  "id": "META"
+                }
+              ]
+            },
+            {
+              "file": "sch/Schematic1/Schematic1.ecfg",
+              "ok": true,
+              "errors": 0,
+              "warnings": 0,
+              "problems": [
+                {
+                  "severity": "info",
+                  "code": "CRLF_DETECTED",
+                  "message": "文件使用 CRLF 行尾",
+                  "hint": "读取端兼容 CRLF，但协议写出恒为 LF（\"|\\n\"）；外部工具改写文件后建议归一。"
+                },
+                {
+                  "severity": "info",
+                  "code": "REF_UNVERIFIABLE",
+                  "message": "META.board=\"bbe2684dc5484db0\" 指向工程内另一份文档；本文件不含该文档，无法校验",
+                  "field": "board",
+                  "value": "bbe2684dc5484db0",
+                  "docIndex": 0,
+                  "docUuid": "e4d26de76f3b4b41",
+                  "docType": "SCH",
+                  "recordIndex": 1,
+                  "fileLine": 2,
+                  "offset": 208,
+                  "type": "META",
+                  "id": "META"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "after_reopen": {
+        "observed": true,
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "1f2a57cb6d384299": 0
+          },
+          "sch_warnings": []
+        }
+      },
+      "after_rollback": {
+        "observed": true,
+        "evidence": "restored_source_sha256",
+        "project_sha256": "1e7acbb14cadee6ea188679d174c2a00462f8421e0adecea5b222adcc1e044ac",
+        "drc": {
+          "sch_error_count": 0,
+          "sch_warn_count": 0,
+          "sch_errors": [],
+          "pcb_violation_count": 0,
+          "pcb_violations": [],
+          "pcb_ratline_count": 0,
+          "pcb_ratlines_by_board": {
+            "1f2a57cb6d384299": 0
+          },
+          "sch_warnings": []
+        }
+      }
+    },
+    "failure_diagnostic": {
+      "failure_stage": "after_reopen",
+      "message": "INJECTED_AFTER_REOPEN: saved board equivalence failure",
+      "differences": {}
+    },
+    "before": {
+      "case9_revb_4layer_stm32_dual_bus_node.eprj3": "cc68685dc0899bea9dc423accb570b7cac6f801561574c667655e6612ebb4c6f",
+      "pcb/PCB1.epcb2": "ce8f2e9a67c718402c0f954cde78906614da15fdc71328fa5bcd3d7a55142cd0",
+      "sch/Schematic1/01_Power.esch2": "9acdaac511f09e3a38ee2489f7aeb4a10e806b0ee156ea5938550ab5e4f4c122",
+      "sch/Schematic1/02_MCU_USB.esch2": "305ecb995078c535e3c21b8734092e7aa40151692d6c7940011557b771c3cd4d",
+      "sch/Schematic1/03_Bus_Analog.esch2": "646bf963c38f966529e39b893d291877a3dc84dbacd6110c5b67ad3a9cb19262",
+      "sch/Schematic1/Schematic1.ecfg": "d689dcd4ae50ea4c418e41cffd90a36924fb4714a273c100cd9218e5267544e1"
+    },
+    "after": {
+      "case9_revb_4layer_stm32_dual_bus_node.eprj3": "cc68685dc0899bea9dc423accb570b7cac6f801561574c667655e6612ebb4c6f",
+      "pcb/PCB1.epcb2": "ce8f2e9a67c718402c0f954cde78906614da15fdc71328fa5bcd3d7a55142cd0",
+      "sch/Schematic1/01_Power.esch2": "9acdaac511f09e3a38ee2489f7aeb4a10e806b0ee156ea5938550ab5e4f4c122",
+      "sch/Schematic1/02_MCU_USB.esch2": "305ecb995078c535e3c21b8734092e7aa40151692d6c7940011557b771c3cd4d",
+      "sch/Schematic1/03_Bus_Analog.esch2": "646bf963c38f966529e39b893d291877a3dc84dbacd6110c5b67ad3a9cb19262",
+      "sch/Schematic1/Schematic1.ecfg": "d689dcd4ae50ea4c418e41cffd90a36924fb4714a273c100cd9218e5267544e1"
+    }
+  }
+}

@@ -6,6 +6,21 @@
 
 ---
 
+## v0.13.0 混合审批与跨 Vref 核验
+
+`plan` 冻结全板 BOM。用 `jlc-eco review --approval-file approval.json --out selection.json` 离线勾选，输入 `group chip-U1`、`sku C466768` 或 `ack C16` 切换。`save` 新建选择单，`quit` 取消。复核前请阅读各位号的条件。静态 HTML 不含脚本。
+
+以下命令复现 Rev.B 的混合选择。仅在已经核对敏感件且工程副本与冻结单匹配时执行写入。
+
+```powershell
+jlc-eco review --approval-file approval.json --select-group chip-U1 --select-sku C466768 --select-sku C3015156 --ack-review C16 --ack-review C23 --ack-review C30 --out selection.json
+jlc-eco apply $board --approval-file approval.json --selection-file selection.json --receipt-out receipt.json --bom-diff-out bom_diff.csv
+```
+
+选择单忽略冻结单旧批准，与其他批准选项互斥。SHA-256 校验内容完整性，不认证审批人。旧冻结单缺少整板 BOM 时须重新 `plan` 才能使用 `review`。电源报告按 `PASS`、`BLOCK`、`REVIEW_REQUIRED` 分项展示。明确冲突拒写，动态风险需台架确认。
+
+[封板验收与复现](./benchmarks/report_v0.13_release.md) · [审批预览](./benchmarks/v0.13_release/preview.html) · [执行报告](./benchmarks/v0.13_release/report.html) · [采购 CSV](./benchmarks/v0.13_release/bom_diff.csv)
+
 ## 一、 解决的核心痛点与差异化创新
 
 在实际硬件打样贴片（嘉立创 SMT）与改版（ECO）中，工程师常因误选大量“扩展库”器件产生高额换料费（¥20/种），或遇进口芯片缺货涨价需替换国产型号。现有原生“器件标准化”与“BOM 字面同参数匹配”存在两大工程盲区：

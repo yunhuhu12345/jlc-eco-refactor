@@ -5,3 +5,4 @@
 /benchmarks/demo_bom_diff_case9.csv -text
 /examples/case9_revb_4layer_stm32_dual_bus_node/** -text
 /benchmarks/case9_revb/*.csv -text
+/benchmarks/v0.13_release/** -text

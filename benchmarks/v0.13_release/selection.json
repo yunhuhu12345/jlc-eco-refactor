@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "plan_sha256": "2c019ee5580353a46dd68dbccd1a5153640209303eb3b5ba0a24d28e5b8e3bd8",
+  "project_sha256": "1e7acbb14cadee6ea188679d174c2a00462f8421e0adecea5b222adcc1e044ac",
+  "selected_group_ids": [
+    "chip-U1"
+  ],
+  "selected_skus": [
+    "C3015156",
+    "C466768"
+  ],
+  "acknowledged_reviews": {
+    "C16": {
+      "group_id": "basic-C16",
+      "sensitive_role": "regulator_output_bulk",
+      "source": "selection_ack_review",
+      "evidence": {
+        "review_required": true,
+        "sensitive_role": "regulator_output_bulk",
+        "anchors": [
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "01_Power",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        }
+      }
+    },
+    "C23": {
+      "group_id": "basic-C23",
+      "sensitive_role": "regulator_output_bulk",
+      "source": "selection_ack_review",
+      "evidence": {
+        "review_required": true,
+        "sensitive_role": "regulator_output_bulk",
+        "anchors": [
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "02_MCU_USB",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        }
+      }
+    },
+    "C30": {
+      "group_id": "basic-C30",
+      "sensitive_role": "regulator_output_bulk",
+      "source": "selection_ack_review",
+      "evidence": {
+        "review_required": true,
+        "sensitive_role": "regulator_output_bulk",
+        "anchors": [
+          "U1.6 (SW) → L1"
+        ],
+        "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+        "schematic_name": "Schematic1",
+        "page_name": "03_Bus_Analog",
+        "pin_nets": {
+          "1": "SYS_3V3",
+          "2": "GND"
+        }
+      }
+    }
+  },
+  "estimated_bom_diff": {
+    "selected_components": 11,
+    "replaced_component_instances": 9,
+    "eliminated_extended_sku_types": 4,
+    "introduced_extended_sku_types": 1,
+    "net_eliminated_extended_sku_types": 3,
+    "estimated_saved_feeder_fee_cny": 60.0,
+    "eliminated_skus": [
+      "C25967",
+      "C3015156",
+      "C466768",
+      "C49375221"
+    ],
+    "introduced_skus": [
+      "C89358"
+    ]
+  },
+  "selection_sha256": "210f220195636e7651414558ca1951a2e0542ee9d5b3d7bf2d69953babf4d29f"
+}

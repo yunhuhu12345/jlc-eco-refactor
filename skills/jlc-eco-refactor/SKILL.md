@@ -7,6 +7,12 @@ description: 面向嘉立创EDA专业版 (.eprj3 + lceda-pro CLI) 的电路拓�
 
 本 Skill 驱动 `jlc-eco` 智能体结合嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）完成 `.eprj3` 硬件工程的安全降本与芯片平替闭环。
 
+## v0.13.0 混合审批与电源兼容性
+
+在 `.jlc_backups` 的独立副本运行 `plan`。明确写入范围、芯片料号与外部供电上界。离线 `review --approval-file approval.json --out selection.json` 可逐行输入 `group ID`、`sku C编号`、`ack 位号`，再次输入取消，`save` 保存。脚本可重复传 `--select-group`、`--select-sku`、`--ack-review`。仅确认已逐项复核的位号。按整板净差额核对金额。选择单不可覆盖，原审批单保持不变。
+
+`apply <副本> --approval-file approval.json --selection-file selection.json --receipt-out receipt.json` 不再混用其他审批开关。核对指纹、实时库与网表、逐脚额定值和分压最坏窗口。检查保存重开后焊盘偏移、重叠率、端点余量和 ERC 警告。`BLOCK` 拒写。`REVIEW_REQUIRED` 需补证或实测，尤其是更换开关频率和上臂阻值后保留的前馈电容。用 `export --receipt` 重导采购 CSV 并比对字节。详见[封板验收](../../benchmarks/report_v0.13_release.md)。
+
 ## v0.12.0 Case 9 三页联合 ECO
 
 在独立副本声明受控的 VIN、USB 和 ADC 外部上界，冻结并审阅 U1 与反馈电阻的原子组。联合批准原子组和跨页 SKU 时，逐次传入 `--only-group`，并用 `--receipt-out` 留存证据。仅处理阻容整包时重复传入 `--only-sku`。C13 前馈支路须按位号人工复核。回读出现新的飞线时检查原料与目标芯片焊盘的共同可接入区，修正原版后按新指纹重新冻结。 [Case 9 完整流程](../../benchmarks/report_v0.12_case9_stm32_4layer_full_eco.md)
