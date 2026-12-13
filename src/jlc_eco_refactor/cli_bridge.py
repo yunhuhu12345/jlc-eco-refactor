@@ -1359,12 +1359,35 @@ def parse_jlceda_json_netlist(raw_netlist: str) -> dict[str, list[str]]:
     return nets
 
 
+def _distinct_page_erc(items):
+    """Keep the maximum multiplicity across page calls for identical native findings."""
+    counts = {}
+    for item in items:
+        if not isinstance(item, dict):
+            yield item
+            continue
+        page = item.get("pageName")
+        primitives = item.get("primitives")
+        if not (page and item.get("schematicName") and item.get("rule") and item.get("type")
+                and isinstance(primitives, list) and primitives and all(
+                    isinstance(p, dict) and p.get("sheet") and p.get("primitiveId") for p in primitives)):
+            yield item
+            continue
+        key = json.dumps({k: v for k, v in item.items() if k != "pageName"}, sort_keys=True)
+        calls = counts.setdefault(key, {})
+        previous = max(calls.values(), default=0)
+        calls[page] = calls.get(page, 0) + 1
+        if calls[page] > previous:
+            yield item
+
+
 def _summarize_drc(
     sch_items: list[dict[str, Any]],
     pcb_items: list[dict[str, Any]],
     pcb_ratline_count: int = 0,
     ratlines_by_board: dict[str, int] | None = None,
 ) -> DrcSnapshot:
+    sch_items = list(_distinct_page_erc(sch_items))
     hard_errors = [
         e for e in sch_items if isinstance(e, dict) and e.get("type") in ("error", "fatalError")
     ]

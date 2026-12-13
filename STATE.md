@@ -161,3 +161,7 @@
 ## Case 6 题 A · v0.5.0 三家历史失败样本定向复测
 
 冻结 d989800，原题、原工程、原模型各一次首跑。OpenAI FAIL、Anthropic FAIL、Google PASS。本次冻结综合通过 1/3，模型推理通过 2/3，EDA 闭环通过 1/3。 [首答、判分与回读对照](./benchmarks/REPORT_TASKA_V05_RETEST_3VENDORS.md)
+
+## Case 9 Rev.B · 2026-12-13 ERC 对照实验
+
+4.1.128 半离线副本三页各返回相同 132 条 NETOBJECTONGRID。仅改 35/66/31 条 32 单位短线为 30 后各页均为空。逐页原始明细见 benchmarks/case9_revb，汇总按完整原生记录保留跨页最大重数。PCB 与 ECO 尚待验收。
