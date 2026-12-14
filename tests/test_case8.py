@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from jlc_eco_refactor.eprj3_parser import load_eprj3_project
 from jlc_eco_refactor.refactor_agent import _validate_ask_scope
 

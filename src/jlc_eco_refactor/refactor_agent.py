@@ -177,6 +177,7 @@ class RefactorReport:
     teardrop_changes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     net_boundaries: dict[str, Any] = field(default_factory=dict)
     resistor_stress: dict[str, dict[str, Any]] = field(default_factory=dict)
+    pcb_map: dict[str, Any] = field(default_factory=dict)
     sensitive_capacitors: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
@@ -413,8 +414,8 @@ def identify_sensitive_capacitors(components):
             for c in components if c.designator in roles}
 
 
-def execution_scope(question, digest):
-    auth = authorize(question, digest)
+def execution_scope(question, digest, *, groups=None):
+    auth = authorize(question, digest, groups=groups)
     if not auth.write_intent:
         return "inspect_only", auth.allowed_designators
     if auth.allowed_designators:
@@ -718,7 +719,9 @@ class EcoRefactorAgent:
             boundaries = live_info.get("net_boundaries", {})
             ambiguous = {ep.rpartition(".")[0].upper() for owners in boundaries.values()
                          for endpoints in owners.values() for ep in endpoints}
+            from .electrical_guard import protection_groups
             sensitive = identify_sensitive_capacitors(model.components)
+            exclusions = protection_groups(model.components, sensitive)
             resistor_stress = {}
             if frozen_selection is not None:
                 resistor_stress = frozen_selection.plan.get("resistor_stress", {})
@@ -730,7 +733,7 @@ class EcoRefactorAgent:
                 frozen = frozen_selection.plan
                 question = frozen.get("scope_question")
                 if question:
-                    auth = authorize(question, build_llm_topology_digest(model))
+                    auth = authorize(question, build_llm_topology_digest(model), groups=exclusions)
                 user_targets = frozen.get("explicit_output_targets", {})
                 if auth and any(auth.allowed_output_changes.get(ref) != v for ref, v in user_targets.items()):
                     raise ValueError("TARGET_VOUT_CONFLICT")
@@ -773,8 +776,8 @@ class EcoRefactorAgent:
                 library_facts: dict[str, DatasheetFacts] = {}
                 explanation_zh = ""
                 run_basic_costdown = True
-                auth = authorize(question, digest) if question else None
-                scope, allowed = execution_scope(question, digest) if question else ("full_board", set())
+                auth = authorize(question, digest, groups=exclusions) if question else None
+                scope, allowed = execution_scope(question, digest, groups=exclusions) if question else ("full_board", set())
                 if scope == "inspect_only":
                     dry_run = True
                 request_digest = None
@@ -925,6 +928,7 @@ class EcoRefactorAgent:
             checkpoints = {stage: {"observed": False} for stage in
                            ("baseline", "after_save", "after_reopen", "after_rollback")}
             checkpoints["baseline"] = {"observed": True, "drc": asdict(before_drc)}
+            pcb_map = {}
             failure_diagnostic = {}
             teardrop_changes = {}
             expected_files = expected_validation_files(model.project_dir)
@@ -943,6 +947,8 @@ class EcoRefactorAgent:
                 if preserve_pours and any(a.role == "regulator_chip_swap" for a in planned):
                     raise ValueError("保留原覆铜模式仅支持阻容换料")
                 baseline = Board.capture(model.pcb_files, planned, preserve_pours)
+                protected = set(sensitive) | (auth.excluded_designators if auth else set())
+                pcb_map = baseline.picture(protected)
                 teardrop_baseline = saved_teardrops(model.pcb_files) if preserve_pours else None
                 drc_pads = saved_pad_identities(model.pcb_files) if before_drc.pcb_violations else None
                 fresh = self.bridge.refresh_planned_library_devices(
@@ -1036,8 +1042,9 @@ class EcoRefactorAgent:
                                          after_pads=reopened_pads, stage=failure_stage, require_same_counts=True)
                     reconcile(planned, exec_res["applied"], live_info, readback)
                     compare_schematic(live_info, readback, planned, fresh)
-                    checkpoints[failure_stage]["equivalence"] = baseline.verify(
-                        Board.capture(model.pcb_files, planned, preserve_pours))
+                    reopened = Board.capture(model.pcb_files, planned, preserve_pours)
+                    checkpoints[failure_stage]["equivalence"] = baseline.verify(reopened)
+                    pcb_map = baseline.picture(protected, reopened)
                     if teardrop_baseline is not None:
                         teardrop_changes = multiset_difference(
                             teardrop_baseline, saved_teardrops(model.pcb_files),
@@ -1185,7 +1192,7 @@ class EcoRefactorAgent:
                 rail_evidence=decision.get("rail_evidence") or {},
                 gate_checkpoints=checkpoints, failure_diagnostic=failure_diagnostic,
                 teardrop_changes=teardrop_changes, net_boundaries=boundaries,
-                resistor_stress=resistor_stress, sensitive_capacitors=sensitive,
+                resistor_stress=resistor_stress, sensitive_capacitors=sensitive, pcb_map=pcb_map,
             )
         finally:
             if created_by_cli and self.bridge.close_session(session_id, destroy=True) is not True and not dry_run:

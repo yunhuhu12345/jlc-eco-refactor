@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from jlc_eco_refactor.eprj3_parser import load_eprj3_project, saved_pad_nets
 from jlc_eco_refactor.refactor_agent import (
     ChipSwapRequest, EcoRefactorAgent, GateRegression, execution_scope, qualify_rail_limits, reconcile,

@@ -1,0 +1,62 @@
+<section class="card pad" id="budget" style="margin:14px 0">
+ <div class="row scanTop"><div class="grow"><h2>整板备料 <small id="versionLabel"></small></h2><div id="marketNote" class="sub"></div></div>
+ <label class="batch">生产 <input id="batchSize" aria-label="板数" type="number" min="1" max="1000000" value="1"> 块</label>
+ <button id="fullScan" class="primary" hidden>一键查料与备选</button><button id="catalogQuote" hidden>仅查库存与价格</button><button id="refreshQuote" hidden>查商城数量档</button><button id="saveQuote">导出预算</button></div>
+ <div id="askShop" hidden style="margin-top:10px;background:#edf3ff;border-radius:10px;padding:12px"><span id="shopPrompt"></span> <button id="shopYes" class="primary">确认查询</button> <button id="shopNo">取消</button></div>
+ <div class="row" id="queryTools" style="color:#2458bd;margin-top:6px"><progress hidden id="shopProgress" aria-label="查价进度"></progress><span id="marketStatus" role="status"></span><button hidden id="stopShop">本批后暂停</button><button hidden id="retryShop">继续查询</button></div>
+ <div id="overview" hidden>
+  <div class="priceHero"><div id="priceTitle"></div><strong id="priceValue"></strong><div id="priceFoot"></div>
+   <svg viewBox="0 0 128 114" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M128 10H95L65 40V70L42 93H0M128 25H100L77 48V74L48 103H17M128 66H108L62 112M128 44H108L93 59V66"/><circle cx="93" cy="70" r="4"/><circle cx="47" cy="57" r="5"/><path d="M47 52V29L75 1M47 62V73L37 83H15"/></svg>
+  </div>
+  <div class="decision"><div class="row"><b class="grow" id="scanVerdict"></b><button id="jumpTrial" hidden>查看联合方案 ↓</button></div>
+   <div class="rail"><i id="availableBar"></i><i id="shortBar"></i></div><div id="stockStats"></div>
+  </div>
+ </div>
+ <div class="row scanMeta"><div class="grow sub" id="stockNote"></div><div id="actionTabs" class="row" hidden></div></div><div id="stockActions"></div>
+ <section id="spend" hidden><div class="row"><h2 id="spendTitle"></h2><small id="spendNote" class="grow"></small><button id="spendMore"></button></div><div id="spendRows"></div><div id="reviewList"></div></section>
+ <section id="jointPanel" hidden>
+  <div class="row"><h2 class="grow">整板联合试算</h2><button id="jointReset">恢复推荐</button><button id="saveJoint" class="primary">导出联合方案 CSV</button></div>
+  <div class="sub">只试算已通过初筛的阻容，先补缺料，再比整批成本。勾选仅控制试算范围，不修改工程。</div>
+  <div class="row jointControls"><label><input type="checkbox" id="jointFee"> 估算扩展料换料费差额</label><label>每种 ¥ <input id="jointRate" type="number" min="0" max="1000000" step="0.01" disabled></label><small>参考值，贴装已含换料费时请勿勾选</small></div>
+  <div id="jointSummary" role="status"></div>
+  <div id="jointChoices" class="row"></div>
+  <div class="jointScroll"><table id="jointTable"><thead><tr><th>合并来源 / 位号</th><th>目标料号</th><th>需求 → 采购</th><th>库存 → 余量</th><th>目标小计</th></tr></thead><tbody id="jointRows"></tbody></table></div>
+  <div class="sub" id="jointNote"></div>
+  <details><summary>比较不同板数 · 按当前快照分别选料</summary><div class="jointScroll"><table><thead><tr><th>板数</th><th>原板已计价</th><th>方案已计价</th><th>补齐 / 仍缺</th><th>换料费变动</th><th>整批可比节省</th></tr></thead><tbody id="jointScales"></tbody></table></div></details>
+ </section>
+ <details id="identityPanel" open hidden style="margin:12px 0;border:1px solid #dbe3ef;border-radius:12px;padding:12px">
+  <summary id="identityTitle" style="cursor:pointer;font-weight:600;color:#2458bd"></summary>
+  <label>按原因筛选 <select id="identityFilter" aria-label="按原因筛选"></select></label>
+  <p class="sub">未匹配商品或查询失败不代表缺货。按位号推测的类别仅供查找。系统库同型号信息仅作参考，不绑定料号或生成报价。</p>
+  <div class="table" style="max-height:285px;overflow:auto"><table style="min-width:650px"><thead><tr><th>位号</th><th>器件类型</th><th>品牌</th><th>型号 / 封装</th><th>待核对原因</th></tr></thead><tbody id="identityRows"></tbody></table></div>
+ </details>
+ <details id="costFold"><summary>整板预算与成本分布</summary>
+ <div class="row" style="margin-top:12px"><label><input type="checkbox" id="useReference" checked> 按公开参考价估算缺价项</label><span class="sub">实际小批单价可能更高 · 手填和匹配的数量档优先</span></div>
+ <div class="stats" id="budgetStats" style="margin:12px 0"></div>
+ <div id="costFocus" hidden style="padding:12px 14px;background:#eff5ff;border-radius:9px;margin:8px 0 12px;line-height:1.9"></div>
+ <div id="budgetNote" role="status" style="color:#915015"></div>
+ <div id="priceFilters" class="row" style="margin-top:10px"></div>
+ </details>
+ <details id="ideaFold"><summary>查看候选对比与排除原因</summary>
+ <section id="ideas" hidden>
+  <div class="row"><h2>阻容候选</h2><span id="ideaStats" class="grow sub"></span><button id="saveIdeas">导出对比 CSV</button></div>
+  <div class="ideaBox" id="ideaBox"><div id="ideaList" aria-label="候选组合"></div><div id="ideaDetail"></div></div>
+  <small>比较同板基础库和已查询的嘉立创系统库候选。按原料号全部位号独立试算，各组差额不可累加。需复核原理图、降额及实物条件，送审前不会改板。</small>
+ </section></details>
+
+ <details id="moneyDetails"><summary style="cursor:pointer;color:#2458bd;font-weight:600;padding:8px 0">查看料号明细、补报价和加工费</summary>
+ <div class="row" style="margin:10px 0" id="batchFees"></div>
+ <details><summary style="cursor:pointer">粘贴本地报价或库存（支持从表格复制）</summary>
+ <p>每行依次为立创编号、单价、库存数、起订、购买倍数、价格起量、价格上限。用逗号或制表符隔开，空列保留分隔符。手填优先。未填价格范围时，单价适用所有数量。</p>
+ <textarea rows="4" id="ownQuotes" placeholder="立创编号,单价,库存数,起订,购买倍数,价格起量,价格上限" style="width:100%;padding:10px;border:1px solid #cad5e5;border-radius:8px"></textarea>
+ <button id="reprice">应用本地报价</button> <span id="manualStatus" role="status"></span></details>
+ <div class="row" style="margin:10px 0"><input id="findPrice" placeholder="搜索料号、位号或型号"><select id="priceSort" aria-label="明细排序"><option value="cost">金额从高到低</option><option value="bom">原板顺序</option></select><span class="sub" id="priceCount"></span><button id="clearPrices">清除筛选</button></div>
+ <div class="row" id="linkCheck" hidden style="margin:10px 0">
+  <label>补查商城商品 <select id="linkSku" aria-label="缺链接的料号"></select></label>
+  <input type="url" id="linkUrl" class="grow" aria-label="商城商品链接" placeholder="从商城复制 https://item.szlcsc.com/数字.html">
+  <button id="verifyLink">联网核对</button><small id="linkStatus" role="status"></small>
+ </div>
+ <div id="priceScroll" style="overflow:auto;max-height:365px"><table style="min-width:850px"><thead><tr><th>立创编号 / 位号</th><th>需求 → 采购</th><th>起订 / 倍数</th><th>库存</th><th>单价 / 元</th><th>小计 / 元</th><th>查询时间</th></tr></thead><tbody id="priceRows"></tbody></table></div>
+ <small>按当前 PCB 计入 BOM 的位号汇总。采购量按已知起订和倍数上调。缺少倍数时按需求与已知起订估算。库存为查询时的商城网页快照，未含 SMT 仓。实际以结算为准。手填数据只在当前页面有效。</small>
+ </details>
+</section>

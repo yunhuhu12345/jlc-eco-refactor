@@ -23,12 +23,49 @@ class Authorization:
             raise ValueError(f'CHIP_TARGET_MISMATCH {ref} {target}')
 
 
-def authorize(question, digest):
+def protection_groups(components, sensitive):
+    """Resolve supported exclusions from live library fields and local topology only."""
+    from .electrical_solver import parse_tolerance_pct, polarized_capacitor
+    groups = {}
+    def add(name, ref):
+        groups.setdefault(name, set()).add(ref.upper())
+    roles = {'crystal_load': '晶振负载', 'feedback_feedforward': '反馈前馈',
+             'startup_reset_rc': '复位电容', 'regulator_output_bulk': '稳压输出电容'}
+    for ref, info in sensitive.items():
+        if info['sensitive_role'] in roles:
+            add(roles[info['sensitive_role']], ref)
+        add('有待人工复核的敏感件', ref)
+    for c in components:
+        ref = c.designator.upper()
+        if re.fullmatch(r'R\d+[A-Z]?', ref):
+            tol = parse_tolerance_pct(c.tolerance)
+            if tol is None or tol < 1:
+                add('精密电阻', ref)
+        if ref.startswith('C') and polarized_capacitor(c.raw_properties, c.footprint):
+            add('钽电容', ref)  # conservatively include all polarized capacitors
+        if re.fullmatch(r'(U|IC)\d+[A-Z]?', ref):
+            desc = ' '.join(str(c.raw_properties.get(k,'')) for k in ('Description','LCSC Part Name')).upper()
+            if re.search('CPU内核|MCU|微控制器', desc):
+                add('主控', ref)
+            for bus in ('CAN', 'RS485'):
+                if bus in desc.replace('-', '') and '收发器' in desc:
+                    add(bus+'收发器', ref)
+    return groups
+
+
+_CHIP_PAIR = re.compile(
+    r'\b((?:IC|U)\d+[A-Z]?)\b\s*(?:平替为|替换为|更换为|换成|换为|改用|改为|替换成|平替成|→|->|:|：|WITH|TO)'
+    r'\s*(?:LCSC\s*[:：]?\s*)?\b(C\d{2,})\b', re.ASCII)
+
+
+def authorize(question, digest, *, groups=None):
     text = question.upper().strip()
     known = {c['designator'].upper() for c in digest['components']}
     pairs, changes = {}, {}
     for clause in re.split(r'[，,;；。\n]', text):
-        for ref, part in re.findall(r'\b((?:IC|U)\d+[A-Z]?)\b[^,，;；。]{0,30}?\b(C\d+)\b', clause, re.ASCII):
+        for ref, part in _CHIP_PAIR.findall(clause):
+            if part in known:
+                raise ValueError('CHIP_TARGET_MISMATCH：目标与板上位号同名')
             if ref in pairs and pairs[ref] != part:
                 raise ValueError('CHIP_TARGET_MISMATCH')
             pairs[ref] = part
@@ -47,10 +84,32 @@ def authorize(question, digest):
     if not refs and re.search(r'\b[A-Z]+\d+[A-Z]?\b', text, re.ASCII):
         ambiguous = True
     protect = r'DO NOT|DON.T|NEVER|EXCEPT|EXCLUDE|KEEP|保留|排除|除外|禁止|不要|不改|不动|不替换|保护|不允许|不得|跳过|别换|勿改|不换|\bNOT\b'
+    groups = groups or {}
     for clause in re.split(r'[;；。\n]', text):
+        clause = re.sub(r'^\s*(有待人工复核的敏感件)继续保留\s*$', r'保留\1', clause)
         marker = re.search(protect, clause)
-        if marker:
-            excluded.update(re.findall(token, clause[marker.end():], re.ASCII) or re.findall(token, clause, re.ASCII))
+        if not marker:
+            continue
+        tail = clause[marker.end():].strip()
+        direct = set(re.findall(token, tail, re.ASCII))
+        excluded.update(direct)
+        if not tail and re.findall(token, clause, re.ASCII):
+            excluded.update(re.findall(token, clause, re.ASCII))
+            continue
+        # A known reference must not hide an unknown class in a mixed list.
+        tail = re.sub(r'CAN\s*和\s*RS-?485\s*收发器', 'CAN收发器、RS485收发器', tail)
+        tail = tail.replace('晶振负载电容','晶振负载').replace('反馈前馈电容','反馈前馈')
+        tail = re.sub(r'^(?:REPLACE|SWAP)\s+', '', tail)
+        items = [v for v in re.split(r'[、,，及和\s]+', tail) if v]
+        if not items:
+            ambiguous = True
+        for item in items:
+            if item in direct:
+                continue
+            if groups.get(item):
+                excluded.update(groups[item])
+            else:
+                ambiguous = True
     board = re.search(r'全板|整板|全部|所有|\bALL\b', text)
     limit = re.search(r'(?:仅|只|\bONLY\b)\s*(?:替换|更换|处理|REPLACE|修改|优化)?\s*((?:[A-Z]+\d+[A-Z]?)(?:[、,和及 ]+[A-Z]+\d+[A-Z]?)*)', text)
     allowed = refs - excluded if not board or limit else set()

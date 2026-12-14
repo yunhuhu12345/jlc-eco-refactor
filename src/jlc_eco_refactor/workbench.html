@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-@@SCRIPT_HASH@@'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>寸金 · 改版工作台</title>
+<style>
+:root{--blue:#305fe4;--ink:#19253b;--muted:#64738a;--edge:#e1e6ef;--bg:#f4f6fa;--green:#04856c;--amber:#b5620c;--soft:#edf3ff;--panel:clamp(640px,calc(100dvh - 202px),960px);font:14px/1.5 'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .14s,color .14s}
+button:hover{color:var(--blue)}
+button:disabled{cursor:not-allowed;opacity:.5}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #82acff;outline-offset:2px}
+svg{display:block}
+button svg,.ico{width:18px;height:18px;flex:none}
+.row,.between,.brand,.nav,.head,.legend,.metric,.tabs,.board-tools{display:flex;align-items:center;gap:12px}
+.between{justify-content:space-between}
+small,.sub{color:var(--muted);font-size:12px}
+.wrap{max-width:1630px;width:94%;margin:auto}
+.bar{border-bottom:1px solid var(--edge);background:white}
+.head{height:68px;justify-content:space-between}
+.brand{font-weight:730;font-size:21px;letter-spacing:-.8px;gap:10px}
+.brand svg{width:35px;height:35px}
+.nav{height:100%;gap:32px;margin-right:auto;margin-left:5vw}
+.nav button{height:100%;color:var(--muted);border-bottom:3px solid transparent;padding:3px 3px 0;gap:9px;font-weight:550}
+.nav button:hover,.nav button.on{color:var(--blue)}
+.nav button.on{border-color:var(--blue)}
+.off{font-size:13px;color:#4c6376;gap:8px}
+.off:before{content:'';width:7px;height:7px;border-radius:50%;background:#17ab84;box-shadow:0 0 0 4px #e4f7f1}
+.icon{width:32px;height:32px;border-radius:7px;color:#5b6a81}
+.icon:hover{background:#eff3fb}
+.primary,.secondary{border-radius:8px;padding:10px 17px;font-weight:550;line-height:20px}
+.primary{background:var(--blue);color:white;box-shadow:0 2px 4px #1b51c424}
+.primary:hover{background:#1c4ecd;color:white}
+.secondary{border:1px solid #d3dce9;background:white}
+.secondary:hover{background:#f5f8ff}
+.head>.row{gap:18px}
+.titlebar{padding:25px 0 23px;gap:26px}
+h1{font-size:24px;letter-spacing:-.45px;line-height:1.36;overflow-wrap:anywhere}
+h2{font-size:16px;letter-spacing:.1px}
+h3{font-size:15px}
+.titlebox{min-width:0}
+.titlebox>.row{gap:10px}
+.titlebox p{margin-top:7px;font-size:13px;color:var(--muted)}
+.badge,.pill{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:3px 8px;font-size:12px;line-height:17px;border-radius:5px;font-weight:550;background:#eff2f6;color:#596980}
+.badge{background:#e6ebf3;color:#4a5870;font:600 12px/18px 'Segoe UI',sans-serif}
+.blue{background:#eaf0ff;color:#315ed3}
+.green{background:#e3f7f0;color:#078363}
+.amber{background:#fff2da;color:#a75b0d}
+.metrics{display:flex;align-items:center;gap:0}
+.metric{flex-direction:column;align-items:flex-start;gap:4px;padding:0 clamp(20px,2.45vw,41px);border-right:1px solid #dce3ec;white-space:nowrap}
+.metric:last-child{padding-right:3px;border:none}
+.metric>div{font-size:13px;color:var(--muted)}
+.metric b{font-size:24px;font-weight:650;line-height:1.25;letter-spacing:-.5px}
+.metric b small{font-weight:450;font-size:14px;letter-spacing:0}
+.money b{color:var(--green)}
+.money button{vertical-align:middle;margin-left:3px}
+.money svg{width:14px;height:14px}
+.money{cursor:pointer}
+
+.workspace{display:grid;grid-template-columns:minmax(0,1.78fr) minmax(395px,1fr);gap:20px;min-height:0}
+.card{border:1px solid var(--edge);border-radius:15px;background:#fff;box-shadow:0 2px 4px #22385304,0 5px 22px #22385303;overflow:hidden}
+.left,.changes{height:var(--panel);min-width:0}
+.left{display:grid;grid-template-rows:minmax(365px,1fr) auto;gap:16px}
+.board{display:flex;flex-direction:column;background:#101d30;border:none;color:white}
+.board-head{padding:14px 19px 10px;gap:6px}
+.board-head h2{font-weight:550;font-size:15px;gap:8px}
+.board-head .ico{color:#a8c0d9}
+.board-tools{gap:9px}
+.board-tools .icon{color:#d8e5f6}
+.board-tools .icon:hover,.floating button:hover{background:#33445b;color:white}
+.layers{padding:3px;border:1px solid #39495e;background:#1b293f;display:flex;border-radius:8px;gap:2px}
+.layers button{border-radius:5px;font-size:12px;color:#a7b9cf;padding:5px 12px}
+.layers .on{background:#3e5069;color:white}
+.stage{position:relative;flex:1;min-height:0;isolation:isolate;overflow:hidden;background:radial-gradient(circle,#8da9c929 1px,transparent 1.25px) center/18px 18px,radial-gradient(ellipse,#1a3347 0%,transparent 74%)}
+#art{width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none}
+#art:active{cursor:grabbing}
+#art [data-ref]{cursor:pointer}
+.floating{position:absolute;right:17px;bottom:13px;background:#1e2e45e8;border:1px solid #42516a;border-radius:9px;display:grid;overflow:hidden}
+.floating button{color:#dbe7fa;height:34px;width:34px}
+.floating button+button{border-top:1px solid #3c4c62}
+.legend{padding:12px 18px 15px;gap:18px;font-size:12px;color:#c9d5e5;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:9px;height:9px;border-radius:3px}
+.scale{margin-left:auto;font:12px Consolas,monospace;color:#96adc8}
+.board.expanded{position:fixed;inset:14px;z-index:8;box-shadow:0 0 0 30px #0b142bc9}
+.detail{padding:17px 21px 18px;max-height:228px;overflow:auto}
+.detail h2{gap:9px}
+.text-btn{color:var(--blue);font-size:13px;font-weight:550;gap:3px}
+.text-btn svg{width:15px}
+.detail-info{display:flex;align-items:center;gap:14px;margin:15px 0 12px}
+.thumb{width:55px;height:47px;border-radius:9px;background:#f0f3f8;display:grid;place-items:center;flex:none}
+.detail-info>div:not(.thumb){min-width:0;flex:1}
+.detail-info strong{font-size:15px;overflow-wrap:anywhere}
+.detail-info small{display:block;margin-top:2px;font-family:Consolas,monospace}
+.detail-info>.ico{color:#8998b0;width:20px}
+.detail-note{color:#53647a;border-top:1px solid #ecf0f6;padding-top:11px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.detail-note b{color:var(--ink)}
+.jump{font-weight:600;padding:0 4px;color:var(--blue)}
+
+.changes{display:flex;flex-direction:column}
+.changes-title{padding:18px 19px 13px}
+.changes-title h2{gap:8px}
+.changes-title .icon{width:28px;height:28px}
+.count{font-size:12px;padding:1px 7px;background:#f0f3f8;color:#607089;border-radius:6px}
+.tabs{margin:0 18px 12px;padding:4px;border-radius:9px;background:#f1f4f8;gap:4px}
+.tabs button{flex:1;min-height:32px;font-size:13px;color:#67768b;gap:6px;border-radius:6px}
+.tabs .on{background:white;color:var(--blue);box-shadow:0 1px 4px #192a5320;font-weight:600}
+.tabs b{font-size:12px;font-weight:550}
+.tabs button:last-child b{color:#ad620d}
+.scroller{overflow-y:auto;min-height:0;flex:1;scrollbar-width:thin;scrollbar-color:#d2dae7 transparent;padding:0 12px 8px}
+.section-title{color:#6a7b92;font-size:12px;font-weight:550;display:flex;gap:7px;align-items:center;padding:10px 9px 7px}
+.section-title>.ico{height:15px;width:15px}
+.section-title button{margin-left:auto;font-size:12px}
+.item{display:flex;align-items:center;gap:11px;border-radius:9px;border:1px solid transparent;position:relative;padding:11px 10px;cursor:pointer}
+.kept{width:100%;justify-content:space-between;text-align:left;overflow-wrap:anywhere}
+.item:hover{background:#f6f8fc}
+.item.active{background:#edf3ff;border-color:#bed0ff}
+.item+.item:not(.active):before{position:absolute;top:-1px;left:38px;right:12px;content:'';height:1px;background:#edf0f5}
+.item.active+.item:before{display:none}
+.box{width:17px;height:17px;flex:none;border:1.5px solid #c5cfdf;background:white;border-radius:5px;color:#fff}
+.box[aria-checked=true]{background:var(--blue);border-color:var(--blue)}
+.box:hover{box-shadow:0 0 0 4px #3760d913;color:white}
+.box svg{width:14px;stroke-width:2.6}
+.item-main{flex:1;min-width:0;align-items:flex-start;flex-direction:column;gap:4px;text-align:left}
+.item-main:hover{color:inherit}
+.item-main b{font-size:14px}
+.item-main small{display:flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.4;word-break:break-all}
+.item-main small svg{width:14px;height:14px}
+.item .pill{font-size:11px}
+.item .row{gap:8px}
+.group-note{display:flex;gap:5px;color:var(--muted);font-size:12px;align-items:center;margin:5px 0 0 1px}
+.group-note span{border-radius:4px;padding:2px 6px;background:#ffffffb3;border:1px solid #d6dfed;font:12px Consolas,monospace;color:#3b5eac}
+.foot{border-top:1px solid var(--edge);padding:15px 20px;color:#697992;font-size:13px;gap:5px}
+.foot svg{width:16px}
+.foot .row{gap:6px}
+.foot strong{color:var(--ink)}
+.searchbox{display:flex;align-items:center;padding:3px 7px 3px 11px;margin:0 18px 10px;border:1px solid #aec6f9;border-radius:8px;gap:8px}
+.searchbox input{border:0;background:transparent;outline:none;min-width:0;flex:1}
+.empty{text-align:center;color:#75859e;padding:50px 15px}
+.pagefoot{display:flex;gap:16px;justify-content:space-between;font-size:12px;color:#7b889c;padding:14px 3px 18px}
+.pagefoot .row{gap:7px}
+.pagefoot .ico{width:14px;height:14px}
+.mono{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.alt{padding:22px;min-height:450px}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;white-space:nowrap;margin-top:17px}
+td,th{text-align:left;border-bottom:1px solid #e7edf5;padding:14px 12px;font-size:13px}
+th{background:#f5f7fb;color:var(--muted);font-weight:550}
+td small{display:block;margin-top:2px}
+.subhead{padding:18px 0 8px}
+.checkrow{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #e9eef6;overflow-wrap:anywhere}
+.checkrow div{flex:1}
+.checkrow small{display:block;margin-top:4px}
+.alt .checkrow:last-child{border:0}
+dialog{width:min(510px,94vw);border:1px solid #e0e7f1;padding:0;border-radius:16px;box-shadow:0 25px 80px #06163238;color:var(--ink);max-height:87dvh}
+dialog::backdrop{background:#0d213c65;backdrop-filter:blur(3px)}
+dialog header{padding:17px 22px;border-bottom:1px solid var(--edge)}
+dialog article{padding:17px 22px;line-height:1.8;overflow-wrap:anywhere}
+dialog article p+p{margin-top:10px}
+dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 20px}
+dialog .warning{background:#fff6e5;padding:12px 15px;color:#824e19;border-radius:9px;margin:13px 0}
+dialog code{background:#f3f6fa;border-radius:7px;padding:10px;display:block;white-space:pre-wrap}
+.review-line{display:flex;align-items:flex-start;gap:9px}
+input[type=checkbox]{accent-color:var(--blue);width:17px;height:17px;flex:none}
+#toast{position:fixed;bottom:34px;left:50%;transform:translateX(-50%);background:#192842;color:white;border-radius:9px;padding:11px 19px;box-shadow:0 4px 18px #13243d26;z-index:20}
+ [hidden]{display:none!important}
+
+@media(min-width:1450px){.item{padding-block:13px}
+.scroller{padding-inline:16px}
+.stage{margin:0 7px}
+.detail{padding:20px 25px}
+.board-head{padding:16px 22px 10px}
+}
+
+@media(max-width:1080px){.workspace{gap:14px;grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)}
+.nav{margin-left:2vw;gap:16px}
+.off{display:none}
+.wrap{width:96%}
+.metric{padding:0 17px}
+.legend{gap:12px}
+.detail-info{gap:8px}
+.detail-info .thumb{display:none}
+.head>.row{gap:9px}
+.item{gap:9px}
+.titlebar{gap:14px}
+.detail{padding:15px}
+.item .pill{padding:3px 6px}
+}
+
+@media(max-width:840px){.head{height:auto;flex-wrap:wrap;padding-top:12px;gap:6px}
+.nav{height:44px;width:100%;margin:0;order:3;justify-content:space-around;gap:0}
+.nav button{font-size:13px}
+.wrap{width:94%}
+.workspace{display:flex;flex-direction:column}
+.titlebar{flex-wrap:wrap;gap:15px;padding:18px 0}
+.left{height:auto;grid-template-rows:clamp(360px,73vw,515px) auto;gap:12px}
+.changes{height:auto}
+.scroller{overflow:visible}
+.titlebox p{margin-top:5px;font-size:12px}
+.metric:first-child{padding-left:0}
+.metric{flex:1;padding:0 4vw}
+.metrics{width:100%}
+.metric b{font-size:21px}
+h1{font-size:21px}
+.pagefoot{flex-wrap:wrap;gap:4px}
+.alt{padding:14px}
+.detail-info strong{font-size:14px}
+.primary{padding:9px 12px;font-size:13px}
+.brand{font-size:19px}
+.brand svg{width:30px;height:30px}
+.board-head{padding:10px 12px}
+.legend{padding:9px 12px;font-size:11px;gap:10px}
+.scale{font-size:11px}
+.floating{right:7px;bottom:4px}
+.floating button{height:29px;width:28px}
+.layers button{padding:4px 8px}
+.board-tools{gap:4px}
+.detail{max-height:none}
+.card{border-radius:12px}
+}
+
+@media(max-width:440px){.metric>div{font-size:11px}
+.metric{padding:0 3.4vw}
+.brand{gap:5px}
+.head>.row{gap:3px}
+.nav button{gap:5px}
+.nav svg{width:16px}
+.legend{gap:8px}
+.titlebar{gap:13px}
+.detail-info strong{font-size:13px}
+.changes-title{padding:13px 15px}
+.item{gap:8px;padding-inline:6px}
+.pagefoot .mono{display:none}
+.scale{display:none}
+.board-head h2{font-size:14px}
+.layers button{font-size:11px}
+.primary{gap:5px}
+}
+
+#intent{padding:10px 12px 10px 17px;margin-bottom:16px;display:flex;align-items:center;gap:13px;border:1px solid #d3e0fa;box-shadow:0 2px 8px #254a9506}
+#intent label{gap:7px;color:#315cd3;font-weight:600;white-space:nowrap}
+#request{min-width:0;flex:1;border:0;padding:8px 10px;border-left:1px solid var(--edge)}
+#intent .primary{padding:8px 15px}
+#examples{gap:6px}
+#examples button{font-size:12px;border-radius:6px;padding:6px 10px;color:#536b92;background:#f1f5fb}
+#examples button:hover{background:#e4ecff;color:var(--blue)}
+.proofHead,.proofBoard,.proofTable,.proofList{padding:19px 22px}
+.proofHead .between,.proofBoard .between{flex-wrap:wrap}
+.proofStats{display:flex;gap:12px 36px;flex-wrap:wrap;margin:12px 0;color:#53677e}
+.proofStats b{color:var(--ink);margin-left:4px}
+.proofGrid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;margin:16px 0}
+.proofBoard{background:radial-gradient(ellipse at center,#1c3a55,#101d30);color:white}
+.pads{height:275px;width:100%;margin:10px auto 5px}
+.proofBoard .legend{padding:5px 0 0;justify-content:center}
+.proofList{display:flex;flex-direction:column;max-height:400px}
+.proofList>div{overflow:auto;margin-top:12px}
+.revision{display:grid;width:100%;text-align:left;grid-template-columns:42px minmax(0,1fr) 19px minmax(0,1fr);padding:9px;border-bottom:1px solid var(--edge);font-size:13px;overflow-wrap:anywhere}
+.revision small{display:block}.revision .ico{color:#8697ac;width:15px}.revision.current{background:#edf3ff;border-radius:8px;color:#2a54c4}
+.proofTable .sub{margin-top:14px}
+#history{padding-bottom:8px}
+@media(max-width:1100px){#examples{display:none}.nav{margin-left:1.5vw;gap:14px}.off{display:none}.nav button{gap:5px}}
+@media(max-width:950px){.nav .ico{display:none}.proofGrid{grid-template-columns:1fr}.nav{gap:9px}}
+@media(max-width:650px){#intent{gap:6px;padding:8px}#intent label{display:none}#request{font-size:13px;border:none}.proofHead,.proofBoard,.proofList,.proofTable{padding:14px}.nav button{font-size:12px}.proofStats{gap:10px 20px}.pads{height:215px}}
+</style></head>
+<body>
+<header class="bar"><div class="wrap head"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#2e5fe3"/><path d="m6 13 12-6 12 6-12 6z" fill="white"/><path d="m7 18 11 5.5L29 18m-22 5 11 5.5L29 23" stroke="#caedff" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="m13 12.8 4 2 5-2.5" fill="none" stroke="#2e5fe3" stroke-width="1.8" stroke-linecap="round"/></svg>寸金</div>
+<nav class="nav" id="nav"><button data-tab="home" class="on"><i data-i="grid"></i>改版工作台</button><button data-tab="bom"><i data-i="table"></i>物料对比</button><button data-tab="checks"><i data-i="shield"></i>电气核验</button><button id="historyTab" data-tab="history" hidden><i data-i="layers"></i>改版对比</button></nav>
+<div class="row"><span class="row off">本地离线</span><button class="icon" id="help" title="使用帮助" aria-label="使用帮助"><i data-i="help"></i></button><button class="primary" id="save"><i data-i="download"></i>导出选择单</button></div></div></header>
+<main class="wrap"><div class="between titlebar"><div class="titlebox"><div class="row"><h1 id="name"></h1><span class="badge" id="rev" hidden>Rev.B</span></div><p id="meta"></p></div>
+<div class="metrics" id="metrics"><div class="metric money" id="feeBlock"><div>预计节省换料费 <button aria-label="查看费用计算" title="查看费用计算"><i data-i="info"></i></button></div><b id="fee"></b></div><div class="metric"><div>已选器件</div><b id="selected"></b></div><div class="metric"><div>待人工复核</div><b id="pending"></b></div></div></div>
+<form class="card" id="intent"><label class="row" for="request"><i data-i="grid"></i>本地选料</label><input autocomplete="off" aria-label="输入改版需求" id="request" maxlength="240" required placeholder="输入需求，如 只换基础库，保留 C1"><div class="row" id="examples"><button type="button">只换基础库</button><button type="button">只换电源芯片</button><button type="button">降本并平替芯片</button></div><button class="primary" type="submit">预览方案<i data-i="right"></i></button></form>
+<div class="workspace" id="home"><div class="left"><section class="board card" id="board">
+<div class="between board-head"><h2 class="row"><i data-i="layers"></i>PCB 预览</h2><div class="board-tools"><div class="layers" id="layers"><button data-layer="all" class="on">双面走线</button><button data-layer="1">顶层</button><button data-layer="2">底层</button></div><button id="expand" class="icon" title="放大画布" aria-label="放大画布"><i data-i="expand"></i></button></div></div>
+<div class="stage" id="stage"><svg id="art" role="group" aria-label="工程顶视图，可拖动或缩放"></svg><div class="floating"><button id="zin" title="放大" aria-label="放大"><i data-i="plus"></i></button><button id="zout" title="缩小" aria-label="缩小"><i data-i="minus"></i></button><button id="fit" title="适应窗口" aria-label="适应窗口"><i data-i="fit"></i></button></div></div>
+<div class="legend" id="legend"><span><i style="background:#71adff"></i>芯片联动</span><span><i style="background:#40e8bc"></i>基础库替换</span><span><i style="background:#ffb958"></i>待复核</span><span class="scale" id="scale">100%</span></div></section>
+<section class="card detail" id="detail"></section></div>
+<aside class="card changes"><div class="between changes-title"><h2 class="row">改版清单 <span class="count" id="count"></span></h2><div class="row"><button class="text-btn" id="reset"><i data-i="reset"></i>重置</button><button class="icon" title="查找器件" aria-label="查找器件" id="searchBtn"><i data-i="search"></i></button></div></div>
+<div class="searchbox" id="searchbox" hidden><i data-i="search"></i><input type="search" id="search" aria-label="搜索位号或料号" placeholder="全板搜索位号或料号"><button class="icon" id="closeSearch" aria-label="关闭查找"><i data-i="x"></i></button></div><div class="tabs" id="filters"></div><div class="scroller" id="list"></div><div class="between foot"><span class="row"><i data-i="box"></i>扩展料号净减少 <strong id="net"></strong> 种</span><button class="text-btn" id="breakdown">费用明细<i data-i="right"></i></button></div></aside></div>
+<section id="history" hidden></section><section id="bom" class="card alt" hidden></section><section id="checks" class="card alt" hidden></section>
+<footer class="pagefoot"><span class="row"><i data-i="lock"></i>离线审阅 · 勾选和导出均不会修改工程</span><span class="mono" id="hash"></span></footer></main>
+<dialog id="dialog"><header class="between"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="关闭"><i data-i="x"></i></button></header><article id="modalBody"></article><footer id="modalFoot"></footer></dialog><div id="toast" role="status" hidden></div>
+<script id="payload" type="application/json">@@WORKBENCH@@</script>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('payload').textContent), layout=data.layout;
+// Inline icons keep the page independent of network and fonts.
+const paths={grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',table:'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10',shield:'M12 2 3.5 5.5v6Q4 19 12 22q8-3 8.5-10.5v-6zM8 12l3 3 5-6',help:'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20M9 9a3 3 0 1 1 4 2.8Q12 12 12 14M12 17h.01',download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',info:'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20M12 11v5M12 7.5h.01',layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',plus:'M5 12h14M12 5v14',minus:'M5 12h14',fit:'M4 12h3m10 0h3M12 4v3m0 10v3M12 19a7 7 0 1 0 0-14 7 7 0 1 0 0 14M12 12h.01',reset:'M4 5v6h6M4 11a8 8 0 1 1 1.5 6',search:'M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14M15 15l6 6',x:'M6 6l12 12M6 18 18 6',right:'M9 6l6 6-6 6',arrow:'M3 12h17m-6-6 6 6-6 6',box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',tick:'M4 12l5 5L20 6',chip:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',alert:'M12 3 2 20h20zM12 9v4m0 3h.01',link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2'};
+const icon=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`;
+document.querySelectorAll('[data-i]').forEach(n=>n.outerHTML=icon(n.dataset.i));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pill=(t,c='')=>`<span class="pill ${c}">${esc(t)}</span>`;
+const groups=data.groups,actions=groups.flatMap(g=>g.actions),byRef=new Map(),byGroup=new Map();
+groups.forEach(g=>g.actions.forEach(a=>{byRef.set(a.designator,a);byGroup.set(a.designator,g)}));
+const chip=g=>g.kind==='chip_swap_bundle', needs=g=>g.actions.some(a=>a.review_required), blocked=g=>g.power_compatibility?.status==='BLOCK';
+const defaults=()=>new Set(groups.filter(g=>!needs(g)&&!blocked(g)));
+let chosen=defaults(), focus=actions[0]?.designator||data.bom[0]?.[0][2], filter='all', page='home', layer='all';
+const chosenActions=()=>[...chosen].flatMap(g=>g.actions), pending=()=>actions.filter(a=>a.review_required&&!chosen.has(byGroup.get(a.designator)));
+const revB=data.name==='case9_revb_4layer_stm32_dual_bus_node';
+$('name').textContent=revB?'STM32 双总线控制板':data.name==='case7_routed_dcdc_chip_swap'?'DC-DC 降压电源板':data.name;
+$('rev').hidden=!revB;document.title=$('name').textContent+' · 寸金';
+$('hash').textContent='PLAN  /  '+data.plan.slice(0,12).toUpperCase();$('count').textContent=actions.length;
+
+// An extended part is eliminated only after its last instance disappears.
+function totals(scope=chosen){
+ const active=[...scope].flatMap(g=>g.actions), index=new Map(active.map(a=>[JSON.stringify([a.schematic_name,a.page_name,a.designator]),a]));
+ const before=new Set(),after=new Set();
+ for(const [k,[sku,cls]] of data.bom){const a=index.get(JSON.stringify(k));
+  if(sku&&cls==='Extended Part')before.add(sku);
+  if(a?a.target_part_class==='Extended Part':sku&&cls==='Extended Part')after.add(a?a.target_lcsc_id:sku);
+ }
+ const gone=[...before].filter(i=>!after.has(i)).sort(),added=[...after].filter(i=>!before.has(i)).sort(),net=gone.length-added.length;
+ return {selected_components:active.length,replaced_component_instances:active.filter(a=>a.old_part_class==='Extended Part'&&a.target_part_class==='Basic Part').length,eliminated_extended_sku_types:gone.length,introduced_extended_sku_types:added.length,net_eliminated_extended_sku_types:net,estimated_saved_feeder_fee_cny:net*data.fee,eliminated_skus:gone,introduced_skus:added};
+}
+const art=$('art'); let zoom=1,dx=0,dy=0,base,drag=null;
+
+// Draw original saved coordinates in mil. Flip Y once for SVG.
+function draw(target=art,versionParts=null){
+ if(!layout){$('legend').hidden=true;$('expand').hidden=true;$('meta').textContent=`${data.bom.length} 条 BOM 记录 · ${groups.length} 个审批组`; $('stage').innerHTML='<p class="empty">未附可用的单板顶视几何，请通过清单审阅。</p>';$('layers').hidden=true;return}
+ const {traces,vias,outline,labels}=versionParts||layout, parts=(versionParts||layout).parts;
+ const xs=outline.filter((_,i)=>i%2===0),ys=outline.filter((_,i)=>i%2),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+ const mm=v=>Number((v*.0254).toFixed(1));if(target===art)$('meta').textContent=`${layout.layers} 层 PCB　·　${mm(w)} × ${mm(h)} mm　·　${parts.length} 个器件　·　${groups.length} 个审批组`;
+ const frame=[x-w*.064,-y-h*1.035,w*1.128,h*1.07];if(target===art)base=frame;const points=xs.map((a,i)=>`${a},${-ys[i]}`).join(' ');
+ let content=`<defs><linearGradient id="mask" x2=".6" y2="1"><stop stop-color="#127465"/><stop offset=".52" stop-color="#095348"/><stop offset="1" stop-color="#063e3c"/></linearGradient><linearGradient id="gold" x2=".2" y2="1"><stop stop-color="#fff1b2"/><stop offset=".5" stop-color="#e3b463"/><stop offset="1" stop-color="#bc8037"/></linearGradient><linearGradient id="body" x2=".7" y2="1"><stop stop-color="#414952"/><stop offset="1" stop-color="#161f2b"/></linearGradient><clipPath id="cut"><polygon points="${points}"/></clipPath></defs><g id="drawing"><polygon points="${points}" transform="translate(0 12)" fill="#051420" stroke="#020b1680" stroke-width="14"/><polygon points="${points}" fill="url(#mask)" stroke="#52bdaa" stroke-width="5"/><g clip-path="url(#cut)">`;
+ for(const side of [2,1]){
+  content+=`<g data-side="${side}" stroke-linecap="round" stroke="${side===1?'#2a8975':'#3c96b6'}">`;
+  for(const [s,a,b,c,d,t] of traces)if(s===side)content+=`<path d="M${a} ${-b}L${c} ${-d}" stroke-width="${t}"/>`;
+  content+='</g>';
+ }
+ content+=vias.map(([a,b,v,hole])=>`<circle cx="${a}" cy="${-b}" r="${v/2}" fill="#99cbb2"/><circle cx="${a}" cy="${-b}" r="${hole/2}" fill="#0a2026"/>`).join('')+'</g>';
+ content+='<g id="silk" fill="#d1f3db" font-family="Consolas,monospace" text-anchor="middle" dominant-baseline="central">'+labels.map(([a,b,t,r,size])=>`<text transform="translate(${a} ${-b}) rotate(${-r})" font-size="${size*.78}">${esc(t)}</text>`).join('')+'</g>';
+ for(const [ref,a,b,r,pads] of parts){
+  let sx=21,sy=21, metal='';
+  for(const [u,v,p,q,angle,type,hole] of pads){
+   const swap=angle%180!==0;sx=Math.max(sx,Math.abs(u)+(swap?q:p)/2);sy=Math.max(sy,Math.abs(v)+(swap?p:q)/2);
+   metal+=`<g transform="translate(${u} ${-v}) rotate(${-angle})"><rect x="${-p/2}" y="${-q/2}" width="${p}" height="${q}" rx="${type==='RECT'?2:Math.min(p,q)/2}" fill="url(#gold)"/>${hole?`<circle r="${hole/2}" fill="#0b202b"/>`:''}</g>`;
+  }
+  const ic=ref.startsWith('U'), through=pads.some(p=>p[6]);
+  const bw=sx*(pads.length>12?.68:ic?.65:sx>sy?.53:.87),bh=sy*(pads.length>12?.68:ic?.65:sy>sx?.53:.87);
+  const body=through||!pads.length?'':`<rect x="${-bw}" y="${-bh}" width="${bw*2}" height="${bh*2}" rx="5" fill="${ref.startsWith('C')?'#b99c76':'url(#body)'}" stroke="#142e30" stroke-width="3"/>`+(ic?`<circle cx="${-bw*.7}" cy="${-bh*.7}" r="${Math.min(9,bw*.11)}" fill="#adbac4"/>`:'')+(pads.length>=32?`<text text-anchor="middle" dominant-baseline="middle" fill="#c6d2d6" font-size="42" font-family="Consolas,monospace" transform="rotate(${r})">${esc(ref)}</text>`:'');
+  content+=`<g data-ref="${esc(ref)}" transform="translate(${a} ${-b})"><title>${esc(ref)}</title><g transform="rotate(${-r})"><rect fill="transparent" x="${-sx-5}" y="${-sy-5}" width="${2*sx+10}" height="${2*sy+10}" rx="9" stroke="#b8ead6" stroke-opacity=".55" stroke-width="2.4"/>${metal}<g class="package">${body}</g></g></g>`;
+ }
+ if(target!==art){
+  const highlights=parts.filter(([ref])=>historyRefs.has(ref)).map(([ref,x,y])=>{
+   const active=ref===historyFocus, color=active?'#ffdd83':phase==='before'?'#ffc56c':'#54f3c1';
+   return `<g data-rev="${esc(ref)}" style="cursor:pointer"><title>${esc(ref)}</title><circle cx="${x}" cy="${-y}" r="${ref.startsWith('U')?106:55}" fill="${color}" fill-opacity=".18" stroke="${color}" stroke-width="${active?15:7}"/></g>`;
+  }).join('');
+  target.innerHTML=(content+highlights+'</g>').replace(/id="(mask|gold|body|cut|drawing|silk)"/g,'id="proof-$1"').replace(/url\(#[a-z]+\)/g,v=>v.replace('#','#proof-'));
+  target.setAttribute('viewBox',frame.join(' '));return;
+ }
+ art.innerHTML=content+'<g id="pins"></g></g>';view();
+}
+function view(){if(!layout)return;const [x,y,w,h]=base;art.setAttribute('viewBox',`${x+dx+w*(1-1/zoom)/2} ${y+dy+h*(1-1/zoom)/2} ${w/zoom} ${h/zoom}`);$('scale').textContent=`${Math.round(zoom*100)}%`}
+function magnify(f){zoom=Math.max(.75,Math.min(8,zoom*f));view();markers()}
+$('zin').onclick=()=>magnify(1.25);$('zout').onclick=()=>magnify(.8);$('fit').onclick=()=>{zoom=1;dx=dy=0;view();markers()};
+function expand(){const full=$('board').classList.toggle('expanded');$('expand').innerHTML=icon(full?'x':'expand');$('expand').title=full?'退出放大':'放大画布';$('expand').ariaLabel=$('expand').title}
+$('expand').onclick=expand;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open&&$('board').classList.contains('expanded'))expand()});
+art.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)return;e.preventDefault();magnify(e.deltaY<0?1.15:1/1.15)},{passive:false});
+art.onpointerdown=e=>{if(e.button!==0)return;art.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,dx,dy,ref:e.target.closest('[data-ref]')?.dataset.ref}};
+art.onpointermove=e=>{if(!drag)return;let k=art.getScreenCTM().a;dx=drag.dx-(e.clientX-drag.x)/k;dy=drag.dy-(e.clientY-drag.y)/k;view()};
+art.onpointercancel=()=>drag=null;
+art.onpointerup=e=>{if(drag?.ref&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)locate(drag.ref,true);drag=null};
+
+// Position labels away from nearby candidates, preserving exact anchor locations.
+function markers(){if(!layout)return;
+ const [x,y,w,h]=base, positions=new Map(layout.parts.map(p=>[p[0],[p[1],-p[2]]]));
+ const refs=[...byRef.keys()].filter(r=>r!==focus).concat(focus);let html='';const occupied=[];
+ for(const ref of refs){if(!positions.has(ref))continue;
+  const [a,b]=positions.get(ref),g=byGroup.get(ref),active=ref===focus,selected=chosen.has(g),linked=g&&chip(g),wait=g&&needs(g)&&!selected;
+  const color=wait?'#ffc060':linked?'#7dbaff':selected?'#51f2c8':'#bed1de';
+  const extent=ref.startsWith('U')?94:49;
+  const font=Math.max(w/44,42)/Math.sqrt(zoom),width=font*(ref.length*.63+.73),height=font*1.26;
+  const opts=[[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1],[-1,-1.8],[1,1.8],[-1.6,0],[1.6,0],[0,-2.5],[0,2.5],[-1.5,1.5]];
+  const scores=opts.map(([i,j])=>{let cx=a+i*(width*.53+extent),cy=b+j*(height*.65+extent);let penalty=occupied.filter(([u,v,q])=>Math.abs(cx-u)<(q+width)/2+12&&Math.abs(cy-v)<height+12).length*100;
+   for(const [name,[px,py]] of positions)if(name!==ref&&Math.abs(px-cx)<width/2+35&&Math.abs(py-cy)<height/2+38)penalty+=byRef.has(name)?25:1;
+   if(cx<x+width/2||cx>x+w-width/2||cy<y+height/2||cy>y+h-height/2)penalty+=150;return [penalty,cx,cy]});
+  const [,cx,cy]=scores.sort((p,q)=>p[0]-q[0])[0];occupied.push([cx,cy,width]);
+  html+=`<g data-ref="${esc(ref)}"><title>${esc(ref)}</title><circle cx="${a}" cy="${b}" r="${extent+8}" stroke="${color}" stroke-width="${active?12:6}" fill="${color}" fill-opacity=".16" ${!selected&&!wait?'stroke-dasharray="13 9"':''}/>${active?`<circle cx="${a}" cy="${b}" r="${extent+30}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="21 11"/>`:''}<path d="M${a} ${b}L${cx} ${cy}" stroke="${color}" stroke-width="5"/><circle cx="${a}" cy="${b}" r="13" fill="${color}" stroke="#13293a" stroke-width="4"/><rect x="${cx-width/2}" y="${cy-height/2}" width="${width}" height="${height}" rx="${height*.2}" fill="${active?'#fff':color}" stroke="${active?'#3b81ff':'#113349'}" stroke-width="${active?7:3}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="#081f31" font-family="Consolas, monospace" font-size="${font*.9}" font-weight="bold">${esc(ref)}</text></g>`;
+ }
+ $('pins').innerHTML=html;
+}
+$('layers').onclick=e=>{const b=e.target.closest('button');if(!b||!layout)return;layer=b.dataset.layer;document.querySelectorAll('[data-layer]').forEach(n=>n.classList.toggle('on',n===b));switchLayer()};
+function switchLayer(){if(!layout)return;art.querySelectorAll('[data-side]').forEach(n=>{n.style.opacity=layer==='all'?(n.dataset.side==='2'?.52:1):n.dataset.side===layer?1:0});document.querySelectorAll('#drawing>g[data-ref],#silk').forEach(n=>n.style.opacity=layer==='2'?.18:1)}
+function modal(title,body,ok,fn){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalFoot').innerHTML=ok?`<button class="secondary" id="cancel">取消</button><button class="primary" id="ok">${esc(ok)}</button>`:'<button class="primary" id="cancel">知道了</button>';$('cancel').onclick=()=>$('dialog').close();if(ok)$('ok').onclick=fn;$('dialog').showModal()}
+$('close').onclick=()=>$('dialog').close();let timer;function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
+function fees(){const t=totals(),gone=t.eliminated_skus,added=t.introduced_skus;
+ const retained=[...new Set(chosenActions().filter(a=>a.old_part_class==='Extended Part'&&!gone.includes(a.old_supplier_part)).map(a=>a.old_supplier_part))];
+ modal('换料费明细',`<p>按整板扩展库料号去重。只有该料号的最后一处也被替换，才计算节省。</p><div class="checkrow">${pill('消除 '+gone.length+' 种','green')}<div>${esc(gone.join('、')||'—')}</div></div><div class="checkrow">${pill('新增 '+added.length+' 种','blue')}<div>${esc(added.join('、')||'—')}</div></div>${retained.length?`<div class="checkrow">${pill('仍在使用','amber')}<div>${esc(retained.join('、'))}</div></div>`:''}<h3 class="subhead">(${gone.length} − ${added.length}) × ¥${data.fee} = ¥${t.estimated_saved_feeder_fee_cny}</h3><small>单次 SMT 换料费估算，不含元件单价、贴片费和其他费用，以实际订单为准。</small>`)}
+$('feeBlock').onclick=fees;$('breakdown').onclick=fees;
+$('help').onclick=()=>modal('工作台使用说明',`<p>本地选料只筛选已冻结候选，不调用模型。试试“只换 U1、C1”“只换基础库，保留 C1”“降本并平替芯片，保留敏感件”。保留条件仅用于这次筛选，后续手动修改仍以导出清单为准。板图采用源工程坐标，器件外观为示意。顶层和底层按钮筛选走线，始终按顶视方向查看，不含覆铜或内层细节。</p><p>点板上位号或清单行查看原因，点方框选组。在「全部」中搜索位号或料号也可定位保留原件。默认选择无逐项确认要求的可选组，电源组仍须阅读电气核验。敏感件须逐项确认，刷新后恢复默认。</p><p>导出的 selection.json 仅适用于当前审批单。连接本机助手时，可点「执行到新副本」并确认。离线快照只导出选择单，须在工程副本上用 CLI 执行。分发前注意页面内含设计和物料数据。</p><h3 class="subhead">原始任务</h3><p>${esc(data.query||'本地规则规划')}</p><small class="mono">${esc(data.plan)}</small>`);
+const value=(a,to)=>[(to?a.target_value:a.old_value)||(to?a.new_device_name:a.old_supplier_part),to?a.target_voltage:a.old_voltage].filter(Boolean).join(' · ');
+function groupStatus(g){return blocked(g)?pill('已拦截','amber'):needs(g)?chosen.has(g)?pill('已复核','green'):pill('待复核','amber'):chip(g)?pill('芯片联动','blue'):pill('基础库','green')}
+function box(g){return `<button class="box" role="checkbox" aria-label="选择 ${esc(g.actions.map(a=>a.designator).join('、'))}" aria-checked="${chosen.has(g)}" data-toggle="${groups.indexOf(g)}" ${blocked(g)?'disabled':''}>${chosen.has(g)?icon('tick'):''}</button>`}
+
+// Only whole groups are selectable. Never synthesize a review acknowledgement.
+function toggle(g){
+ if(blocked(g))return;
+ if(chosen.has(g)){chosen.delete(g);render();return}
+ if(!needs(g)){chosen.add(g);render();return}
+ const required=g.actions.filter(a=>a.review_required);
+ modal('人工复核 · '+required.map(a=>a.designator).join('、'),required.map(a=>`<h3>${esc(a.designator)}　${esc(value(a,false))} → ${esc(value(a,true))}</h3><p class="mono">${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(Object.values(a.pin_nets).join(' / '))}</p><div class="warning">${esc(a.review_evidence.review_conditions)}</div><label class="review-line"><input type="checkbox">我已核对 ${esc(a.designator)} 的器件参数与使用条件，确认可替换。</label>`).join(''),'确认并选入',()=>{if($('ok').disabled)return;chosen.add(g);$('dialog').close();render()});
+ const checks=[...$('modalBody').querySelectorAll('input')];$('ok').disabled=true;checks.forEach(n=>n.onchange=()=>$('ok').disabled=!checks.every(c=>c.checked));
+}
+function renderList(){
+ const filterTabs=[['all','全部',actions.length],['selected','已选',chosenActions().length],['pending','待复核',pending().length]];
+ $('filters').innerHTML=filterTabs.map(([v,t,c])=>`<button class="${filter===v?'on':''}" data-filter="${v}">${t}<b>${c}</b></button>`).join('');
+ const q=$('search').value.trim().toLowerCase();
+ const matches=groups.filter(g=>(filter==='all'||(filter==='selected'?chosen.has(g):needs(g)&&!chosen.has(g)))&&g.actions.some(a=>[a.designator,a.old_supplier_part,a.target_lcsc_id,a.new_device_name,value(a,true),value(a,false)].join(' ').toLowerCase().includes(q)));
+ let list='';
+ for(const [name,symbol,arr] of [['芯片联动','chip',matches.filter(chip)],['基础库替换','layers',matches.filter(g=>!chip(g)&&!needs(g))],['人工复核','alert',matches.filter(g=>!chip(g)&&needs(g))]]){
+  if(!arr.length)continue;
+  list+=`<div class="section-title">${icon(symbol)}${name} · ${arr.reduce((n,g)=>n+g.actions.length,0)} 件${symbol==='layers'?`<button id="bundle">${arr.every(g=>chosen.has(g))?'取消全选':'全部选入'}</button>`:''}</div>`;
+  for(const g of arr){const a=g.actions[0];let current=byGroup.get(focus)===g;
+   list+=`<div class="item ${current?'active':''}" data-idx="${groups.indexOf(g)}">${box(g)}<button class="item-main" data-focus="${esc(a.designator)}"><span class="row"><b>${esc(a.designator)}</b>${chip(g)?'<span class="sub">'+(g.divider?'电源芯片':'芯片平替')+'</span>':`<span class="sub">${esc(value(a,false))}</span>`}</span><small>${esc(chip(g)?value(a,false):a.old_supplier_part)} ${icon('arrow')} ${esc(chip(g)?value(a,true):a.target_lcsc_id)}</small>${g.actions.length>1?`<span class="group-note">${icon('link')}联动 ${g.actions.slice(1).map(x=>`<span>${esc(x.designator)}</span>`).join('')}</span>`:''}</button>${groupStatus(g)}</div>`;
+  }
+ }
+ // Search retained BOM entries as read-only results, never as approval groups.
+ if(q&&filter==='all'){
+  const kept=data.bom.filter(([[,,ref],[sku]])=>!byRef.has(ref)&&[ref,sku].join(' ').toLowerCase().includes(q));
+  if(kept.length)list+=`<div class="section-title">${icon('lock')}保留原件 · ${kept.length} 件</div>`;
+  for(const [[,sheet,ref],[sku]] of kept){
+   list+=`<button class="item kept ${ref===focus?'active':''}" data-keep="${esc(ref)}"><b>${esc(ref)}</b><small>${esc(sku||'—')} · ${esc(sheet)}</small>${pill('只读')}</button>`;
+  }
+ }
+ $('list').innerHTML=list||'<p class="empty">没有符合条件的器件</p>';
+ if($('bundle'))$('bundle').onclick=()=>{const items=matches.filter(g=>!chip(g)&&!needs(g)&&!blocked(g));const all=items.every(g=>chosen.has(g));items.forEach(g=>all?chosen.delete(g):chosen.add(g));render()};
+}
+function locate(ref,fromBoard=false){focus=ref;if(page!=='home')show('home');
+ if(layout&&!fromBoard&&zoom>1){
+  const p=layout.parts.find(([name])=>name===ref);
+  if(p){dx=p[1]-base[0]-base[2]/2;dy=-p[2]-base[1]-base[3]/2;view()}
+ }
+ if(fromBoard){filter='all';$('search').value='';if($('board').classList.contains('expanded'))expand()}
+ render();const item=$('list').querySelector('.active');if(fromBoard&&item){$('list').scrollTop+=item.getBoundingClientRect().top-$('list').getBoundingClientRect().top-60}
+ if(matchMedia('(max-width:840px)').matches)$('detail').scrollIntoView({block:'nearest'});
+}
+$('list').onclick=e=>{const kept=e.target.closest('[data-keep]');if(kept)return locate(kept.dataset.keep);const item=e.target.closest('[data-idx]');if(!item)return;const g=groups[+item.dataset.idx];focus=g.actions[0].designator;if(e.target.closest('[data-toggle]'))toggle(g);else locate(focus)};
+$('filters').onclick=e=>{const t=e.target.closest('button');if(t){filter=t.dataset.filter;renderList();$('list').scrollTop=0}};
+$('searchBtn').onclick=()=>{if(!$('searchbox').hidden)return $('closeSearch').click();$('searchbox').hidden=false;$('search').focus()};
+$('closeSearch').onclick=()=>{$('searchbox').hidden=true;$('search').value='';renderList()};$('search').oninput=renderList;
+$('reset').onclick=()=>{$('request').value='';chosen=defaults();focus=actions[0]?.designator||data.bom[0]?.[0][2];filter='all';$('search').value='';$('searchbox').hidden=true;$('list').scrollTop=0;if(layout){$('fit').click();$('layers').firstElementChild.click()}render();toast('已恢复初始选择，人工确认已清除')};
+function componentArt(isChip){return `<div class="thumb"><svg viewBox="0 0 56 44" width="49" height="42"><g transform="rotate(-22 28 22)">${isChip?Array.from({length:3},(_,i)=>`<rect x="${14+11*i}" y="4" width="6" height="36" rx="1.4" fill="#9faabe"/>`).join('')+'<rect x="9" y="10" width="38" height="24" rx="3" fill="#152138"/><rect x="10" y="11" width="36" height="20" rx="2" fill="#364459"/><circle cx="15" cy="16" r="1.8" fill="#b8c7dd"/>':'<rect x="9" y="12" width="38" height="20" rx="3" fill="#adb9c8"/><rect x="16" y="12" width="24" height="20" fill="#ad8562"/>'}</g></svg></div>`}
+function detail(){const a=byRef.get(focus),g=byGroup.get(focus),d=g?.divider;
+ if(!a){
+  const rec=data.bom.find(([k])=>k[2]===focus),risk=data.risks.find(r=>r.designator===focus),sense=data.sensitive[focus];
+  const prefix=`${rec?.[0][1]} / ${focus} · `;
+  const note=data.retained.find(row=>row.startsWith(prefix))?.slice(prefix.length);
+  const nets=Object.values(sense?.pin_nets||{}).join(' / ');
+  $('detail').innerHTML=`<div class="row"><h2>${esc(focus||'无改版候选')}</h2>${pill('保留原件')}</div><div class="detail-info">${esc(rec?.[1][0]||'—')}　${esc(rec?.[0][1])}　${esc(nets)}</div><p class="detail-note">${esc([risk?.message,note,sense?.review_conditions].filter(Boolean).join(' · ')||'未列入本次审批单的替换范围。')}</p>`;return}
+ const ratio=g.power_compatibility?.checks?.switching_freq_and_inductor_ripple?.ratio;
+ const ripple=Number.isFinite(ratio)?`<span class="pill amber">电感纹波估算 ${ratio.toFixed(2)}× · 待实测</span>`:'';
+ const peers=g.actions.filter(x=>x!==a).map(x=>`<button class="jump" data-to="${esc(x.designator)}">${esc(x.designator)} ${esc(x.target_value)}</button>`).join('、');
+ $('detail').innerHTML=`<div class="between"><h2 class="row">${esc(focus)} ${groupStatus(g)}</h2><button class="text-btn" id="why">${chip(g)?'电气核验':'替换依据'}${icon('right')}</button></div><div class="detail-info">${componentArt(chip(g)&&a===g.actions[0])}<div><strong>${esc(value(a,false))}</strong><small>${esc(a.old_supplier_part)}</small></div>${icon('arrow')}<div><strong style="color:var(--blue)">${esc(value(a,true))}</strong><small>${esc(a.target_lcsc_id)}</small></div></div><div class="detail-note">${d?`联动 ${peers}　<span>名义输出 <b>${Number(d.actual_vout_v).toFixed(3)} V</b> · 误差 ${Number(d.error_pct).toFixed(2)}%</span>　${ripple}`:esc(a.review_required?a.review_evidence.review_conditions:a.reason)}</div>`;
+ $('why').onclick=()=>chip(g)?show('checks'):modal(focus+' · 替换依据',`<p>${esc(a.reason)}</p><p>原理图页　${esc(a.page_name)}</p><p>连接网络　${esc(Object.values(a.pin_nets).join(' / '))}</p>${a.review_required?`<div class="warning">${esc(a.review_evidence.review_conditions)}</div>`:''}`);
+ $('detail').querySelectorAll('[data-to]').forEach(n=>n.onclick=()=>locate(n.dataset.to));
+}
+function bom(){const active=chosenActions();$('bom').innerHTML=`<div class="between"><h2>物料对比　${pill('已选 '+active.length+' 件','blue')}</h2><button class="text-btn" id="fees">查看费用明细 ${icon('right')}</button></div><div class="tablewrap"><table><thead><tr><th>选择</th><th>位号</th><th>原器件</th><th>候选器件</th><th>原理图页</th><th>状态</th></tr></thead><tbody>${actions.map(a=>{let g=byGroup.get(a.designator);return `<tr><td>${box(g)}</td><td><button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button></td><td>${esc(value(a,false))}<small>${esc(a.old_supplier_part)}</small></td><td>${esc(value(a,true))}<small>${esc(a.target_lcsc_id)}</small></td><td>${esc(a.page_name)}</td><td>${groupStatus(g)}</td></tr>`}).join('')}</tbody></table></div><p class="subhead sub">同一芯片组的器件同步选取。清单仅包含冻结候选，最终采购差异以执行回执为准。</p>`;$('fees').onclick=fees}
+$('bom').onclick=e=>{const t=e.target.closest('[data-toggle]'),link=e.target.closest('[data-to]');if(t)toggle(groups[+t.dataset.toggle]);if(link)locate(link.dataset.to,true)};
+function checks(){let html='<div class="between"><h2>电气核验</h2>'+pill('规划阶段 · 未写入','blue')+'</div>';
+ for(const g of groups.filter(chip)){html+=`<h3 class="subhead">${esc(g.actions[0].designator)} · ${esc(g.actions[0].target_value)}　${pill(chosen.has(g)?'已选入':'未选入')}</h3>`;
+ for(const row of g.power_compatibility?.summary||[]){const [,tag,t]=row.match(/^\S+ (\w+) · (.*)$/)||['','',row];html+=`<div class="checkrow">${tag==='PASS'?pill('通过','green'):pill(tag==='BLOCK'?'拦截':'需核验','amber')}<div>${esc(t)}</div></div>`}}
+ html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
+ if(!actions.some(a=>a.review_required))html+='<span class="sub">无逐项复核要求</span>';
+ html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.code)} · ${esc(r.recommendation)}</small></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
+}
+$('checks').onclick=e=>{const b=e.target.closest('[data-to]');if(b)locate(b.dataset.to,true)};
+function show(name){page=name;
+ $('intent').hidden=page!=='home';$('save').hidden=page==='history';$('metrics').hidden=page==='history';
+ for(const b of $('nav').children){b.classList.toggle('on',b.dataset.tab===name);$(b.dataset.tab).hidden=b.dataset.tab!==name}render()}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.tab)};
+function render(){
+ const t=totals();$('fee').textContent='¥'+t.estimated_saved_feeder_fee_cny;$('selected').innerHTML=`${t.selected_components} <small>/ ${actions.length}</small>`;$('pending').innerHTML=`${pending().length} <small>件</small>`;$('net').textContent=t.net_eliminated_extended_sku_types;$('save').disabled=!chosen.size;
+ if(page==='home'){markers();detail();renderList()}if(page==='bom')bom();if(page==='checks')checks();if(page==='history')historyView()}
+// Hash the same canonical bytes as review.make_selection, including the Python float fee.
+async function selection(){const t=totals(),refs=chosenActions().filter(a=>a.review_required).map(a=>a.designator.toUpperCase()).sort();
+ const ack='{'+refs.map(r=>JSON.stringify(r)+':'+data.acks[r]).join(',')+'}';
+ const diff='{'+Object.keys(t).sort().map(k=>JSON.stringify(k)+':'+(k==='estimated_saved_feeder_fee_cny'&&Number.isInteger(t[k])?t[k].toFixed(1):JSON.stringify(t[k]))).join(',')+'}';
+ const ids=JSON.stringify([...chosen].map(g=>g.group_id).sort());
+ const raw=`{"acknowledged_reviews":${ack},"estimated_bom_diff":${diff},"plan_sha256":${JSON.stringify(data.plan)},"project_sha256":${JSON.stringify(data.project)},"schema_version":"1.0","selected_group_ids":${ids},"selected_skus":[]}`;
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));const seal=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+ return raw.slice(0,-1)+',"selection_sha256":"'+seal+'"}\n';
+}
+$('save').onclick=()=>{const t=totals();modal('导出选择单',`<p>已选 ${chosen.size} 组，共 <b>${t.selected_components} 件</b>，预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b>。</p><p>${esc(chosenActions().map(a=>a.designator).join('、'))}</p>${[...chosen].some(chip)?'<div class="warning">请阅读电气核验中的待验证条件。输出、纹波及稳定性仍需实测。</div>':''}<p>下载 selection.json 后需配合原审批单使用。本次操作只生成文件。</p>`,'下载 JSON',async()=>{try{const content=await selection(),url=URL.createObjectURL(new Blob([content],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='selection.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('dialog').close();toast('已请求下载 selection.json')}catch(e){$('modalBody').textContent='生成失败，请在支持本地 Web Crypto 的浏览器中打开工作台。'}})};
+// Recognize whole clauses only. Unrecognized text must never broaden a proposal.
+function proposal(raw){
+ const text=raw.normalize('NFKC').trim().replace(/[。.!！]$/,'').trim().toUpperCase();
+ const chunks=text.split(/[,;。]/).map(s=>s.trim());
+ const goal=chunks.shift().replace(/^(?:请)?(?:帮我)?\s*/,'');
+ const known=new Set(data.bom.map(([k])=>k[2]));
+ if(known.size!==data.bom.length)throw Error('多个页面存在重复位号，请通过审批单逐项核对。');
+ const exclusions=new Set(), notes=[];
+ function refs(s){
+  const list=s.trim().split(/\s*(?:、|和|与|及|\s+)\s*/);
+  for(const r of list)if(!/^[A-Z]+\d+[A-Z]?$/.test(r)||!known.has(r))throw Error(`无法匹配「${r}」。请使用板上位号，多项用顿号分隔。`);
+  return list;
+ }
+ let pool, explicit=false;
+ const only=goal.match(/^只(?:替换|换|改|选)\s*(.+)$/);
+ const target=goal.match(/^((?:U|IC)\d+[A-Z]?)\s*(?:换成|替换为|平替为|改为)\s*([A-Z0-9_.-]+)$/);
+ if(/^(全板|整板)?(基础库)?降本$|^只换基础库$/.test(goal))pool=groups.filter(g=>!chip(g));
+ else if(/^(全板|整板)?降本(并|同时|和|\+)平替(电源)?芯片$|^联合改版$/.test(goal)){
+  if(!groups.some(chip)||groups.every(chip))throw Error('联合改版需要同时具备基础库和芯片候选。');
+  pool=groups;
+ }
+ else if(/^(只换|只平替|只改)(电源)?芯片$/.test(goal))pool=groups.filter(chip);
+ else if(target){
+  const [,ref,id]=target,a=byRef.get(ref);
+  if(!a||!chip(byGroup.get(ref))||a.role!=='regulator_chip_swap'||![a.target_lcsc_id,a.target_value].some(v=>v&&v.toUpperCase()===id))throw Error('目标与冻结的芯片候选不一致，请重新规划。');
+  pool=[byGroup.get(ref)];explicit=true;
+ }else if(only){
+  explicit=true; const wanted=refs(only[1]);
+  pool=[...new Set(wanted.map(ref=>{
+   const g=byGroup.get(ref);
+   if(!g)throw Error(`${ref} 没有可选的冻结候选。`);
+   const parent=g.actions.find(a=>a.role==='regulator_chip_swap')?.designator;
+   if(chip(g)&&!wanted.includes(parent))throw Error(`${ref} 属于 ${parent} 联动组，不能单独替换。`);
+   return g;
+  }))];
+ }else throw Error('未识别完整需求。试试“只换基础库”或“只换 U1、C1”。');
+ for(const chunk of chunks){
+  const m=chunk.match(/^(?:保留|保护|不动|不要动|不换|不要换)\s*(.+)$/);
+  if(!m)throw Error(`不支持「${chunk}」。请用逗号分隔保留条件。`);
+  const key=m[1].replace(/^敏感件$/,'有待人工复核的敏感件');
+  if(key==='精密采样电路')throw Error('无法界定完整采样电路，请指定要保留的位号，如“保留 R15、R16”。');
+  const protectedRefs=/^(?:电源)?芯片$/.test(key)?groups.filter(chip).flatMap(g=>g.actions.map(a=>a.designator)):
+    Object.hasOwn(data.protections,key)?data.protections[key]:refs(key);
+  if(!protectedRefs.length)throw Error(`没有可核对的${key}。`);
+  protectedRefs.forEach(r=>exclusions.add(r));
+  notes.push(`保留 ${protectedRefs.join('、')}${key==='精密电阻'?'（含精度未知的电阻）':''}`);
+ }
+ const next=new Set(),waiting=[];
+ for(const g of pool){
+  const names=g.actions.map(a=>a.designator);
+  if(names.some(r=>exclusions.has(r))){
+   if(explicit)throw Error(`${names.join('、')} 的选择和保留要求冲突。`);
+   if(chip(g))notes.push('保留条件涉及联动件，整组已排除');
+  }else if(blocked(g))throw Error(`${names.join('、')} 已被电气检查拦截。`);
+  else if(needs(g))waiting.push(...names);
+  else next.add(g);
+ }
+ if(waiting.length)notes.push(`需手动复核，未选入 ${waiting.join('、')}`);
+ if(!next.size)throw Error(notes.join('。')||'没有可自动选入的候选。');
+ if([...next].some(chip))notes.push('芯片联动件整组选入，仍须阅读电气核验');
+ return {next,notes};
+}
+function previewRequest(){
+ try{
+  const {next,notes}=proposal($('request').value),t=totals(next);
+  const names=[...next].flatMap(g=>g.actions.map(a=>a.designator));
+  modal('核对建议范围',`<p>将选择 <b>${names.length} 件</b>，预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b></p><p class="mono">${esc(names.join('、'))}</p>${notes.map(n=>`<p>${esc(n)}</p>`).join('')}<div class="warning">采用后会替换当前勾选并清除人工确认。保留条件只对本次建议生效。导出前请核对最终清单。</div>`,'采用此选择',()=>{
+   chosen=next;focus=names[0];filter='selected';$('search').value='';$('searchbox').hidden=true;
+   $('list').scrollTop=0;$('dialog').close();render();toast('已更新勾选，工程未写入');
+  });
+ }catch(error){modal('选择保持不变',`<p>${esc(error.message)}</p><p class="sub">只在本次冻结候选中筛选。新增目标或电气约束需要重新规划。</p>`)}
+}
+$('intent').onsubmit=e=>{e.preventDefault();previewRequest()};
+$('examples').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('request').value=b.textContent;previewRequest()};
+
+// The receipt has its own immutable view. Only the home screen edits selections.
+let phase='overlay', historyFocus=data.diff?.chips?.[0]?.ref||data.diff?.refs[0];
+const historyRefs=new Set(data.diff?.refs);
+$('historyTab').hidden=!data.diff;
+function padGraphic(c){
+ const all=c.pads.flatMap(p=>[p.before,p.after]);
+ const left=Math.min(...all.map(([x,,w])=>x-w/2))-11,top=Math.max(...all.map(([,y,,h])=>y+h/2))+11;
+ const width=Math.max(...all.map(([x,,w])=>x+w/2))-left+11,height=top-Math.min(...all.map(([,y,,h])=>y-h/2))+11;
+ const pads=c.pads.map(p=>{
+  const box=(coords,style)=>{const [x,y,w,h]=coords;return `<rect x="${x-w/2}" y="${-y-h/2}" width="${w}" height="${h}" rx="1" ${style}/>`};
+  const [x,y]=phase==='before'?p.before:p.after;
+  return `<g><title>${esc(p.pin)} · ${esc(p.net)}</title>${phase==='before'?'':box(p.after,'fill="#487cf1" stroke="#92c0fc"')}${phase==='after'?'':box(p.before,phase==='before'?'fill="#b48332" stroke="#ffdf93"':'fill="none" stroke="#ffcf77" stroke-dasharray="3 2"')}<text x="${x<left+width/2?x+31:x-31}" y="${-y+3.5}" fill="#f8fafc" font-size="10" text-anchor="middle">${esc(p.pin)}</text>${p.ends.map(([u,v])=>`<circle cx="${u}" cy="${-v}" r="3.3" fill="#52f7bf" stroke="#112a44"/>`).join('')}</g>`;
+ }).join('');
+ return `<svg class="pads" role="img" aria-label="${esc(c.ref)} 焊盘与原同网走线端点" viewBox="${left} ${-top} ${width} ${height}">${pads}</svg>`;
+}
+function historyView(){
+ const d=data.diff;if(!d)return;
+ const matching=chosenActions().length===historyRefs.size&&chosenActions().every(a=>historyRefs.has(a.designator));
+ const chipRef=d.contacts.some(p=>p.ref===historyFocus)?historyFocus:d.contacts[0]?.ref;
+ const c=d.chips?.find(x=>x.ref===chipRef);
+ const rotation=d.rotations.find(r=>r.ref===chipRef);
+ const rows=d.contacts.filter(p=>p.ref===chipRef).sort((a,b)=>Number(a.pin)-Number(b.pin));
+ const changes=d.refs.map(r=>{
+  const a=byRef.get(r);
+  return `<button class="revision ${r===historyFocus?'current':''}" data-rev="${esc(r)}"><b>${esc(r)}</b><span>${esc(value(a,false))}<small>${esc(a.old_supplier_part)}</small></span>${icon('arrow')}<span>${esc(value(a,true))}<small>${esc(a.target_lcsc_id)}</small></span></button>`;
+ }).join('');
+ const labels={sch_error_count:'ERC 错误',pcb_violation_count:'PCB 违规',pcb_ratline_count:'飞线'};
+ const gates=Object.entries(labels).map(([k,t])=>`<span>${t} <b>${d.gates[k].map(n=>n??'—').join(' → ')}</b></span>`).join('');
+ const angle=rotation?(rotation.after-rotation.before+540)%360-180:0;
+ const whole=layout&&d.afterLayout&&phase!=='overlay';
+ const padTitle=whole?(phase==='before'?'原版 PCB':'实改 PCB'):rotation?`${esc(rotation.ref)} · ${rotation.before}° → ${rotation.after}°　补偿 ${angle>0?'+':''}${angle}°`:esc(chipRef||'')+' 焊盘接触';
+ const table=rows.map(p=>`<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${Math.min(...p.endpoint_margins_mil).toFixed(2)}</td></tr>`).join('');
+ $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>历史实改 · ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择相同':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(d.count)} 个器件 · ${esc(d.nets)} 个焊盘网络</span>${gates}</div><p class="sub">保存重开记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　仅回看本次记录，不影响勾选和人工确认。</p></section>
+ <div class="proofGrid"><section class="card proofBoard"><div class="between"><h2>${padTitle}</h2><div class="layers">${!d.afterLayout?'':[['before','原版'],['overlay','叠图'],['after','改版']].map(([k,t])=>`<button data-phase="${k}" class="${phase===k?'on':''}">${t}</button>`).join('')}</div></div>
+ ${whole?`<svg id="proofPCB" class="pads" role="img" aria-label="${phase==='after'?'实改副本':'原版'} PCB"></svg>`:c?padGraphic(c):'<p class="empty">未附可复验的双版坐标，以下仅展示回执指标。</p>'}
+ ${whole?`<div class="legend">${phase==='after'?'改版 · 已保存副本':'原版 · 冻结工程'}　圈出历史改动位置，点叠图查看芯片焊盘</div>`:c?'<div class="legend"><span><i style="background:#ffcf77"></i>原焊盘</span><span><i style="background:#6c9bff"></i>改版焊盘</span><span><i style="background:#52f7bf"></i>原同网端点</span></div>':''}</section>
+ <section class="card proofList"><h2>实改物料　<small>原版 → 改版</small></h2><div>${changes}</div></section></div>
+ <section class="card proofTable"><h2>${esc(chipRef||'')} 重开后的逐脚接触记录</h2>${rows.length?`<div class="tablewrap"><table><thead><tr><th>引脚</th><th>网络</th><th>中心偏移 / mil</th><th>重叠率</th><th>最小端点余量 / mil</th></tr></thead><tbody>${table}</tbody></table></div>`:'<p class="sub">无芯片接触数据</p>'}<p class="sub">数据来自已保存的工程和回执。几何检查无法代替上电验证。</p></section>`;
+ if(whole)draw($('proofPCB'),phase==='after'?d.afterLayout:layout);
+}
+$('history').onclick=e=>{
+ const b=e.target.closest('button,[data-rev]');if(!b)return;
+ if(b.dataset.phase){phase=b.dataset.phase;historyView()}
+ if(b.dataset.rev){historyFocus=b.dataset.rev;historyView();const a=byRef.get(historyFocus);modal(historyFocus+' · 历史实改',`<p>${esc(value(a,false))} → ${esc(value(a,true))}</p><p>${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(a.reason)}</p><p class="sub">仅供回看。当前方案的勾选保持不变。</p>`)}
+};
+
+draw();switchLayer();if(data.diff)show('history');else render();
+})();
+</script></body></html>

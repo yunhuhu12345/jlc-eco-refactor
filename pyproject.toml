@@ -22,3 +22,6 @@ jlc-eco = "jlc_eco_refactor.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+jlc_eco_refactor = ["workbench.html"]

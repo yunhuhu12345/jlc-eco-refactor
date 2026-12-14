@@ -154,6 +154,26 @@ class Board:
             raise ValueError('MISSING_PCB_COMPONENT')
         return board
 
+    def picture(self, protected, new=None):
+        """One plot per native PCB document. Never serialize local source paths."""
+        boards = {}
+        for key, (x,y,layer,angle) in self.placement.items():
+            doc, ref = key[:2], key[2]
+            board = boards.setdefault(doc, {'positions': [], 'chips': []})
+            board['positions'].append([ref,x,y,layer])
+            if new is None or key not in self.chips:
+                continue
+            pads = []
+            for pin, old in self.chips[key].items():
+                net, = self.pads[(*key,pin)]
+                points = self.endpoints[(*doc,layer,net)]
+                after = new.chips[key][pin]
+                pads.append({'pin':pin, 'net':net, 'before':[old.x,old.y,old.width,old.height],
+                             'after':[after.x,after.y,after.width,after.height],
+                             'ends':sorted({(x,y) for x,y in points if old.margin(x,y) >= 0})})
+            board['chips'].append({'ref':ref,'angles':[angle,new.placement[key][3]],'pads':pads})
+        return {'boards':list(boards.values()),'protected':sorted(protected)}
+
     def verify(self, new):
         if self.pads != new.pads:
             raise ValueError('PCB_PAD_NET_DRIFT')

@@ -27,6 +27,7 @@ from jlc_eco_refactor.llm_router import (  # noqa: E402
 )
 from jlc_eco_refactor.refactor_agent import EcoRefactorAgent, parse_chip_swap_arg  # noqa: E402
 
+import revb_protocol as revb
 from render_matrix_html import main as refresh_dashboard  # noqa: E402
 
 
@@ -115,7 +116,6 @@ def result_row(report, task="generic") -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv_file(REPO_ROOT / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default=str(REPO_ROOT / "examples/case6_4layer_multisheet_board"),
                         help="工程目录或 .eprj3 索引文件")
@@ -126,15 +126,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="调用真实接口并校验，跳过写入")
     parser.add_argument("--refresh-dashboard", action="store_true", help="本轮完成后刷新 benchmarks/dashboard.html")
     parser.add_argument("--case6-task", choices=["both", *CASE6_TASKS], default="both")
+    parser.add_argument("--revb-task", choices=["all", *revb.TASKS], help="Case 9 Rev.B 专项，默认离线回放")
+    parser.add_argument("--revb-cloud", action="store_true", help="显式允许 Rev.B 调用模型接口")
     args = parser.parse_args(argv)
+    if args.revb_cloud and not args.revb_task:
+        parser.error("--revb-cloud 需要 --revb-task")
+    replay = bool(args.revb_task and not args.revb_cloud)
+    if args.revb_task:
+        if args.swap_chip or args.case6_task != 'both' or args.refresh_dashboard:
+            parser.error("专项固定题目，不能另指定芯片、Case 6 任务或刷新旧看板")
+        if replay and (args.models_config or args.models or args.vendor):
+            parser.error("离线回放不接受模型配置，请确认是否需要 --revb-cloud")
+        args.project = REPO_ROOT / 'examples' / revb.PROJECT
+    if not replay:
+        load_dotenv_file(REPO_ROOT / ".env")
     try:
-        configs = load_model_entries(args.models_config, args.models)
-        selected = {vendor.casefold() for vendor in (args.vendor or [])}
-        if selected - {config.vendor_label.casefold() for config in configs}:
-            raise ValueError("--vendor 未匹配模型配置中的厂商")
-        configs = [config for config in configs if not selected or config.vendor_label.casefold() in selected]
-        if not configs or not all(usable_api_key(config.api_key) for config in configs):
-            raise ValueError("未找到可调用的模型配置或所选模型缺少 Key。请运行 jlc-eco doctor")
+        if replay:
+            configs = [LlmConfig("", "", "fixture", vendor_label="offline")]
+        else:
+            configs = load_model_entries(args.models_config, args.models)
+            selected = {vendor.casefold() for vendor in (args.vendor or [])}
+            if selected - {config.vendor_label.casefold() for config in configs}:
+                raise ValueError("--vendor 未匹配模型配置中的厂商")
+            configs = [config for config in configs if not selected or config.vendor_label.casefold() in selected]
+            if not configs or not all(usable_api_key(config.api_key) for config in configs):
+                raise ValueError("未找到可调用的模型配置或所选模型缺少 Key。请运行 jlc-eco doctor")
         src_proj, manifest = resolve_eprj3_dir(args.project)
         swaps = [parse_chip_swap_arg(spec) for spec in args.swap_chip]
     except (OSError, ValueError) as exc:
@@ -151,13 +167,15 @@ def main(argv: list[str] | None = None) -> int:
 
     moment = datetime.now(timezone.utc)
     batch_id = f"{moment:%Y%m%d_%H%M%S}_{uuid4().hex[:8]}"
-    out = REPO_ROOT / "benchmarks" / "cloud_runs" / batch_id
+    out = REPO_ROOT / (".jlc_backups/revb_replays" if replay else "benchmarks/cloud_runs") / batch_id
     out.mkdir(parents=True)
     scratch = REPO_ROOT / ".jlc_backups"
     scratch.mkdir(exist_ok=True)
     rows = []
     case6 = manifest.stem == "case6_4layer_multisheet_board"
     tasks = list(CASE6_TASKS) if case6 and args.case6_task == "both" else [args.case6_task if case6 else "generic"]
+    if args.revb_task:
+        tasks = list(revb.TASKS) if args.revb_task == 'all' else [args.revb_task]
     if case6 and swaps:
         parser.error("Case 6 固定任务不允许额外指定芯片")
     git_root = Path(__file__).resolve().parents[1]
@@ -176,12 +194,16 @@ def main(argv: list[str] | None = None) -> int:
                 copy = Path(directory) / src_proj.name
                 shutil.copytree(src_proj, copy)
                 agent = EcoRefactorAgent(bridge=bridge, router=router)
-                if case6:
+                if args.revb_task:
+                    report, row = revb.evaluate(agent,copy / manifest.name,task,out / f"{index:02d}_evidence",
+                                                replay=replay,dry_run=args.dry_run)
+                elif case6:
                     report = agent.ask(copy / manifest.name, CASE6_TASKS[task], dry_run=args.dry_run,
                                        rail_limits={"VIN_BUS": 12.6} if task == "specified" else {})
                 else:
                     report = agent.run(copy / manifest.name, chip_swaps=swaps, dry_run=args.dry_run)
-            row = result_row(report, task)
+            if not args.revb_task:
+                row = result_row(report, task)
             (out / report_name).write_text(render_html_report(report), encoding="utf-8", newline="\n")
             row["report"] = report_name
         except (ModelRequestError, ValueError) as exc:
@@ -193,12 +215,18 @@ def main(argv: list[str] | None = None) -> int:
             row["log"] = log.relative_to(out).as_posix()
             if "audit" not in row:
                 row["audit"] = json.loads(log.read_text(encoding="utf-8"))
-        rows.append({**labels, "task": task, "task_input": CASE6_TASKS.get(task, "全板降本"), **row})
+        if args.revb_task and not replay and "audit" in row:
+            row.update(revb.audit_metrics(row["audit"]))
+        query = revb.TASKS[task] if args.revb_task else CASE6_TASKS.get(task, "全板降本")
+        rows.append({**labels, "task": task, "task_input": query, **row})
         print(f"  {row['status']}" + (f" · {row['error']}" if row.get("error") else ""))
     data = {
         "git_sha": sha, "source_sha256": source_sha256, "project_sha256": source_hash, "timestamp": moment.isoformat(), "project": src_proj.name, "manifest": manifest.name,
         "chip_swaps": [asdict(swap) for swap in swaps], "dry_run": args.dry_run, "results": rows,
     }
+    if args.revb_task:
+        data.update(protocol="revb-1", replay=replay,
+                    protocol_sha256=hashlib.sha256(Path(revb.__file__).read_bytes()).hexdigest())
     (out / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"实测记录 {out.relative_to(REPO_ROOT).as_posix()}")
     if args.refresh_dashboard:

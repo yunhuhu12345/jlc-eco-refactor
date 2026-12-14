@@ -1,0 +1,397 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@@HASH@@'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>寸金 · 物料盘点</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17283f;font:14px/1.6 'Segoe UI','Microsoft YaHei',sans-serif}button,input{font:inherit;color:inherit}button{cursor:pointer;border:1px solid #dce3ef;background:#fff;border-radius:8px;padding:7px 13px;font-weight:550}button:hover,button.active{background:#edf3ff;color:#2155c7;border-color:#a7bfea}button:disabled{opacity:.55;cursor:default}button.primary{background:#305ee1;color:white;border-color:#305ee1}[hidden]{display:none!important}header{background:white;border-bottom:1px solid #e1e6ef}.wrap{max-width:1480px;margin:auto;width:94%}.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{min-height:64px;padding:10px 0}.grow{flex:1}.brand{font-size:21px;font-weight:700;letter-spacing:-.5px}.brand svg{vertical-align:middle;margin-right:8px}.sub,small{color:#667790;font-size:12px}.local{color:#127b63}.title{padding:22px 0 16px}h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:.2px}h2{font-size:16px}.sources,.grid,.stats{display:grid;gap:16px}.sources{grid-template-columns:1fr 1fr}.slot{display:flex;gap:14px;align-items:center;border:1px dashed #a9bfdd;background:#fafdff;padding:13px 16px;text-align:left;min-width:0}.slot span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slot strong{background:#e9f0ff;color:#3159ce;display:grid;place-items:center;border-radius:9px;min-width:34px;height:34px}.slot:last-of-type strong{background:#dcf4ec;color:#007d68}.slot small{display:block;font-weight:400}.slot:hover,.slot.drag{border-color:#3b65d8;background:#eff4ff}.card{border:1px solid #e1e6ef;background:#fff;border-radius:14px;box-shadow:0 2px 6px #1c315406;overflow:hidden;min-width:0}.stats{grid-template-columns:repeat(4,1fr);margin:16px 0}.stats>div{padding:14px 20px}.stats b{display:block;font-size:25px;line-height:1.35;font-variant-numeric:tabular-nums}.positive{color:#078269}.amber{color:#a35b00}.blue{color:#2d60dd}.grid{grid-template-columns:minmax(370px, .92fr) minmax(510px,1.35fr);align-items:start}.pad{padding:15px 18px}.dark{background:#112139;color:#f5faff}.dark small{color:#b7c9e5}.map{width:100%;height:310px;display:block;background-image:radial-gradient(#63789740 .8px,transparent .8px);background-size:15px 15px}.map g{cursor:pointer}.map g:hover circle{stroke:white;stroke-width:2}.legend{display:flex;gap:16px;padding:12px 18px;color:#cfdbeb;flex-wrap:wrap;font-size:12px}.detail{min-height:100px;overflow-wrap:anywhere}.detail b{font:700 16px Consolas,monospace}.table{max-height:426px;overflow:auto}table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;text-align:left}td,th{padding:11px 14px;border-bottom:1px solid #edf0f5}th{position:sticky;top:0;background:#f5f7fb;color:#576984;font-weight:500}td{max-width:180px;overflow-wrap:anywhere}td small{display:block}tbody tr{cursor:pointer}tbody tr:hover,tbody tr.sel{background:#edf4ff}td button{border:0;padding:0;background:none;color:#2856c3}input{padding:7px 10px;border:1px solid #dbe3ef;border-radius:8px;width:185px}#tabs{padding:0 16px 12px;gap:6px}#tabs button{padding:4px 10px;font-size:12px}.note{background:#fff6e4;color:#925000;padding:12px;border-radius:8px;margin:12px 0}.meta{background:#f7faff;padding:10px 16px;font-size:12px;overflow-wrap:anywhere}.meta button{padding:1px 6px;margin:3px;font-size:12px}footer{padding:16px 0 26px}#empty{text-align:center;margin-top:18px;padding:68px 12px}.icon{margin:auto;width:70px;height:70px;border:2px solid #4372dc;border-radius:15px;color:#315ad3;font:700 18px/66px Consolas;background:#eef3ff;margin-bottom:18px}#empty h2{font-size:20px;margin-bottom:8px}.muted{color:#667790}#error{overflow-wrap:anywhere}#status{font-size:12px;color:#426792}#name{overflow-wrap:anywhere}
+@media(max-width:1020px){.grid{grid-template-columns:1fr}.stats{gap:8px}.stats>div{padding:10px}.map{height:290px}}@media(max-width:680px){.sources{grid-template-columns:1fr;gap:8px}.stats{grid-template-columns:1fr 1fr}.local{display:none}.title{padding:12px 0}h1{font-size:20px}td,th{padding:9px 7px}.pad{padding:12px}.stats b{font-size:22px}.map{height:240px}.slot{padding:10px}.title button,nav button{font-size:12px;padding:6px 10px}}
+.inspect{margin:0 0 15px}.inspect .row{gap:7px}.inspect button{font-size:13px;padding:5px 10px}.inspect .row+.row{margin-top:10px}#issues button{color:#985500;background:#fff7e7;border-color:#f6dfb5}#issues button.active{color:white;background:#a15b03}#groupList{max-height:230px;overflow:auto;margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(206px,1fr));gap:7px}#groupList button{display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;gap:3px 7px;padding:9px 11px}#groupList small{grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#groupPanel{border-top:1px solid #edf0f6;margin-top:12px;padding-top:12px}#groupList button.active{border-color:#305ee1}#issues:empty{display:none}#hostHint{margin:10px 0}#groupQuery{flex:1;min-width:150px;max-width:320px}
+#budget input[type=checkbox]{width:auto;accent-color:#305ee1}#budget select{padding:7px 10px;font:inherit;border:1px solid #dbe3ef;border-radius:8px;background:white;color:inherit}
+#budgetStats>div{background:#f7f9fc;border-radius:10px;overflow-wrap:anywhere}#priceFilters button,#costFocus button,#queryTools button{font-size:13px;padding:4px 10px}#priceFilters .active{background:#244fc5;color:white}#priceFilters .warn:not(.active){color:#ae3d27;background:#fff4ed;border-color:#f6d6c5}
+#priceRows tr{cursor:auto}#priceRows td:nth-child(6){font-weight:600;font-variant-numeric:tabular-nums}#priceRows a{color:#2155c7}#priceRows tr.short{background:#fff6ee}#shopProgress{accent-color:#275ae0}#costFocus button{color:#2155c7}#costFocus .row{gap:8px}#costFocus .bar{height:5px;border-radius:6px;background:#d8e5fb;overflow:hidden;margin-top:8px}#costFocus .bar i{display:block;height:100%;background:#3262dc}
+#ideas{margin:16px 0 8px;border-top:1px solid #e5ebf3;padding-top:16px}#ideas>.row{margin-bottom:10px}.ideaBox{display:grid;grid-template-columns:minmax(230px,30%) minmax(0,1fr);gap:16px;margin-bottom:10px}#ideaList{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:7px}#ideaList button{text-align:left;padding:12px;overflow-wrap:anywhere}#ideaList small{display:block;margin-top:4px}#ideaList .active{border-left:4px solid #275dea;padding-left:9px}#ideaDetail{background:#f7f9fc;border-radius:12px;padding:14px;min-width:0;overflow-wrap:anywhere}#ideaDetail p{margin:8px 0;font-size:13px}.ideaBadge{font-size:12px;display:inline-block;border-radius:6px;padding:2px 7px;margin-right:6px;font-weight:600}.ideaFail{color:#ac3424;background:#ffe9e4}.ideaWait{color:#875112;background:#fff0ce}.ideaReview{color:#006957;background:#d9f5ed}.ideaFacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:6px;margin:10px 0}.ideaFacts>div{border-radius:7px;padding:7px 10px;background:white;font-variant-numeric:tabular-nums;font-size:13px}.ideaFacts small{display:block}.ideaFacts .bad{background:#ffebe6;color:#ac3424}.ideaFacts .missing{background:#fff4d9}.ideaMoney{font-size:13px;padding:9px 12px;border-radius:7px;background:#e9f0ff;color:#173d88}#ideaDetail details{margin-top:8px;font-size:13px}#ideaDetail summary{color:#2458bd;cursor:pointer}#ideaDetail details div{max-height:125px;overflow:auto}#ideaDetail b{font-variant-numeric:tabular-nums}@media(max-width:760px){.ideaBox{grid-template-columns:1fr;gap:10px}#ideaList{max-height:182px}.ideaFacts{grid-template-columns:1fr 1fr}}
+
+#stockStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 8px}
+#stockStats>div,.stockItem{background:#f5f7fb;border-radius:9px;padding:10px 14px;color:#48617f}
+#stockStats strong{display:block;font-size:24px;line-height:1.3;font-variant-numeric:tabular-nums}
+#stockStats .red,.stockItem.red{background:#fff3ed;color:#ad3b20}#stockStats .green,.stockItem.green{background:#e8f8f1;color:#08734c}
+#stockActions{display:grid;gap:6px;max-height:290px;overflow:auto;margin:10px 0 14px}
+#stockActions p{padding:10px;color:#536983;background:#f7f9fc;border-radius:8px}
+.stockItem{border:1px solid transparent;display:flex;align-items:center;gap:14px;text-align:left;font-size:13px;width:100%;overflow-wrap:anywhere}
+.stockItem span:not(:last-child){flex:1;color:#213752}.stockItem small{display:block;font-weight:400}.stockItem b{min-width:58px}
+.stockItem:hover{border-color:currentColor}#budget summary{cursor:pointer;font-weight:600;color:#2856bb;padding:6px 0}
+@media(max-width:650px){#stockStats{grid-template-columns:1fr 1fr}.stockItem{flex-wrap:wrap;gap:4px}.stockItem span:not(:last-child){flex-basis:100%}}
+.findSupply{margin:5px 0 9px;color:#204bb1;background:#edf3ff;border-color:#bdd0fe}.supplyBox{padding:12px 16px;margin:0 0 13px;border:1px solid #d2def0;background:#f8faff;border-radius:12px;overflow-wrap:anywhere}.supplyBox small{display:block;color:#52637e;margin-top:3px}.supplyLine{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;border-top:1px solid #dce4ed;padding:9px 0 3px;margin-top:9px}.supplyLine a{color:#214fbd;font-weight:650}@media(max-width:660px){.supplyLine{grid-template-columns:1fr}}
+#jointPanel{margin:16px 0;padding:16px;border:1px solid #bad8d7;border-radius:14px;background:#f5fbfa}
+#jointPanel h2{color:#115e59;margin:0}#jointPanel summary{cursor:pointer;color:#186963;margin-top:12px;font-weight:600}
+#jointPanel input[type=checkbox]{accent-color:#0c766a}.jointControls{margin:12px 0}.jointControls input[type=number]{width:90px}
+#jointSummary{padding:12px 14px;background:#fff;border-radius:10px;font-size:15px;line-height:1.9;color:#174a46;border-left:4px solid #218479}
+#jointChoices{margin:10px 0;max-height:140px;overflow:auto}#jointChoices label{cursor:pointer;background:white;padding:4px 9px;border-radius:7px;border:1px solid #cee3e1}
+.jointScroll{overflow:auto;max-height:300px}.jointScroll table{min-width:610px;background:#fff}#jointNote{margin-top:9px}
+#jointSummary{white-space:pre-line}
+/* Inventory dashboard */
+:root{--ink:#132f35;--pine:#08695e;--gold:#f3c778;--hair:#dce6e6}body{background:#f2f6f6;color:var(--ink)}
+.wrap{max-width:1320px;width:min(94%,1320px)}header{background:#102f35;color:#fff;border:0}nav .muted,nav .local{color:#b4d9d5}nav .brand{letter-spacing:2px}nav .brand svg{margin-right:10px}nav{min-height:59px}
+button{border-color:#d1dede;transition:background .15s}button.primary{background:var(--pine);border-color:var(--pine)}button.primary:hover{background:#065149}nav button.primary{background:#22494d;color:#e2f7f5;border-color:#477274}nav button{color:#14363b}button:hover,button.active{background:#effaf7;color:#096553;border-color:#83baac}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #d49834;outline-offset:2px}
+.title{padding:19px 0 0}.title p,.sub,small{color:#577078}.card{border-color:var(--hair);box-shadow:0 3px 9px #153f4205}.scanTop{gap:8px}.scanTop .grow{min-width:230px}.scanTop h2{font-size:18px}.batch{white-space:nowrap;font-weight:550}.batch input{width:84px;text-align:center;font-weight:700;color:var(--pine);border:1px solid #bdcfcd}.scanTop button{white-space:nowrap}
+#overview{display:grid;grid-template-columns:minmax(245px,34%) minmax(0,1fr);gap:14px;margin-top:16px;font-variant-numeric:tabular-nums}
+.priceHero,.decision{border-radius:14px;padding:18px 22px}.priceHero{background:linear-gradient(116deg,#11333a,#12564f);color:#d6ebe8;position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;justify-content:center;font-size:13px}.priceHero svg{position:absolute;right:0;bottom:0;height:100%;z-index:-1;color:#a3e8cf33}.priceHero strong{font-size:clamp(25px,2.5vw,36px);line-height:1.35;display:block;color:#fff;margin:6px 0;overflow-wrap:anywhere}.priceHero #priceFoot{color:#f9dca3}
+.decision{border:1px solid var(--hair);display:flex;flex-direction:column;justify-content:center;gap:12px}.decision b{font-size:16px;min-width:145px}.decision button{color:#056752;background:#edfaf4;border:0;padding:5px 10px;font-size:13px}.rail{display:flex;background:#e6eeee;height:6px;border-radius:6px;overflow:hidden}.rail i{background:#14917a}.rail #shortBar{background:#e78042}
+#overview #stockStats{margin:0;gap:12px}#overview #stockStats>div{border-radius:0;background:none;padding:0;font-size:12px;color:#536c73}#overview #stockStats strong{font-size:22px;color:var(--ink)}#overview #stockStats .lack strong{color:#ba4f21}#overview #stockStats .enough strong{color:#087561}.scanMeta{margin-top:15px}.scanMeta .grow{min-width:215px}#actionTabs{gap:4px}#actionTabs button{padding:4px 10px;font-size:12px;border-color:transparent}#actionTabs [aria-pressed=true]{background:#e1f3ef;color:var(--pine)}
+#stockActions{max-height:440px;grid-template-columns:minmax(0,1fr);gap:6px}#stockActions:empty{display:none}.stockItem{padding:14px;border:1px solid var(--hair);background:#fff!important}.stockItem.red{border-left:4px solid #dd824a}.stockItem.green{border-left:4px solid #09836b}.stockItem:hover{background:#f7fbfa!important}.stockItem small{line-height:1.8}.findSupply{justify-self:start;font-size:12px;margin:0;padding:4px 10px}.supplyBox{margin:0 0 8px;padding:6px 12px;background:#f7faf9;border-color:#dfeae8}.supplyBox summary{font-size:13px}#budget summary{color:#15695f}#budget{overflow-wrap:anywhere}#jointPanel{scroll-margin-top:14px}#budget>details{border-top:1px solid #e5ecec;padding:6px 0}#budget>details:last-child{padding-bottom:0}#budget input[type=checkbox],#shopProgress{accent-color:var(--pine)}#budget #askShop{background:#ebf6f4!important}#marketStatus{color:#12695e}#budget .row>*{max-width:100%}
+@media(max-width:880px){#overview{grid-template-columns:1fr}.priceHero,.decision{padding:15px 17px}.scanTop .grow{flex-basis:100%}.priceHero strong{font-size:28px}.decision{gap:8px}.scanTop button{font-size:13px}}
+@media(max-width:650px){.wrap{width:94%}nav .muted{display:none}nav{gap:6px}.pad{padding:14px}#overview{gap:9px}#overview #stockStats{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}#overview #stockStats>div{font-size:11px}.decision b{font-size:14px}#overview #stockStats strong{font-size:19px}#overview .priceHero,#overview .decision{padding:12px}.scanTop button{padding:7px 10px}.scanTop #fullScan{flex:1}.stockItem span:not(:last-child){min-width:0}#jointPanel{padding:10px}#jointPanel .grow{flex-basis:100%}.grid>*{min-width:0}.grid{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.scanMeta .grow{flex-basis:100%}#actionTabs{flex-wrap:wrap}}
+#stockActions .findSupply{background:#fff;border-color:#cbded9;color:#0f675b}
+#stockActions .supplyBox{margin-bottom:10px}#overview .decision b{line-height:1.45}
+@media(min-width:760px){
+ #stockActions{grid-template-columns:auto minmax(0,1fr);align-items:start}
+ #stockActions>*{grid-column:1/-1}
+ #stockActions>.findSupply{justify-self:start;margin-bottom:8px}
+ #stockActions>.findSupply:has(+.supplyBox){grid-column:1;align-self:center;margin:0 3px 10px 0}
+ #stockActions>.findSupply+.supplyBox{grid-column:2;justify-self:stretch}
+}
+@media(max-width:520px){
+ .decision .row{gap:3px}.decision .row b{flex-basis:100%}.decision #jumpTrial{padding:4px 8px}
+ #jointPanel .jointScroll:has(#jointTable){max-height:none;overflow:visible}
+ #jointTable:not([hidden]),#jointRows,#jointRows tr{display:block;width:100%;min-width:0}
+ #jointTable thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ #jointRows tr{border:1px solid #d5e6e2;border-radius:10px;margin-bottom:9px;padding:7px 11px;background:#fff}
+ #jointRows td{display:block;white-space:normal;overflow-wrap:anywhere;border:0;padding:5px 0 5px 88px;position:relative;width:100%;text-align:left}
+ #jointRows td:before{content:attr(data-label);position:absolute;left:0;font-size:12px;color:#5d777a;font-weight:400}
+ #jointRows td small{display:block}#jointRows td:last-child{color:#076153;font-weight:650}
+}
+#spend{margin:12px 0;border:1px solid #dce8e5;border-radius:12px;padding:12px 15px}#spendRows{max-height:324px;overflow:auto}.spendRow{display:grid;grid-template-columns:minmax(95px,1.1fr) minmax(130px,2fr) 1fr 1.2fr 78px 100px;gap:10px;align-items:center;border-top:1px solid #edf1f2;padding:8px 0;font-size:13px;font-variant-numeric:tabular-nums}.spendRow small,.reviewScroll small{display:block}.spendTrack{height:6px;border-radius:6px;background:#eaf0ef}.spendTrack i{display:block;border-radius:6px;height:100%;background:#138275}#spend button,.mapJump{padding:5px 9px;font-size:12px;color:#08695e}#spendRows [data-locate]{justify-self:start;text-align:left}#reviewList p{font-size:12px;color:#6a746f;margin-bottom:6px}.reviewScroll{max-height:335px;overflow:auto}.reviewScroll td,.reviewScroll th{padding:7px 10px;min-width:155px;white-space:normal;overflow-wrap:anywhere}.reviewScroll tr>*:first-child{position:sticky;left:0;background:#f3f8f7;min-width:115px}.reviewScroll .diffParam{color:#93411d;background:#fff3e9}#mapJumpBar{padding:9px 15px;background:#fff6e3;color:#61421a}.mapJump{justify-self:start}.stockItem .mapJump{flex:0 0 auto!important;background:#e6f6f0;border-radius:6px;font-weight:600}
+@media(max-width:790px){.spendRow{grid-template-columns:1fr 1.25fr 1fr;gap:6px}.spendTrack{display:none}.spendRow button{justify-self:start}.spendRow>span:nth-of-type(2){font-size:12px}.reviewScroll tr>*:first-child{min-width:82px}.reviewScroll th,.reviewScroll td{min-width:118px}#spend{padding:10px}}
+</style></head><body>
+<header><nav class="wrap"><div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#efc16e"/><path d="M7 13L18 7 29 13 18 19Z M7 18L18 24 29 18 M7 23L18 29 29 23" fill="none" stroke="#173e42" stroke-width="2"/></svg>寸金</div><span class="muted">／　物料盘点</span><span class="grow"></span><span class="local">●　本地只读</span><button id="clear">清空</button><button id="live" hidden class="primary">读取当前 PCB</button><button id="download" class="primary" disabled>导出清单 CSV</button></nav></header>
+<main class="wrap"><div class="row title"><div class="grow"><h1 id="name">PCB 物料盘点</h1><p id="status" role="status">支持大文件分块读取 · 拖入工程目录或选择 pcb 文件夹内的 .epcb2</p></div><div class="row" id="samples" hidden><small>历史示例</small><button id="rev">Rev.B</button><button id="power">Case 7</button></div></div>
+<div class="sub" id="hostHint" hidden></div><section class="card pad" id="pair" hidden><div class="row"><div class="grow"><h2>连接寸金助手</h2><small>运行寸金启动器并粘贴本机连接地址。直接查价需要扩展外部交互权限，也可使用浏览器。</small></div><input type="password" id="pairUrl" autocomplete="off" aria-label="本机连接地址" placeholder="本机连接地址"><button id="pairShop">连接查价</button><button id="connect">浏览器工作台</button></div></section><div class="sources"><button class="slot" id="before"><strong>A</strong><span id="first">选择或拖入原版 PCB</span></button><button class="slot" id="after" disabled><strong>B</strong><span id="second">选择或拖入改版副本（可选）</span></button></div>
+<input type="file" accept=".epcb2" id="file" multiple hidden>
+<div class="row card pad" id="choices" hidden></div>
+<div class="row card pad" id="reading" hidden><span id="progress" role="status"></span><progress class="grow" id="bar" max="1" value="0"></progress><button id="cancelRead">取消读取</button></div><div id="error" class="note" role="alert" hidden></div>
+<section id="empty" class="card"><div class="icon">PCB</div><h2>先看一块板，再对比两版物料</h2><p class="muted">拖入工程目录或已保存的 .epcb2 文件，按位号查看料号、库分类和器件位置。</p><p class="muted">对比时请使用同一 PCB 文档的两个版本。文件只在本页内存中处理。</p></section>
+<div id="results" hidden>
+@@BUDGET@@
+<div id="stats" class="stats"></div>
+<section class="card pad inspect">
+  <div class="row"><h2>扩展料号分析</h2><small id="summaryText" class="grow"></small><button id="openGroups" aria-expanded="false" aria-controls="groupPanel">按料号查看</button></div>
+  <div class="row" id="issues"></div>
+  <div id="groupPanel" hidden>
+    <div class="row"><div class="row grow" id="groupTabs"></div><input id="groupQuery" aria-label="查找扩展料号或位号" placeholder="查找扩展料号或位号"><button id="exportGroups">导出分组 CSV</button></div>
+    <div id="groupList"></div><small id="groupNote"></small>
+  </div>
+</section><div class="grid">
+<section class="card"><div id="mapJumpBar" class="row" hidden><b id="pinTitle" class="grow"></b><button id="pinNext">下一位号</button><button id="pinBack">返回备料 ↑</button></div><div class="dark"><div class="pad row"><h2 class="grow">器件位置</h2><small>顶视投影 · 点击圆点查看位号</small></div><svg id="map" class="map" viewBox="0 0 540 324" aria-label="器件中心位置示意"></svg><div class="legend" id="legend"></div></div><div class="pad detail" id="detail"></div></section>
+<section class="card"><div class="pad row"><h2 class="grow" id="caption">物料清单</h2><input id="query" placeholder="搜索位号、品牌、型号、类别" aria-label="搜索位号、品牌、型号、类别"></div><div id="tabs" class="row"></div><div class="table" id="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div><div class="meta" id="meta"></div></section>
+</div></div><footer class="sub">只核对 PCB 物料和器件中心，不检查原理图、焊盘接触、布线或电气安全。费用按扩展料号净变化 × ¥@@FEE@@ 估算单次换料费，不含物料差价和加工费。</footer></main>
+<script id="demo" type="application/json">@@DATA@@</script>
+<script>
+@@CORE@@
+@@COST@@
+@@PASSIVE@@
+@@JOINT@@
+(() => {
+'use strict';
+const $ = id => document.getElementById(id), esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const demos = JSON.parse($('demo').textContent), fee=@@FEE@@;
+@@BUDGET_UI@@
+let groups=[],shownGroups=[],groupMode='all',selectedGroup=null;
+let a,b,all=[],visible=[],focus,filter,slot,epoch=0;
+const fmt = n => Number.isFinite(n)?Number(n.toFixed(3)):'?';
+const refButton = r => `<button data-ref="${esc(r)}">${esc(r)}</button>`;
+const color = r => r.unresolved?'#ffbc59':r.changed?'#56efd0':b?'#738eae':r.part.cls==='扩展库'?'#70a2ff':'#8095b3';
+const status = r => [...(r.flags||[]),...r.reasons].join(' · ') || (b?'无记录差异':r.part.bom===false?'不计 BOM':r.part.cls);
+function error(message='') { $('error').hidden=!message; $('error').textContent=message; }
+let pins=[],returnTo=null;
+function pin(ref){
+  select(ref);
+  const r=all.find(x=>x.ref===ref);
+  $('pinTitle').textContent=r.part.sku+' · '+ref+' · '+(pins.indexOf(ref)+1)+' / '+pins.length+(!Number.isFinite(r.part.x)||!Number.isFinite(r.part.y)?' · 缺坐标':'');
+}
+$('budget').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-locate]');if(!btn)return;
+  const code=btn.dataset.locate;
+  pins=all.filter(r=>{const p=b?r.y:r.x;return p?.bom===true&&p.sku===code}).map(r=>r.ref);
+  if(!pins.length)return;
+  returnTo=btn;$('pinNext').hidden=pins.length<2;$('mapJumpBar').hidden=false;
+  pin(pins[0]);$('mapJumpBar').scrollIntoView({block:'start'});
+});
+$('pinNext').onclick=()=>pin(pins[(pins.indexOf(focus)+1)%pins.length]);
+$('pinBack').onclick=()=>{
+  pins=[];$('mapJumpBar').hidden=true;select(focus);
+  (returnTo?.isConnected?returnTo:$('budget')).scrollIntoView({block:'center'});returnTo=null;
+};
+function select(ref) {
+  const r=all.find(r=>r.ref===ref); focus=r?.ref;
+  const coords = p => p ? `${p.conflict?esc(p.conflict)+'<br>':''}${p.fitNote?esc(p.fitNote)+'<br>':''}${esc(p.sku||'无料号')} · ${esc(p.model||p.name||'型号未知')} · ${esc(p.brand||'品牌未知')}<br>${esc(p.category||'类别未知')}（${esc(p.basis)}） · ${esc(p.pkg||'封装未知')} · ${esc(p.value)} · ${esc(p.cls||'库别未知')} · ${p.bom==null?'BOM 未知':p.bom?'计入 BOM':'不计 BOM'}<br><small>X ${fmt(p.x)}　Y ${fmt(p.y)} mil　·　${fmt(p.angle)}°　·　${p.layer===1?'顶层':p.layer===2?'底层':'层未知'}</small>` : '无此位号';
+  $('detail').innerHTML=r?`<b>${esc(ref)}</b>　<span class="blue">${esc(status(r))}</span><p>A　${coords(r.x)}</p>${b?`<p>B　${coords(r.y)}</p>`:''}`:'没有匹配的器件';
+  for(const n of $('rows').querySelectorAll('tr[data-ref]')) n.classList.toggle('sel',n.dataset.ref===focus);
+  if(pins.length&&!pins.includes(focus)){pins=[];$('mapJumpBar').hidden=true}
+  const highlighted=new Set(pins);
+  if(pins.length)$('pinTitle').textContent=r.part.sku+' · '+focus+' · '+(pins.indexOf(focus)+1)+' / '+pins.length;
+  const placed=all.filter(r=>Number.isFinite(r.part.x)&&Number.isFinite(r.part.y));
+  const xs=placed.map(r=>r.part.x),ys=placed.map(r=>r.part.y);
+  const left=Math.min(...xs),top=Math.max(...ys),w=Math.max(...xs)-left,h=top-Math.min(...ys),k=Math.min(460/(w||1),260/(h||1));
+  const shown=new Set(visible.map(r=>r.ref));
+  const coordsOf=t=>[270+(t.part.x-left-w/2)*k,162+(top-t.part.y-h/2)*k];
+  const labels=new Map(), points=placed.map(coordsOf), occupied=[];
+  for(const t of placed.filter(t=>t.ref===focus||t.changed&&placed.length<140).sort((p,q)=>Number(q.ref===focus)-Number(p.ref===focus))){
+    const [x,y]=coordsOf(t),rx=Math.max(16,t.ref.length*4.5+3);
+    for(const [u,v] of [[0,-22],[0,22],[rx+12,0],[-rx-12,0],[18,-25],[-18,25]]){
+      const cx=x+u,cy=y+v;
+      if(cx<rx||cx>540-rx||cy<10||cy>314||points.some(([a,b])=>Math.abs(a-cx)<rx+6&&Math.abs(b-cy)<15)||
+        occupied.some(([a,b,r])=>Math.abs(a-cx)<rx+r&&Math.abs(b-cy)<18))continue;
+      labels.set(t.ref,[u,v]);occupied.push([cx,cy,rx]);break;
+    }
+  }
+  $('map').innerHTML=placed.length?placed.slice().sort((p,q)=>Number(p.ref===focus)-Number(q.ref===focus)).map(t=>{
+    const [x,y]=coordsOf(t),active=t.ref===focus,label=labels.get(t.ref);
+    return `<g data-ref="${esc(t.ref)}" transform="translate(${x} ${y})" opacity="${pins.length?(highlighted.has(t.ref)?1:.17):shown.has(t.ref)||active?1:.35}"><title>${esc(t.ref)} · ${esc(t.part.sku)}</title>${active?'<circle r="13" fill="none" stroke="white" stroke-width="2"/>':''}<circle r="${active?8:t.changed?7:5}" fill="${highlighted.has(t.ref)?'#ffcc66':color(t)}"/>${label?`<text x="${label[0]}" y="${label[1]+4}" text-anchor="middle" font-size="13" font-weight="600" fill="white">${esc(t.ref)}</text>`:''}</g>`;
+  }).join(''):'<text x="270" y="162" fill="white" text-anchor="middle">未提供可用坐标</text>';
+  $('legend').innerHTML=`<span style="color:${b?'#56efd0':'#70a2ff'}">● ${b?'有变化':'扩展库'}</span><span>● ${b?'其他位号':'其他器件'}</span><span style="color:#ffbc59">● 待核对</span><span>已定位 ${placed.length} / ${all.length}</span>`;
+}
+function setGroupPanel(open){
+  $('groupPanel').hidden=!open;
+  $('openGroups').setAttribute('aria-expanded',String(open));
+  $('openGroups').textContent=open?'收起分组':'按料号查看';
+}
+function initGroups(){
+  groups=pcbScan.bySku(a,b);
+  const counts=new Map();
+  for(const r of all) for(const issue of r.issues) counts.set(issue,(counts.get(issue)||0)+1);
+  const single=groups.filter(g=>(b?g.after:g.before).length===1).length;
+  $('summaryText').textContent=`${b?'B 版':''}已知仅用 1 件的扩展料号 ${single} 种 · 同一料号仍在使用时，减少用量不省换料费。`;
+  $('issues').innerHTML=counts.size?'<small>待核对原因 · 可重叠</small>'+[...counts].map(([key,n])=>
+    `<button data-mode="issue:${key}">${key} ${n}</button>`).join('')+'<small>点击查看相关位号，资料不全时暂停整板估算。</small>':'';
+  $('openGroups').disabled=!groups.length;
+  if(!groups.length)$('summaryText').textContent='没有可确认的扩展料号。仅统计明确计入 BOM 且有库分类和料号的记录。';
+}
+function renderGroups(){
+  const q=$('groupQuery').value.trim().toUpperCase();
+  const modes=b?['all','消失','新增','减少仍用','用量增加','数量相同']:['all','单件','共用'];
+  const label=key=>key==='all'?'全部':key;
+  $('groupTabs').innerHTML=modes.map(key=>{
+    const n=groups.filter(g=>key==='all'||key===g.state).length;
+    return n?`<button data-group="${key}" class="${key===groupMode?'active':''}">${label(key)} ${n}</button>`:'';
+  }).join('');
+  shownGroups=groups.filter(g=>(groupMode==='all'||g.state===groupMode) &&
+    (!q||g.code.includes(q)||g.before.some(r=>r.includes(q))||g.after.some(r=>r.includes(q))));
+  $('groupList').innerHTML=shownGroups.map(g=>{
+    const refs=[...new Set([...g.before,...g.after])];
+    return `<button data-code="${g.code}" class="${selectedGroup?.code===g.code?'active':''}"><b>${g.code}</b><span>${g.before.length}${b?' → '+g.after.length:''} 件</span><small>${g.state} · ${refs.slice(0,5).map(esc).join('、')}${refs.length>5?'…':''}</small></button>`;
+  }).join('')||'没有匹配的扩展料号';
+  $('groupNote').textContent='点击料号联动下方位号和位置图。仅比较已知扩展料号，未判断能否替换。';
+  $('exportGroups').disabled=!shownGroups.length;
+  $('exportGroups').textContent=`导出分组 CSV · ${shownGroups.length} 种`;
+}
+$('openGroups').onclick=()=>{setGroupPanel($('groupPanel').hidden);if(!$('groupPanel').hidden)renderGroups()};
+$('groupQuery').oninput=renderGroups;
+$('groupTabs').onclick=e=>{if(e.target.dataset.group){groupMode=e.target.dataset.group;renderGroups()}};
+$('groupList').onclick=e=>{
+  const code=e.target.closest('[data-code]')?.dataset.code;
+  const g=shownGroups.find(row=>row.code===code);
+  if(!g)return;
+  selectedGroup={code,refs:new Set([...g.before,...g.after])};
+  filter='group';$('query').value='';renderGroups();renderList();
+};
+
+function renderList(){
+  const q=$('query').value.trim().toUpperCase();
+  const modes=[['all','全部',()=>true],...(b?[['diff','变化',r=>r.changed]]:[]),['ext','扩展库',r=>(b?r.y:r.x)?.cls==='扩展库'&&r.part.bom===true],['unknown','待核对',r=>r.unresolved]];
+  if(selectedGroup) modes.push(['group',selectedGroup.code,r=>selectedGroup.refs.has(r.ref)]);
+  if(filter.startsWith('issue:')) modes.push([filter,filter.slice(6),r=>r.issues.includes(filter.slice(6))]);
+  for(const el of $('issues').querySelectorAll('button')) el.classList.toggle('active',el.dataset.mode===filter);
+  $('tabs').innerHTML=modes.map(([key,label,test])=>`<button data-mode="${key}" class="${filter===key?'active':''}">${label} ${all.filter(test).length}</button>`).join('');
+  visible=all.filter(modes.find(m=>m[0]===filter)[2]).filter(r=>[r.ref,...[r.x,r.y].flatMap(p=>[p?.sku,p?.model,p?.name,p?.brand,p?.category,p?.pkg,p?.value,p?.conflict,p?.fitNote])].some(v=>v?.toUpperCase().includes(q)));
+  const cell=p=>p?`${esc(p.sku||(p.conflict?'待核对':'未提供'))}<small>${esc(p.cls||'库别未知')}</small>`:'—';
+  $('rows').innerHTML=visible.map(r=>`<tr data-ref="${esc(r.ref)}"><td>${refButton(r.ref)}</td><td>${cell(r.x)}</td><td>${b?cell(r.y):esc(r.x.model||r.x.name||r.x.value||'—')+'<small>'+esc(r.x.brand||'品牌未知')+' · '+esc(r.x.category||'类别未知')+(r.x.basis?.endsWith('推测')?'（推测）':'')+'</small>'}</td><td class="${r.unresolved?'amber':r.changed?'positive':''}">${esc(status(r))}</td></tr>`).join('')||'<tr><td colspan="4">没有匹配的记录</td></tr>';
+  $('scroll').scrollTop=0;
+  $('download').disabled=!visible.length;
+  $('download').textContent=`导出 CSV · ${visible.length} 行`;
+  select(visible[0]?.ref);
+}
+function show(first,second,source){
+  const diff=second?pcbScan.compare(first,second):null;
+  pins=[];returnTo=null;$('mapJumpBar').hidden=true;
+  a=first;b=second;error();budgetUI.reset(b||a,!!b);
+  groups=[];shownGroups=[];selectedGroup=null;groupMode='all';$('groupQuery').value='';
+  setGroupPanel(false);
+  for(const key of ['issues','summaryText','groupList','groupTabs','groupNote']) $(key).replaceChildren();
+  $('after').disabled=!a;$('results').hidden=!a;$('empty').hidden=!!a;
+  $('status').textContent=source;$('query').value='';$('download').disabled=!a;
+  $('name').textContent=second?'PCB 改版对比':'PCB 物料盘点';
+  const slotLabel=(p,action)=>p?`${esc(p.name)}<small>${p.rows.length} 件　·　${esc(p.id.slice(0,12))}　·　点击更换</small>`:action;
+  $('first').innerHTML=slotLabel(a,'选择或拖入原版 PCB');$('second').innerHTML=slotLabel(b,'选择或拖入改版副本（可选）');
+  if(!a){all=visible=[];focus=null;$('download').textContent='导出清单 CSV';for(const id of ['rows','map','detail','meta','stats'])$(id).replaceChildren();return}
+  const base=pcbScan.summary(a),current=pcbScan.summary(b||a);
+  const index=p=>new Map(p?.rows.map(r=>[r.ref,r]));const left=index(a),right=index(b);
+  all=[...new Set([...left.keys(),...right.keys()])].map(ref=>{
+    const x=left.get(ref),y=right.get(ref),part=y||x,flags=diff?.changed.get(ref);
+    const ax=pcbScan.issues(x),by=pcbScan.issues(y);
+    const issues=[...new Set([...ax,...by])];
+    const reasons=b?issues.map(k=>(ax.includes(k)?by.includes(k)?'A/B ':'A ':'B ')+k):issues;
+    return {ref,x,y,part,flags,changed:!!flags,issues,reasons,unresolved:!!issues.length};
+  });
+  initGroups();
+  const metric=(name,value,desc,cls='')=>`<div class="card"><small>${name}</small><b class="${cls}">${value}</b><small>${desc}</small></div>`;
+  const cost=diff?.net==null?'待核对':`${diff.net<0?'增加':'节省'} ¥${Math.abs(diff.net)*fee}`;
+  $('stats').innerHTML=metric('PCB 器件',b?`${a.rows.length} → ${b.rows.length}`:a.rows.length,`不计入 BOM ${current.excluded} 件`)+metric('已知扩展料号',b?`${base.groups.size} → ${current.groups.size}`:base.groups.size,'按料号去重','blue')+(b?metric('变化位号',diff.changed.size,`其中换料 ${all.filter(r=>r.flags?.includes('换料')).length} 件`)+metric('预计换料费变化',cost,diff.net==null?`${diff.unresolved.size} 个位号信息不全`:`消失 ${diff.gone.length} 种 · 新增 ${diff.added.length} 种`,diff.net==null||diff.net<0?'amber':'positive'):metric('已知单件扩展料号',[...base.groups.values()].filter(g=>g.length===1).length,'仅统计已知记录，需核查替代性')+metric('待核对',base.unknown,'料号、库别或 BOM 属性不全',base.unknown?'amber':''));
+  $('caption').textContent=b?'逐位号对比':'物料清单';$('head').innerHTML=`<tr><th>位号</th><th>${b?'A 原版':'料号'}</th><th>${b?'B 改版':'型号 / 品牌'}</th><th>${b?'记录差异':'分类'}</th></tr>`;
+  $('meta').innerHTML=b?`已知扩展料号中消失　${esc(diff.gone.join('、')||'无')}<br>新增　${esc(diff.added.join('、')||'无')}${diff.unresolved.size?'<br>资料不全　'+[...diff.unresolved].map(refButton).join(''):''}`:'点击位号查看详情。扩展库分类以 PCB 文件或宿主返回值为准。'+(a.rows.some(p=>p.conflict&&p.bom===false)?' 不计 BOM 的属性冲突已保留在器件识别区。':'');
+  filter=diff?.changed.size?'diff':'all';renderList();
+}
+function interrupt(){
+  ++epoch;
+  $('reading').hidden=true;
+  $('choices').hidden=true;
+  $('choices').replaceChildren();
+  error();
+}
+async function read(task,side,source){
+  interrupt();
+  const token=epoch;
+  try{
+    const board=await task(token);
+    if(epoch===token && board)show(side==='A'?board:a,side==='B'?board:null,source);
+  }catch(e){
+    if(epoch===token)error((e instanceof SyntaxError?'日志格式异常，请选择已保存的 V3 .epcb2 文件。':e.message)+' 本次读取未生效。');
+  }finally{if(epoch===token)$('reading').hidden=true}
+}
+const sizeLabel=n=>(n/1048576).toFixed(2)+' MiB';
+function load(file,side){
+  return read(token=>{
+    $('reading').hidden=false;
+    $('bar').value=0;
+    $('progress').textContent='正在读取 '+file.name;
+    return pcbScan.parseFile(file,(done,total)=>{
+      $('bar').value=done/total;
+      $('progress').textContent=side+' · '+file.name+'　'+Math.floor(done/total*100)+'%　'+sizeLabel(done)+' / '+sizeLabel(total);
+    },()=>token!==epoch);
+  },side,'本机文件 · 分块读取 · 更换 A 版会重置对比');
+}
+function choose(files,side){
+  interrupt();
+  if(!files.length){error('未找到 .epcb2，请检查工程目录下的 pcb 文件夹。');return}
+  if(files.length===1)return load(files[0],side);
+  if(!files.every(f=>/\.epcb2$/i.test(f.name))){error('请单独选择 .epcb2 文件，或拖入一个工程目录。');return}
+  const title=document.createElement('strong');
+  title.textContent='请选择 '+side+' 版板页';
+  $('choices').append(title);
+  for(const file of files){
+    const option=document.createElement('button');
+    option.textContent=file.name+' · '+sizeLabel(file.size);
+    option.onclick=()=>load(file,side);
+    $('choices').append(option);
+  }
+  $('choices').hidden=false;
+}
+async function folderBoards(dir,token){
+  async function entries(folder){
+    const reader=folder.createReader(), result=[];
+    while(token===epoch){
+      const batch=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));
+      if(!batch.length)break;
+      result.push(...batch);
+    }
+    return result;
+  }
+  const root=await entries(dir);
+  const pcb=root.find(e=>e.isDirectory && e.name.toLowerCase()==='pcb');
+  const pages=(pcb?await entries(pcb):root).filter(e=>e.isFile && /\.epcb2$/i.test(e.name));
+  return Promise.all(pages.map(e=>new Promise((resolve,reject)=>e.file(resolve,reject))));
+}
+for(const [id,side] of [['before','A'],['after','B']]){
+  const btn=$(id);btn.onclick=()=>{slot=side;$('file').click()};
+  btn.ondragover=e=>{e.preventDefault();if(!btn.disabled)btn.classList.add('drag')};btn.ondragleave=()=>btn.classList.remove('drag');
+  btn.ondrop=async e=>{
+    e.preventDefault();btn.classList.remove('drag');if(btn.disabled)return;
+    interrupt();const token=epoch;
+    const transfer=e.dataTransfer;
+    try{
+      const entry=transfer.items?.length===1 && transfer.items[0].webkitGetAsEntry?.();
+      if(!entry?.isDirectory)return choose(Array.from(transfer.files),side);
+      const files=await folderBoards(entry,token);
+      if(token===epoch)return choose(files,side);
+    }catch(err){if(token===epoch)error('目录读取失败，请直接选择 pcb 文件夹中的 .epcb2。')}
+  };
+}
+for(const name of ['dragover','drop'])window.addEventListener(name,e=>e.preventDefault());
+$('cancelRead').onclick=interrupt;
+$('file').onchange=e=>{if(e.target.files.length)choose(Array.from(e.target.files),slot);e.target.value=''};
+$('issues').onclick=$('tabs').onclick=e=>{
+  const mode=e.target.dataset.mode;
+  if(!mode)return;
+  if(mode.startsWith('issue:'))$('query').value='';
+  if(mode!=='group'&&selectedGroup){selectedGroup=null;renderGroups()}
+  filter=mode;renderList();
+};
+$('query').oninput=renderList;
+for(const id of ['map','rows','meta','identityRows'])$(id).onclick=e=>{const ref=e.target.closest('[data-ref]')?.dataset.ref;if(!ref)return;
+  if(!visible.some(r=>r.ref===ref)){filter='all';selectedGroup=null;$('query').value='';renderGroups();renderList()}
+  select(ref);if(id!=='rows')$('rows').querySelector('.sel')?.scrollIntoView({block:'nearest'});
+};
+function download(data,name){
+  const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+$('download').onclick=()=>download(pcbScan.csv(visible,status),b?'ECO-compare.csv':'ECO-inventory.csv');
+$('exportGroups').onclick=()=>download(pcbScan.groupCsv(shownGroups,!!b),'ECO-extended-parts.csv');
+$('clear').onclick=()=>{interrupt();show(null,null,'支持大文件分块读取 · 拖入工程目录或选择 pcb 文件夹内的 .epcb2')};
+if(typeof eda!=='undefined' || window.parent && window.parent!==window){
+  $('hostHint').hidden=false;
+  $('hostHint').textContent=pcbScan.hostReady(typeof eda==='undefined'?null:eda)?
+    '已检测到 EDA 读取接口 · 点击「读取当前 PCB」获取快照，更改后请重新读取。':
+    '当前页面未获得完整的 EDA 读取接口。可拖入已保存的 .epcb2，文件盘点独立于宿主读取。';
+}
+if(typeof eda!=='undefined' && pcbScan.hostReady(eda)){
+  $('live').hidden=false;
+  $('pair').hidden=false;
+  function address(){
+    const url=$('pairUrl').value.trim();
+    if(!/^http:\/\/127\.0\.0\.1:\d{1,5}\/[a-f0-9]{32}\/$/.test(url))throw Error('请粘贴启动器提供的本机连接地址。');
+    return url;
+  }
+  $('connect').onclick=async()=>{
+    try{
+      const url=address(),board=await pcbScan.live(eda);
+      eda.sys_Window.open(url+'?pcb='+encodeURIComponent(board.id)+'&project='+encodeURIComponent(board.projectId),'_blank');
+      $('hostHint').textContent='已请求打开浏览器。若未弹出，请切换到启动器自动打开的工作台。';
+      error();
+    }catch(e){error(e.message)}
+  };
+  $('pairShop').onclick=async()=>{
+    try{
+      const url=address();let board=await pcbScan.live(eda);
+      const request=async(kind,data)=>{
+        if(kind!=='catalog'||board!==a||b)throw Error('请重新连接当前 PCB。');
+        let response;
+        try{
+          response=await eda.sys_ClientUrl.request(url+'catalog','POST',JSON.stringify({...data,pcb:board.id,project:board.projectId}),
+            {headers:{'Content-Type':'application/json','X-Cunjin':'1'}});
+        }catch{throw Error('请检查启动器和扩展外部交互权限，或在浏览器工作台查价。')}
+        const value=await response.json();
+        if(!response.ok)throw Error(value.error||'请重新启动寸金并核对本机地址。');
+        return value;
+      };
+      if(!a||b||JSON.stringify(a)!==JSON.stringify(board))show(board,null,'宿主读取 · 当前 PCB');
+      else board=a;
+      budgetUI.connect(request,false);
+      $('hostHint').textContent='已连接，正在核对已保存的阻容规格。';
+      let facts;
+      try{facts=await request('catalog',{factsOnly:true})}catch(e){
+        if(a===board&&!b)$('hostHint').textContent='已连接查价。未取得阻容规格，请核对工程与助手版本。'+e.message;
+        return;
+      }
+      if(board!==a||b||!budgetUI.attach(board,request,facts.passives,facts.sources))return;
+      $('hostHint').textContent='已读取当前板与本地规格。点「联网检查库存与替代」确认后再联网。';
+      error();
+    }catch(e){error(e.message)}
+  };
+  $('live').onclick=async()=>{
+    $('live').disabled=true;
+    try{await read(()=>pcbScan.live(eda),'A','宿主读取 · 本次 PCB 快照，不自动刷新')}
+    finally{$('live').disabled=false}
+  };
+}
+if(demos.length){$('samples').hidden=false;for(const [i,id] of ['rev','power'].entries())$(id).onclick=()=>{interrupt();show(...demos[i], '历史示例 · '+(i?'Case 7 降压板':'Rev.B 双总线控制板')+' · 拖入 A 版即可改用自己的板子')};$('rev').click()}
+})();
+</script></body></html>

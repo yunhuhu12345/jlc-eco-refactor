@@ -6,6 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from jlc_eco_refactor.approval import group_actions, load_approval, plan_seal, select_groups
 from jlc_eco_refactor.cli_bridge import DrcSnapshot
 from jlc_eco_refactor.eprj3_parser import ComponentNode, ProjectSnapshot

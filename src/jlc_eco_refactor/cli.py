@@ -91,6 +91,12 @@ def build_parser() -> argparse.ArgumentParser:
                          help="仅批准指定原扩展料号的完整换料包，可重复，忽略旧批准")
     p_apply.add_argument("--ack-review", action="append", default=[], metavar="位号",
                          help="逐个确认已人工复核的敏感位号，可重复")
+    workbench = sub.add_parser("workbench", help="将冻结审批单生成离线图形工作台")
+    workbench.add_argument("--approval-file", type=Path, required=True)
+    workbench.add_argument("--project", type=Path, help="可选，提供匹配的原始工程以显示 PCB 布局")
+    workbench.add_argument("--after-project", type=Path, help="可选，实改后已保存的单板工程副本，需同时提供原工程和回执")
+    workbench.add_argument("--receipt", type=Path, help="同一冻结计划的历史实改回执")
+    workbench.add_argument("--out", type=Path, required=True, help="新建的独立 HTML 文件")
     p_export = sub.add_parser("export", help="按执行回执离线重导出报告")
     p_export.add_argument("--receipt", type=Path, required=True)
     for action in (p_ref, p_ask, p_apply):
@@ -128,6 +134,15 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "workbench":
+        from jlc_eco_refactor.workbench import generate
+        try:
+            generate(args.approval_file, args.project, args.out, args.receipt, args.after_project)
+        except (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            print(f"工作台生成失败 {exc}", file=sys.stderr)
+            return 1
+        print(f"离线改版工作台已生成 {args.out}")
+        return 0
     if args.command == "review":
         from jlc_eco_refactor.review import run_review
         try:

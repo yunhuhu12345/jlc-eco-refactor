@@ -8,6 +8,7 @@ from html import escape
 from typing import Iterable, Sequence
 
 from jlc_eco_refactor import __version__
+from jlc_eco_refactor.pcb_map import render_map
 from jlc_eco_refactor.electrical_solver import compute_required_capacitor_voltage, feeder_sku_summary
 
 from jlc_eco_refactor.refactor_agent import BOM_DIFF_PURPOSE, GATE_FIELDS, RESULT_LABELS, RefactorReport, diagnostic_sections, result_summary
@@ -49,6 +50,7 @@ main.wrap { margin-block: 28px 60px; }
 .caption { color: var(--muted); margin: 8px 0 0; font-size: .86rem; }
 .panel { margin-top: 18px; padding: 20px 23px; scroll-margin-top: 16px; }
 .intent { border-left: 4px solid #168687; }
+.pcb-layout { display:grid; grid-template-columns: 1.8fr 1fr; gap:22px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .preserve { white-space: pre-wrap; overflow-wrap: anywhere; }
 .text { margin: 0; }
@@ -89,7 +91,7 @@ td:first-child { font-weight: 630; }
 @media (max-width: 620px) {
   .wrap { width: calc(100% - 32px); }
   .hero .wrap { padding: 24px 0; }
-  .grid, .split { grid-template-columns: 1fr; gap: 10px; }
+  .grid, .split, .pcb-layout { grid-template-columns: 1fr; gap: 10px; }
   .panel { padding: 14px; }
   .report-table { min-width: 620px; }
 }
@@ -216,6 +218,9 @@ def render_html_report(report: RefactorReport, *, user_query: str = "", explanat
         f"<p>{text(BOM_DIFF_PURPOSE)}</p>",
         "<p>门禁写后数据来自触发回滚的尝试。</p>" if report.rolled_back else "",
     ]
+    drawing = render_map(report)
+    if drawing:
+        parts.append(_section("PCB 改版分布与焊盘接触", drawing))
     answer = explanation_zh or report.explanation_zh
     if user_query or answer:
         columns = []
