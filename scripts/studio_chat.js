@@ -59,7 +59,7 @@ const cjChat = (()=>{
 })();
 if(typeof module!=='undefined')module.exports=cjChat;
 
-function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
+function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStart,proof}){
   const stream=$('messages'),field=$('question');
   let ref='',working=false,current='',lastRails={},activeCard;
   const down=()=>stream.scrollTop=stream.scrollHeight;
@@ -184,7 +184,7 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     if(!question.trim()||working)return;
     retire();bubble(esc((selected?'@'+selected+' ':'')+question),'user');
     field.value='';context('');
-    if(!locked&&/缺货|实时查价|查料|采购清单/.test(question)){view('buy');$('fullScan').click();return}
+    if(!locked&&/缺货|实时查价|查料|采购清单/.test(question)){view('buy');if(!demo)$('fullScan').click();return}
     if(!bound){
       if(/绑定/.test(question))return $('upgradeBoard').click();
       return bubble('请先点顶部「绑定所属工程」，即可核对焊盘、供电和替换风险。');
@@ -203,14 +203,21 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
   if(!bound)$('safety').hidden=true;
   $('engine').onchange=()=>{retire();$('engineState').textContent=$('engine').value==='offline'?'本地分析 · 免费':'云端规划 · 发送前需确认'};
   const dialog=$('modelDialog'),engine=$('engine'),vendor=$('modelVendor');
+  if(demo){
+    $('modelStorage').options[1].remove();
+    dialog.querySelector('p').textContent='仅演示内存配置，退出即清除。请使用虚构密钥，演示不会调用模型。';
+    dialog.querySelector('small').textContent='演示期间只使用免费本地引擎。';
+    $('modelSave').textContent='临时添加';
+    field.placeholder='试试点右图的器件，或输入「@C13 为什么不能改？」';
+  }
   let presets=[],models=[];
   function renderModels(selected){
     engine.options.length=1;
     $('myModels').replaceChildren();
     for(const m of models.slice(1)){
       const label=`${m.vendor} · ${m.model}`;
-      const option=new Option(label+(m.available?'':'（未配置）'),m.id);
-      option.disabled=!m.available;engine.add(option);
+      const option=new Option(label+(demo?'（仅展示）':m.available?'':'（未配置）'),m.id);
+      option.disabled=demo||!m.available;engine.add(option);
       if(!m.removable)continue;
       const row=document.createElement('div'),remove=document.createElement('button');
       row.textContent=label+(m.storage==='local'?' · 本机保存':' · 本次有效');
@@ -254,7 +261,7 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     $('modelKey').value='';
     changeModel(async()=>{
       const row=await send('agent/models',request);
-      models.push(row);renderModels(row.id);dialog.close();
+      models.push(row);renderModels(demo?'offline':row.id);dialog.close();
     });
   };
   async function start(){
@@ -264,10 +271,11 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     const tasks=info?.tasks||['查实时缺货与省钱方案','绑定所属工程解锁 AI 改板','查看采购清单'];
     if(bound){
       const protectedRefs=Object.keys(info.protected);
-      bubble(`<h3>已读完这块${info.layers?' '+info.layers+' 层':''}板</h3>我会先找能省钱的用料，再核对电气风险。<div class="facts"><span><b>${info.components}</b>板上器件</span><span><b>${info.rails.length}</b>待核对电压</span><span><b>${protectedRefs.length}</b>受保护器件</span></div>
+      const opening=demo?'这是一个免 EDA 只读演示副本。你可以直接点器件、问 Agent、查看 7 颗大料与物理护栏反证；真实写板需要连接本机嘉立创 EDA 工程并经过人工审批。':'我会先找能省钱的用料，再核对电气风险。';
+      bubble(`<h3>已读完这块${info.layers?' '+info.layers+' 层':''}板</h3>${opening}<div class="facts"><span><b>${info.components}</b>板上器件</span><span><b>${info.rails.length}</b>待核对电压</span><span><b>${protectedRefs.length}</b>受保护器件</span></div>
         <p>${info.candidates.length} 件扩展阻容可尝试转基础库。</p>
         <b>${info.regulators.length} 颗芯片可评估国产平替</b><div class="chipRefs">${info.regulators.map(c=>`<button data-chip="${esc(c.ref)}" title="${esc(c.model)}">${esc(c.ref+' '+c.label)}</button>`).join('')}</div>
-        <details><summary>查看供电与保护清单</summary><p>${esc(info.rails.map(r=>r.net).join('、'))}</p><p>${esc(protectedRefs.join('、'))}</p></details>`,'intro').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>ask('有没有国产平替？',b.dataset.chip));
+        <details><summary>查看供电与保护清单</summary><p>${esc(info.rails.map(r=>r.net).join('、'))}</p><p>${esc(protectedRefs.join('、'))}</p></details>`,'intro').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>ask(demo?'能否替换？':'有没有国产平替？',b.dataset.chip));
     }else bubble(`<h3>已读取 ${board.rows.length} 件器件</h3><p>现在可以查价、看库存和导出采购清单。绑定所属工程后，我还能核对电路并规划改板。</p><p>审批通过后只会写入新副本。</p>`,'intro');
     stream.insertAdjacentHTML('beforeend','<small>选一项开始，或直接告诉我你的需求</small><div class="shortcuts"></div>');
     tasks.forEach((q,i)=>{

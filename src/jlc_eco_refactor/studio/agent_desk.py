@@ -10,7 +10,7 @@ from .. import llm_router, pin_to_pin_swap as ptp
 from ..cli_bridge import LcedaCliError
 from ..electrical_solver import CHIP_KNOWLEDGE
 from . import byok, diagnostics
-from .session import SessionError, source_digest
+from .session import DemoJob, SessionError, source_digest
 
 STAGES = dict(topology='读取拓扑', rails='确认供电前提', analysis='模型 / 规则分析',
               guards='物理护栏校验', library='官方库查询', approval='生成审批方案')
@@ -92,9 +92,11 @@ def brief(job):
             continue
         rails.append(dict(net=net, nominal_hint_v=hint, suggested_v=round(hint*1.05, 6) if hint else None))
     chip = next((c['ref'] for c in chips if c['options']), chips[0]['ref'] if chips else None)
+    tasks = ['全板稳妥降本', f'评估 {chip} 芯片国产平替' if chip else '查看全板保护区', '演练防幻觉物理护栏']
+    if isinstance(job, DemoJob):
+        tasks = ['@C13 为什么不能改？', '演练物理反证', '查看采购清单']
     return dict(layers=job.layers, components=len(parts), protected=protected, candidates=candidates,
-                regulators=chips, rails=rails, tasks=['全板稳妥降本', f'评估 {chip} 芯片国产平替' if chip else '查看全板保护区',
-                                                   '演练防幻觉物理护栏'])
+                regulators=chips, rails=rails, tasks=tasks)
 
 
 def answer(job, ref, rails):
@@ -126,13 +128,17 @@ class Stopped(Exception):
 
 
 class Desk:
-    def __init__(self, lock, path=None, factory=None, *, user_dir=None, project=None):
+    def __init__(self, lock, path=None, factory=None, *, user_dir=None, project=None, demo=False):
+        self.demo = demo
         self.lock = lock
         self.guard = threading.Lock()
         self.task = dict(status='idle')
         self.ticket = None
         self.factory = factory or llm_router.LlmRouter
         self.configs = {}
+        self.storage = {}
+        if demo:
+            return  # No discovery, including the Windows private store.
         if path and Path(path).is_file():
             try:
                 configs = llm_router.load_model_configs(Path(path))
@@ -144,7 +150,6 @@ class Desk:
                        not any(t.api_key and t.api_key in s for t in configs) for s in labels):
                     self.configs[secrets.token_hex(8)] = c
 
-        self.storage = {}
         self.store = byok.PrivateStore(user_dir, project)
         for config in self.store.load():
             self._add(config, 'local')
@@ -182,6 +187,8 @@ class Desk:
                 self.ticket = None
                 return dict(removed=True)
             storage = req.get('storage', 'memory')
+            if self.demo and storage != 'memory':
+                DemoJob.reject()
             if storage not in ('memory', 'local'):
                 raise SessionError('INVALID_STORAGE', '请选择有效的保存方式。')
             config = byok.validate({k:v for k,v in req.items() if k != 'storage'})
@@ -210,9 +217,13 @@ class Desk:
             return dict(status='stopping')
 
     def chat(self, job, req):
+        if self.demo and (req.get('model_id', 'offline') != 'offline' or req.get('confirmed_cloud')):
+            DemoJob.reject()
         q = req.get('question')
         if not isinstance(q, str) or not q.strip() or len(q) > 2000:
             raise SessionError('QUESTION', '请用一两句话说明想做什么。')
+        if self.demo and re.search('写板|改板|写入|执行方案|生成方案', q):
+            DemoJob.reject()
         ref = req.get('ref', '')
         mention = re.search(r'@([a-z]+\d+[a-z]?)', q, re.I | re.ASCII)
         if mention:
@@ -233,6 +244,8 @@ class Desk:
                 if match:
                     ref = match[1].upper()
             return answer(job, ref, rails)
+        if self.demo:
+            DemoJob.reject()
         info = brief(job)
         swap = req.get('swap', '')
         chips = {c['ref']: c for c in info['regulators']}

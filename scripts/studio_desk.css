@@ -90,3 +90,8 @@ body.paired{background:#eef3f2;color:#102f35;margin:0;font:14px/1.55 'Segoe UI',
 #desk .chipPicker label:not([hidden]){display:block;margin:10px 0 0;color:#476565;font-size:13px}
 #desk .chipPicker :is(input,select){display:block;width:100%;margin-top:4px}
 #desk .chipPicker [role=alert]{color:#a03923}
+#desk.demo .bubble.intro{padding:16px 20px;line-height:1.5;margin-bottom:10px}
+#desk.demo .facts{margin:10px 0;padding:8px 0}
+#desk.demo .intro p{margin:8px 0}
+#desk.demo .shortcuts{gap:6px;margin:6px 0}
+#desk.demo .shortcuts button{padding:8px 12px}

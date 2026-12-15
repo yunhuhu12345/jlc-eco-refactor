@@ -198,6 +198,9 @@ class LocalPanel(BaseHTTPRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError('请求必须为 JSON 对象。')
             job=self.server.job
+            if self.server.demo and not configuring and route not in (
+                    'agent/brief', 'agent/chat', 'snapshot', 'diagnose', 'counterexample', 'trial'):
+                session.DemoJob.reject()
             if configuring:
                 result=self.server.desk.configure(request, delete=route.endswith('/delete'))
             elif cancel:
@@ -247,13 +250,14 @@ def panel(job, key='', *, models_path=None, router_factory=None, user_dir=None):
         raise ValueError('请使用完整初始化的工程会话。')
     server=ThreadingHTTPServer(('127.0.0.1',0),LocalPanel)
     server.daemon_threads=False
-    server.market=Market(key)
+    server.demo=isinstance(job, session.DemoJob)
+    server.market=None if server.demo else Market(key)
     server.lock=threading.Lock()
     project = (job.owner or job.manifest.parent) if isinstance(job, FileInventory) else vars(job).get('root')
-    server.desk=agent_desk.Desk(server.lock, models_path, router_factory, user_dir=user_dir, project=project)
+    server.desk=agent_desk.Desk(server.lock, models_path, router_factory, user_dir=user_dir, project=project, demo=server.demo)
     server.address=f'127.0.0.1:{server.server_port}'
     server.base='/'+secrets.token_hex(16)+'/'
-    server.market_ready=bool(key)
+    server.market_ready=not server.demo and bool(key)
     bind(server, job)
     return server
 
@@ -269,7 +273,7 @@ def bind(server, job):
         return
     script=(HERE/'cunjin_scan.js').read_text(encoding='utf8')
     board = dict(job.scan,**vars(job).get('geometry',{}),passives=vars(job).get('passives', []))
-    info=json.dumps(dict(marketReady=server.market_ready,archive=bool(vars(job).get('decision_file')),name=Path(job.manifest).stem,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
+    info=json.dumps(dict(demo=server.demo,marketReady=server.market_ready,archive=bool(vars(job).get('decision_file')),name=Path(job.manifest).stem,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
     server.home=paired_page(scan_html(),common+script.replace('@@SESSION@@',info))
     server.review=common+(HERE/'cunjin_review.js').read_text(encoding='utf8')
     server.job=job
@@ -279,11 +283,16 @@ def main():
     parser=argparse.ArgumentParser(description='寸金 · 连接打开的 EDA 窗口、已保存工程或单板')
     parser.add_argument('project',nargs='?',type=Path,help='已保存的 .eprj3 工程或 .epcb2 板页（只读启动）')
     parser.add_argument('--out',type=Path,default=HERE.parent/'.jlc_backups'/'cunjin')
+    parser.add_argument('--demo', action='store_true', help='免 EDA 只读体验随包 Rev.B 工程')
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--ask-key',action='store_true',help='在本机终端输入商城 API Key，本次运行有效')
     parser.add_argument('--decision-file',type=Path,help='仅在明确授权审查时使用本地归档决策')
     args=parser.parse_args()
-    if args.project and args.project.suffix.lower()=='.epcb2':
+    if args.demo:
+        if args.project or args.ask_key or args.decision_file:
+            parser.error('演示只读取随包的 Rev.B 工程，不接受外部工程、密钥或归档决策。')
+        job=session.DemoJob()
+    elif args.project and args.project.suffix.lower()=='.epcb2':
         if args.ask_key:
             parser.error('单板模式请使用普通启动器，无需商城密钥。')
         job=FileInventory(args.project,args.out,decision_file=args.decision_file)
@@ -299,14 +308,24 @@ def main():
             parser.error('请先在 EDA 打开已保存的 PCB，多个窗口时请将目标 .eprj3 文件拖到启动脚本上。')
         else:
             job=Job(bridge,sessions[0],args.out,decision_file=args.decision_file)
-    key = getpass('立创商城 API Key（隐藏输入，直接回车跳过）：').strip() if args.ask_key else ''
-    local = os.environ.get('LOCALAPPDATA')
-    with panel(job, key, models_path=HERE.parent/'models.local.json',
-               user_dir=Path(local)/'cunjin' if local else None) as server:
+    options = {}
+    if not args.demo:
+        local = os.environ.get('LOCALAPPDATA')
+        options = dict(key=getpass('立创商城 API Key（隐藏输入，直接回车跳过）：').strip() if args.ask_key else '',
+                       models_path=HERE.parent/'models.local.json', user_dir=Path(local)/'cunjin' if local else None)
+    with panel(job, **options) as server:
         url='http://'+server.address+server.base
-        print('寸金 · 当前工程',job.manifest,'\n结果目录',getattr(job,'output','单板模式仅在浏览器导出'),'\n本机连接地址',url,'\n两小时后停止，按 Ctrl+C 提前结束。',flush=True)
+        mode = '演示模式 · 只读 · 无需 EDA · 云端 ¥0' if args.demo else (
+            '单板模式仅在浏览器导出' if isinstance(job, FileInventory) else f'结果目录 {job.output}')
+        print('寸金 · 当前工程',job.manifest,'\n'+mode,'\n本机连接地址',url,
+              '\n请保持本窗口打开。两小时后停止，按 Ctrl+C 提前结束。',flush=True)
         if not args.no_browser:
-            webbrowser.open(url)
+            try:
+                opened = webbrowser.open(url)
+            except Exception:
+                opened = False
+            if not opened:
+                print('未能自动打开浏览器，请复制上方本机连接地址到浏览器地址栏。', flush=True)
         server.timeout=1
         end=time.monotonic()+7200
         while time.monotonic()<end:

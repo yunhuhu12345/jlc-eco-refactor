@@ -456,6 +456,7 @@ class FileInventory:
 
 class Job:
     """A saved project, optionally paired with a live editor for additional freshness checks."""
+    demo = False
     _source_digest = staticmethod(source_digest)
     _load_selection = staticmethod(load_selection)
 
@@ -466,8 +467,8 @@ class Job:
     def __init__(self, bridge, session, output, *, decision_file=None, router=None):
         self.session = self.editor = session.get('sessionId')
         self.root, self.manifest = resolve_eprj3_dir(checked_path(session['path']))
-        self.output = checked_path(output).resolve()
-        if self.output.is_relative_to(self.root):
+        self.output = None if self.demo else checked_path(output).resolve()
+        if self.output and self.output.is_relative_to(self.root):
             raise SessionError('OUTPUT_INSIDE_PROJECT', '输出须在工程外。')
         if len(list(self.root.glob('*.eprj3'))) != 1:
             raise SessionError('AMBIGUOUS_PROJECT', '请选择只含一个工程的目录。')
@@ -682,8 +683,26 @@ class Job:
         return status
 
 
+class DemoJob(Job):
+    """Read the packaged design with the normal project parser, without an editor or output."""
+    demo = True
+
+    def __init__(self):
+        project = Path(__file__).resolve().parents[3] / 'examples' / 'case9_revb_4layer_stm32_dual_bus_node'
+        super().__init__(None, {'path': project}, None)
+
+    @staticmethod
+    def reject(*args, **kwargs):
+        raise SessionError('DEMO_READ_ONLY', '当前为免 EDA 只读演示模式，不会改板或扣费。'
+                           '真实写板请启动本机嘉立创 EDA Pro 半离线模式并运行 scripts/CunJin.cmd。', 403)
+
+    plan = apply = duplicate = reject
+
+
 @contextmanager
 def library(job, request):
+    if isinstance(job, DemoJob):
+        job.reject()
     if not isinstance(job, Job) or job.session or not {'identify', 'source', 'restock', 'reviewPart'} & request.keys():
         yield
         return

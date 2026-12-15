@@ -1,14 +1,20 @@
-function openDesk(board,send,{bound=false,archive=false,market=false,name=board.name}={}){
+function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,name=board.name}={}){
   const root=$('desk'),one=q=>root.querySelector(q),many=q=>[...root.querySelectorAll(q)];
   const money=n=>n==null?'待补价':'¥'+n.toFixed(2),text=(id,s)=>$(id).textContent=s;
   const refs=new Map(board.rows.map(p=>[p.ref,p]));
   const selectedKey='寸金:'+location.pathname+board.id;
   document.body.classList.add('paired');document.body.prepend(root);root.hidden=false;
-  text('boardTitle',name);$('boardTitle').title=name;text('binding',bound?'已绑定工程':'单板只读');
+  text('boardTitle',demo?'Case 9 · Rev.B':name);$('boardTitle').title=name;text('binding',demo?'演示模式 · 只读 · 无需 EDA · 云端 ¥0':bound?'已绑定工程':'单板只读');
   $('upgradeBoard').hidden=bound;$('quantity').append($('batchSize'),' 块');
   $('shopSlot').append($('fullScan'));text('fullScan','查料与备选');
   $('notices').append($('askShop'),$('queryTools'));
   $('inputPrices').append($('ownQuotes').previousElementSibling,$('ownQuotes'),$('reprice'),$('manualStatus'),$('catalogQuote'),$('refreshQuote'));
+  if(demo){
+    root.classList.add('demo');
+    $('binding').classList.add('gold');
+    $('freeze').hidden=true;
+    text('marketStatus','仅限本地试算。点击「本地报价」补充单价与库存，或直接导出采购清单。');
+  }
   let limits={};
   let preset='saving',facet='all',tab='info',focusRef='',zoom=1,center=false,trial=null,plan=null,roles=null,experiments=null;
   let cards=[],index=new Map(),snapshot={},candidates=[],timer,version=0,writing=false,receipt=null,actual=false;
@@ -76,7 +82,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     text('extKpi',delta==null?'—':`${delta>0?'+':''}${delta} 种`);text('costKpi',money(fee));
     text('coverage',`已计价 ${before.filter(l=>l.amount!=null).length}/${before.length} · ${smt()?'SMT 仓未核验':'手焊免换料费'}`);
     const changed=updateActions();
-    showMessage(chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
+    showMessage(demo?'演示不会查询商城或写板。缺少报价的料号不计入小计。':chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
       `${changed} 件建议调整 · ${!bound?'绑定工程后才可审查写板':!group?'芯片档需先完成含芯片的规划':'已完成芯片规划'}${smt()?' · 商城库存快照 ≠ 已核验 SMT 贴片仓库存':''}`);
     drawCards();drawMap();detail();
   }
@@ -98,7 +104,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     if(original)for(const [sku,a] of new Map(variants.map(a=>[a['Supplier Part'],a])))html+=table(sku,fields.map(k=>[k,original[k],a[k]]));
     for(const opt of review?.options||[])html+=table(opt.quote.code,review.fields.map(([k,v],i)=>[k,v,opt.values[i]]));
     if(review)html+=`<p class="warn">${esc(review.issue||'橙色表示差异或缺失，仅作人工核对。')}</p>`;
-    if(/^[LDF]/.test(p.ref))html+=`<button data-review="${esc(p.sku)}">核对同类参数</button>`;
+    if(!demo&&/^[LDF]/.test(p.ref))html+=`<button data-review="${esc(p.sku)}">核对同类参数</button>`;
     if(c.chips)html+=cjDesk.chipGroup(plan).actions.map(a=>`<p>${esc(a.designator)} · ${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p>`).join('');
     return html;
   }
@@ -243,7 +249,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     download(pcbScan.encodeCsv(rows),'寸金采购.csv');
   };
   $('mapResult').onclick=()=>{actual=!actual;text('mapResult',actual?'查看原板':'查看实改');tab='info';drawMap();detail()};
-  const chat=conversation({bound,board,send,view,canStart:()=>!budgetUI.snapshot().busy,
+  const chat=conversation({bound,demo,board,send,view,canStart:()=>!budgetUI.snapshot().busy,
     proof(cards){experiments={cards};detail()},
     busy(value){
       writing=value;clearTimeout(timer);version++;updateActions();

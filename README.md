@@ -2,19 +2,40 @@
 
 **参赛话题**：`#嘉立创EDA AI生态热身赛` ｜ **参赛赛道**：`AI Agent 赛道`
 
-面向 **嘉立创 EDA 专业版（`v4.1.126+` 半离线模式）** 与新一代目录化 **`.eprj3`** 工程的**电路拓扑感知 SMT 基础库安全降本与芯片国产平替联动重构 Agent**。
+寸金读取原理图和 PCB，帮你找出可以降本的物料，解释哪些器件需要保留。真实改板由你审批，写入隔离副本，保存后重新打开核验。
 
----
+## 30 秒评委零门槛体验（免 EDA / 免 Key / ¥0）
 
-## 寸金本机联动（v0.14 开发中）
+Windows 需要 **Python 3.10+**，无需安装第三方包。解压完整仓库，双击根目录的 [CunJin-Demo.cmd](./CunJin-Demo.cmd)，或在仓库根目录运行 `python -B scripts/cunjin.py --demo`。保持终端打开。如果浏览器没有弹出，复制终端里的本机连接地址打开。地址仅限本机，两小时内有效，请勿分享。
 
-1. 在 Windows 安装 Python 3.10+（含 `py` 启动器），使用带官方 CLI 的嘉立创 EDA Pro。半离线模式实测版本为 4.1.128。打开独立目录下的本地 `.eprj3` 工程，保存全部文档，切到 PCB 编辑页。联动要求一张 PCB 且有原理图，程序会复制整个工程目录。
-2. 双击 `scripts/CunJin.cmd`。多个工程同时打开时把目标 `.eprj3` 拖到启动器上。也可运行 `py -3 -B scripts/cunjin.py "工程目录"`。助手只监听本机，连接地址两小时有效，请勿分享。浏览器模式无需安装扩展。
-3. 核对路径和板名。按设计依据填写网络工作电压上界，每行 `NET=数值`，单位 V。缺少条件时可先查看拦截原因。默认使用本地规则规划和基础库替换，保留覆铜，不调用云端模型。芯片目标可留空。指定芯片后改用现有重建覆铜流程，本轮界面实测仅覆盖电容替换。
-4. 点「生成降本方案」，核对每组候选和人工复核项。点「执行到新副本」，检查位号后确认。期间保持工程打开，不要切换、编辑文档或关闭终端。程序校验已保存目录指纹和当前 PCB 器件信息，无法识别所有未保存的布线或原理图变化。
-5. 结果默认在 `.jlc_backups/cunjin/ECO-*`，`before` 用于规划，`after` 为执行副本。查看 `receipt.json`、`diff.csv` 和成功核验后的 `verified.html`。中断时先核对回执和副本，避免重复执行。换料费仅为估算，实物性能仍需验证。
+1. **点器件问原因。** 随包 [Case 9 Rev.B](./examples/case9_revb_4layer_stm32_dual_bus_node) 是一块 4 层、72 件器件的板。点左侧七颗大料中的 U2，或点右图器件后问「为什么要保护？」。试试 `@C13 为什么不能改？`，看反馈网络证据。
+2. **看一次错误替换的后果。** 点「演练物理反证」，展开技术依据，再切到「电源兼容风险」查看计算条件。这些反证来自原板数据和本地计算。
+3. **试算并带走清单。** 进入「省钱与采购」，切换手焊散料与嘉立创 SMT，修改板数，按需补充「本地报价」，导出采购 CSV。未报价项保留未知，手焊不计换料费。
 
-### 只有一张 PCB 时（0.15.0）
+演示仅在本机读取样例，不写工程、不连商城或系统库、不调用云端。模型配置只演示内存添加和删除，请用虚构密钥。关闭终端即清除。演示不会读取已有模型设置。
+
+## 真机完整写板闭环说明
+
+1. 用嘉立创 EDA Pro **半离线模式**（实测 4.1.128，含官方 CLI）打开独立目录下、只有一张 PCB 且有原理图的 `.eprj3` 工程。保存全部文档并切到 PCB 页。双击 [scripts/CunJin.cmd](./scripts/CunJin.cmd)，多窗口时将目标 `.eprj3` 拖到启动器上。
+2. 确认板名和「已绑定工程」。选择免费本地引擎，输入「全板稳妥降本」或点选芯片评估国产平替。按设计条件核对供电上界，网名推测和 +5% 预填值仅供参考。选用云端模型需另行确认发送和计费。
+3. 在时间轴查看核验结果，打开审批页逐组检查料号、引脚和电气条件。敏感件及通用大料默认不选，逐项复核后再确认写入。证据不足时保留原件。
+4. 在 `.jlc_backups/cunjin/ECO-*` 中核对规划副本 `before` 和执行副本 `after`。检查 `receipt.json`、`report.html`、`bom_diff.csv` 与成功核验后的 `verified.html`。对照保存重开后的网络、焊盘和 ERC / DRC / 飞线结果。出现中断先检查回执，避免重复执行。
+
+## 能力与实测边界一览表
+
+| 能力 | 证据类型与结果 | 适用边界 |
+| --- | --- | --- |
+| 阻容基础库降本 | 真实 EDA 写板实测，见 [Rev.B 执行报告](./benchmarks/v0.13_release/report.html) | SMT 换料费按整板扩展料号净变化估算，实际以订单为准。敏感件须单独复核。 |
+| Buck 跨 Vref 联动 | 真实 EDA 写板实测，[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 同组替换 U1、R1、R2 | 3.320 V 为名义分压结果。启动、纹波、瞬态和温升待实物验证。 |
+| 7 类 Pin-to-Pin 核验 | 数字隔离器、RS485、CAN、运放/比较器、固定 LDO、独立 ADC/DAC/传感器、MCU 保护。[Rev.B 实测记录](./STATE.md) 中 U2 固定 LDO 写入成功，另有 6 组真实反例 | MCU 禁止自动换料。其他类别按证据逐件评估。独立 ADC 示例用官方库数据与模拟网络，未写板。硬件条件满足后仍需确认寄存器与固件驱动兼容。 |
+| BYOK | 离线与模拟验证覆盖 10 家厂商预设、自定义接口、Windows 当前账户 DPAPI 加密保存和计费确认。另有 [v0.4 云端历史归档](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) | 普通工作台默认仅存内存。历史结果不代表本版完成十厂商云端实测。 |
+| 写板回读与回滚 | 真实 EDA 隔离副本实测。U2 重开核对 72/72 器件、261/261 焊盘网络，ERC、DRC、飞线均 0→0，原工程 6/6 文件哈希不变 | 6 组反例中，3 组脚位冲突、2 组线端余量不足在写入前拦截，U7 保存后新增 1 项间距违规并回滚。 |
+
+**静态库数据与拓扑核验通过**，表示具备 Pin-to-Pin 候选资格。投产前仍需按手册与实物条件复核，尤其是最低输入、压差、散热、动态稳定性、通信速率与隔离耐压。
+
+## 其他入口与历史验收
+
+### 只有一张 PCB 时（普通启动器）
 
 把已保存的原生 V3 `.epcb2` 板页拖到 `scripts/CunJin.cmd`（工具包内为「寸金-启动.cmd」）。也可运行 `py -3 -B scripts/cunjin.py "路径/PCB1.epcb2"`。需要 Windows 和 Python 3.10+，无需启动 EDA、安装扩展或输入密钥。
 
@@ -113,7 +134,7 @@ py -3 -B scripts/build_studio_extension.py `
 
 `--board` 可重复，每次依次提供菜单标题、审批单、原工程、回执、改后副本。后三项可用 `-` 省略。扩展只展示打包时生成的页面，不读写当前文档。打包前请确认可以携带这些设计数据。合并包在 EDA Pro 4.1.128 实测打开 Studio Plus 的 Rev.B 快照、切换联动组和浏览改版对比。此次未实测宿主内下载文件。
 
-## v0.14 开发中 · 授权、PCB 差异图与 Rev.B 专项
+## v0.14 阶段记录 · 授权、PCB 差异图与 Rev.B 专项
 
 在仓库根目录执行 `python -B -m unittest discover -s tests`，无需预设 `PYTHONPATH`。正式发布版本仍为 v0.13.0。
 
@@ -164,7 +185,7 @@ jlc-eco apply $board --approval-file approval.json --selection-file selection.js
 | **2. 嘉立创 SMT 基础库安全降本替换** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：强制执行电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额门禁与分压电阻 $\le 1\%$ 精度门禁，匹配 `Basic Part` 并按唯一扩展库 SKU 估算节省换料费。 | `examples/case1_multirail_costdown` ([实测报告](./benchmarks/report_case1.md)) | 已实测 |
 | **3. 芯片国产平替与外围分压联动重构** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 基础库分压电阻对，名义输出误差 `0.6061% < 1%`，芯片与分压电阻同事务写入。 | [Case 7 全布通实测](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) · [Case 2 历史样例](./benchmarks/report_openai_case2.md) | 已实测 |
 | **4. 异常拦截、事务快照与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + 异封装拦截 (`PACKAGE_INCOMPATIBLE`) + 高压无合规基础库拦截 (`DERATING_UNAVAILABLE`) + `lceda-pro format validate` + 无头 `ERC / PCB DRC` 零恶化校验 + 芯片引脚额定值与 PCB 原位回读。 | `examples/case3_guardrail_intercept` ([实测报告](./benchmarks/report_case3.md)) | 已实测 |
-| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装、原生 SSE 流式防 524 路由与一键多厂商评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [v0.4 10/10 全云端矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) | **10 / 10 全云端实测通过** |
+| **5. CLI 工具 + 标准 Agent Skill + 多模型兼容** | 提供 `jlc-eco` CLI、标准 [`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md) 封装、原生 SSE 流式防 524 路由与一键多厂商评测脚本 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py)。 | [v0.4 10/10 全云端矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史矩阵](./benchmarks/COMPATIBILITY_MATRIX.md) | **v0.4 历史归档，10 / 10** |
 
 ---
 
