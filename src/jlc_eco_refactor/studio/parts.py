@@ -141,7 +141,9 @@ def alternatives(job, request, fields):
                     quote.get('brand') and a.get('Manufacturer') and quote['brand'] != a['Manufacturer']):
                 continue
             attrs = {k:a[k].strip() if isinstance(a.get(k),str) else '' for k in fields}
-            items.append(dict(attrs=attrs,quote=quote))
+            identity = {**attrs, **{k:a.get(k) for k in ('Supplier', 'Manufacturer', 'Designator')}}
+            device = dict(uuid=row['uuid'], libraryUuid=row['libraryUuid'], otherProperty=identity)
+            items.append(dict(attrs=attrs,quote=quote,device=device))
     return dict(source=source,candidates=items)
 
 

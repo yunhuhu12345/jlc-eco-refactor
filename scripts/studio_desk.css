@@ -1,0 +1,47 @@
+body.paired{background:#eef3f2;color:#102f35;margin:0;font:14px/1.55 'Segoe UI','Microsoft YaHei',sans-serif}
+.paired>header,.paired>main.wrap,.paired #budget,.paired #results>.inspect,.paired #results>.grid,.paired #stats{display:none}
+#desk{--ink:#102f35;--teal:#08695e;--mute:#617775;--line:#dce6e4;--gold:#f3c778;--red:#e4514a;--orange:#e49832;--blue:#4284ec;--green:#18aa82;--grey:#91a3aa;display:flex;flex-direction:column;height:100dvh;min-height:660px;font-variant-numeric:tabular-nums}
+#desk [hidden],#desk[hidden]{display:none!important}
+#desk :is(button,select,input,textarea){border:1px solid #d2dfdc;border-radius:7px;background:white;color:var(--ink);font:inherit;padding:7px 12px;line-height:1.4}
+#desk button{white-space:nowrap;cursor:pointer;font-weight:550}
+#desk button:disabled{opacity:.46;cursor:not-allowed}
+#desk button:not(:disabled):hover{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+#desk :is(.toolbar,.hline,.switches,#mapLegend,.logo,.fine,.choiceTop,.choiceMid,.params){display:flex;align-items:center;gap:9px}
+#desk .toolbar{background:var(--ink);color:white;padding:14px 22px;flex-wrap:wrap;gap:10px}
+#desk .toolbar :is(button,input,select){border-color:#466064;background:#203f45;color:white}
+#desk .toolbar option{background:white;color:#123}
+#desk .toolbar .gold{background:var(--gold);color:#293835;border-color:transparent}
+#desk .logo{font-size:22px;color:#ffe1a5;letter-spacing:2px;border-right:1px solid #446167;padding-right:18px;margin-right:6px}
+#boardTitle{max-width:26vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600}
+#binding{color:#b6eadb;background:#1e504e;border-radius:20px;padding:4px 10px;font-size:12px}
+#quantity{margin-left:auto;color:#c1d4d2;white-space:nowrap}#desk #batchSize{width:69px;text-align:center;padding:7px 3px}
+#desk .metrics{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr auto;margin:14px 20px;align-items:center;background:white;border:1px solid var(--line);border-radius:12px;padding:12px 0;color:var(--mute);font-size:13px}
+#desk .metrics>div{padding:0 22px;border-left:1px solid var(--line)}#desk .metrics>div:first-child{border:none}
+#desk .metrics strong{display:block;font-size:22px;line-height:1.35;color:var(--ink);letter-spacing:-.4px}#desk #costKpi{color:var(--teal)}
+#desk .fine{flex-direction:column;gap:3px}#desk #rulesBtn{border:none;padding:2px;color:var(--teal)}
+#desk .columns{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:16px;padding:0 20px 18px;flex:1;min-height:0}
+#desk .panel{border:1px solid var(--line);background:white;border-radius:14px;min-width:0;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 4px 16px #10353205}
+#desk .hline{padding:14px 17px}#desk h2{margin:0 auto 0 0;font-size:17px;white-space:nowrap;color:var(--ink)}#desk small{font:12px/1.5 'Segoe UI','Microsoft YaHei',sans-serif;color:var(--mute);letter-spacing:0}
+#desk #findPart{width:32%;min-width:100px}#desk .switches{padding:0 16px 10px;gap:4px;flex-wrap:wrap}
+#desk .switches button{font-size:13px;color:#526768;border:none;padding:7px 11px}
+#desk button.active{color:var(--teal);background:#def2eb;font-weight:bold}
+#cards,#insight{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c2d6d3 transparent}
+#cards{padding:0 14px 8px;border-top:1px solid #eef3f2}
+#desk .choice{padding:11px 14px;margin-top:9px;border:1px solid var(--line);border-left:4px solid var(--tone);border-radius:9px;cursor:pointer;overflow-wrap:anywhere}
+#desk .choice.selected{background:#f2faf7;border-color:#74b9ab;border-left-color:var(--tone)}
+#desk .choiceTop b{font-size:15px;max-width:50%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#desk .choiceTop strong{margin-left:auto}
+#desk .choiceTop button,#desk .instruments .hline button{padding:5px 10px;font-size:12px}
+#desk .choiceMid{margin:3px 0;color:#496364;gap:12px;font-size:13px}#desk .choiceMid span{flex:1;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#desk .barCost{width:64px;height:5px;background:#e4edeb;border-radius:10px;overflow:hidden}#desk .barCost i{background:var(--teal);height:100%;display:block}
+#desk .choice summary{display:flex;justify-content:space-between;font-weight:500;color:#42655e;cursor:pointer;font-size:13px}#desk .choice summary:after{content:'参数与阶梯价 ▾';color:var(--mute);font-size:12px}
+#desk .plans{padding:11px 16px 14px;border-top:1px solid var(--line);background:#fcfefd}#desk #presets{border-radius:9px;background:#edf3f1;padding:4px}
+#desk #presets button{flex:1;background:transparent}#desk #presets .active,#desk button.cta{background:var(--teal);color:white;border-color:var(--teal)}#desk .plans .hline{padding:0}#freeze{flex:1}
+#hint{font-size:12px;line-height:18px;color:var(--mute);padding:7px 1px}#notices:not(:empty){background:white;padding:0 18px}#notices #queryTools:has(>progress[hidden]):has(#marketStatus:empty){display:none}
+#desk .instruments{position:sticky;top:0;align-self:start;height:100%}#boardCanvas{background-color:#0f3138;background-image:radial-gradient(#356069 1px,transparent 1px);background-size:18px 18px;position:relative;min-height:220px;height:45%;overflow:hidden;color:#c4dedd}
+#boardSvg{display:block;width:100%;height:100%}#boardSvg [data-point]{cursor:pointer}#boardSvg [data-point]:hover{stroke:white;stroke-width:3px}
+#mapBadge,#sideKey{position:absolute;font:12px/1.5 Consolas,'Microsoft YaHei',monospace;left:15px;top:12px;pointer-events:none}#sideKey{top:auto;bottom:10px}
+#desk #mapLegend{padding:10px 15px;justify-content:space-between;border-bottom:1px solid var(--line);font-size:12px;color:#516966;flex-wrap:wrap}
+#mapLegend span:before{content:'';display:inline-block;width:9px;height:9px;background:var(--red);margin-right:5px;border-radius:3px}#mapLegend span:nth-child(2):before{background:var(--orange)}#mapLegend span:nth-child(3):before{background:var(--blue)}#mapLegend span:nth-child(4):before{background:var(--green)}#mapLegend span:nth-child(5):before{background:var(--grey)}
+#desk #tabs{padding:11px 15px 6px}#insight{padding:6px 18px 16px;overflow-wrap:anywhere}#desk .params{flex-wrap:wrap;margin:8px 0}#desk .params span,#desk code{font-size:12px;background:#f0f5f4;border-radius:5px;padding:3px 7px}#desk .warn{color:#b96512}#desk .danger{color:#b72e30}#desk .yes{color:#08695e}#desk p{margin:6px 0}#desk details p{font-size:13px}#desk .proof{padding:10px 0;border-bottom:1px solid var(--line)}#desk .proof button{padding:3px 8px;margin-right:8px}#desk .proof summary{cursor:pointer}
+#desk dialog{color:var(--ink);width:min(520px,95vw);padding:20px 24px;border:0;border-radius:14px;box-shadow:0 15px 90px #09251f40}#desk dialog::backdrop{background:#0a272d80}#desk dialog label{display:block;margin:12px 0}#desk dialog :is(input,textarea,select){display:block;width:100%;margin:6px 0}#desk dialog .hline{padding:0 0 12px}#desk #planNote{margin-top:10px;color:var(--teal)}#desk dialog textarea{min-height:140px}
+@media(max-width:1100px){#desk .columns{grid-template-columns:1fr}#desk{height:auto}#desk .instruments{position:static;height:700px}#desk #cards{min-height:310px;max-height:52vh}#desk .decisions{min-height:590px}#desk .metrics{grid-template-columns:1fr 1fr;row-gap:8px}#desk .fine{grid-column:1/-1;flex-direction:row}#boardTitle{max-width:50vw}#desk .hline{flex-wrap:wrap}#desk .toolbar{padding:10px}#desk .columns{padding:0 8px 12px}#desk .metrics{margin:10px 8px}#desk .metrics>div{padding:0 10px}#desk .metrics strong{font-size:17px}}

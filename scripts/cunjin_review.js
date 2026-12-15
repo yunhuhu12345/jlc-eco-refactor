@@ -17,7 +17,7 @@ execute.onclick=()=>{
       const status=success?`副本已保存并通过重开核验，共写入 ${result.written} 件。`:result.status==='rolled_back'?'执行未通过，已回滚。':result.status==='committed'?'副本已写入，报告或复验未完成。请勿重复执行。':'未写入任何器件。';
       msg.textContent=status+(result.source_unchanged?' 原工程指纹未变。':' 请检查原工程变化。')+(result.export_error||'')+' 结果目录 '+result.folder;
       msg.style.overflowWrap='anywhere';
-      if(success){ok.textContent='查看副本核验报告';ok.disabled=false;ok.onclick=()=>location.replace('verified')}
+      if(success){back.textContent='返回查看实改地图';ok.textContent='查看副本核验报告';ok.disabled=false;ok.onclick=()=>location.replace('verified')}
       else ok.hidden=true;
     }catch(e){msg.textContent='未获得完成确认。请先核对本地结果目录，避免重复执行。'+e.message;ok.hidden=true}
     finally{back.disabled=false;dialog.oncancel=null;$('cancel').hidden=false;$('cancel').textContent='关闭';$('close').hidden=false}

@@ -61,6 +61,7 @@ button{border-color:#d1dede;transition:background .15s}button.primary{background
 }
 #spend{margin:12px 0;border:1px solid #dce8e5;border-radius:12px;padding:12px 15px}#spendRows{max-height:324px;overflow:auto}.spendRow{display:grid;grid-template-columns:minmax(95px,1.1fr) minmax(130px,2fr) 1fr 1.2fr 78px 100px;gap:10px;align-items:center;border-top:1px solid #edf1f2;padding:8px 0;font-size:13px;font-variant-numeric:tabular-nums}.spendRow small,.reviewScroll small{display:block}.spendTrack{height:6px;border-radius:6px;background:#eaf0ef}.spendTrack i{display:block;border-radius:6px;height:100%;background:#138275}#spend button,.mapJump{padding:5px 9px;font-size:12px;color:#08695e}#spendRows [data-locate]{justify-self:start;text-align:left}#reviewList p{font-size:12px;color:#6a746f;margin-bottom:6px}.reviewScroll{max-height:335px;overflow:auto}.reviewScroll td,.reviewScroll th{padding:7px 10px;min-width:155px;white-space:normal;overflow-wrap:anywhere}.reviewScroll tr>*:first-child{position:sticky;left:0;background:#f3f8f7;min-width:115px}.reviewScroll .diffParam{color:#93411d;background:#fff3e9}#mapJumpBar{padding:9px 15px;background:#fff6e3;color:#61421a}.mapJump{justify-self:start}.stockItem .mapJump{flex:0 0 auto!important;background:#e6f6f0;border-radius:6px;font-weight:600}
 @media(max-width:790px){.spendRow{grid-template-columns:1fr 1.25fr 1fr;gap:6px}.spendTrack{display:none}.spendRow button{justify-self:start}.spendRow>span:nth-of-type(2){font-size:12px}.reviewScroll tr>*:first-child{min-width:82px}.reviewScroll th,.reviewScroll td{min-width:118px}#spend{padding:10px}}
+@@DESK_STYLE@@
 </style></head><body>
 <header><nav class="wrap"><div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#efc16e"/><path d="M7 13L18 7 29 13 18 19Z M7 18L18 24 29 18 M7 23L18 29 29 23" fill="none" stroke="#173e42" stroke-width="2"/></svg>寸金</div><span class="muted">／　物料盘点</span><span class="grow"></span><span class="local">●　本地只读</span><button id="clear">清空</button><button id="live" hidden class="primary">读取当前 PCB</button><button id="download" class="primary" disabled>导出清单 CSV</button></nav></header>
 <main class="wrap"><div class="row title"><div class="grow"><h1 id="name">PCB 物料盘点</h1><p id="status" role="status">支持大文件分块读取 · 拖入工程目录或选择 pcb 文件夹内的 .epcb2</p></div><div class="row" id="samples" hidden><small>历史示例</small><button id="rev">Rev.B</button><button id="power">Case 7</button></div></div>
@@ -94,6 +95,8 @@ button{border-color:#d1dede;transition:background .15s}button.primary{background
 const $ = id => document.getElementById(id), esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const demos = JSON.parse($('demo').textContent), fee=@@FEE@@;
 @@BUDGET_UI@@
+@@DECISION@@
+@@DESK_JS@@
 let groups=[],shownGroups=[],groupMode='all',selectedGroup=null;
 let a,b,all=[],visible=[],focus,filter,slot,epoch=0;
 const fmt = n => Number.isFinite(n)?Number(n.toFixed(3)):'?';

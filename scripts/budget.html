@@ -1,3 +1,42 @@
+<section id="desk" hidden>
+  <div class="toolbar">
+    <strong class="logo"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="26" height="26" rx="6"/><path d="M3 13H16V3M3 21H21V12H29M12 21V29"/></svg>寸金</strong>
+    <span id="boardTitle"></span><span id="binding"></span><button id="upgradeBoard" class="gold">绑定所属工程</button>
+    <label id="quantity">生产 </label><select id="buyMode" aria-label="采购模式"><option value="hand_solder">手焊散料</option><option value="jlc_smt">嘉立创 SMT</option></select>
+    <button id="quoteSheet">本地报价</button><span id="shopSlot"></span><button id="safety" class="gold">拓扑安全审查</button>
+  </div>
+  <div id="notices"></div>
+  <div class="metrics"><div>原板估算 → 方案估算<strong id="est"></strong></div><div>库存缺口 · 料号<strong id="shortKpi"></strong></div><div>扩展料号净变化<strong id="extKpi"></strong></div><div>换料费差额<strong id="costKpi"></strong></div>
+    <div class="fine"><span id="coverage"></span><button id="rulesBtn">口径说明 ▾</button></div>
+  </div>
+  <div class="columns">
+    <div class="decisions panel">
+      <div class="hline"><h2>采购决策 <small id="skuTotal"></small></h2><input id="findPart" placeholder="查找位号、料号、型号" aria-label="查找器件"><select id="sortCards" aria-label="排序"><option value="priority">默认优先级</option><option value="amount">成本从高到低</option></select></div>
+      <div id="facets" class="switches"></div>
+      <div id="cards"></div>
+      <div class="plans"><div id="presets" class="switches"><button data-preset="rescue">现货止血</button><button data-preset="saving">散料极省</button><button data-preset="chip" disabled>含芯片平替</button></div>
+        <div id="hint" role="status"></div><div class="hline"><button id="csvOut">导出采购 CSV</button><button class="cta" id="freeze">冻结并审批写入副本 →</button></div>
+      </div>
+    </div>
+    <aside class="panel instruments">
+      <div class="hline"><h2>PCB 分布 <small id="projection"></small></h2><button id="mapResult" hidden>查看实改</button><button id="stepRef">下一位号</button><button id="minus" aria-label="缩小">−</button><button id="resetView">重置</button><button id="plus" aria-label="放大">＋</button></div>
+      <div id="boardCanvas"><svg id="boardSvg" role="img" aria-label="PCB 真实器件位置"></svg><span id="mapBadge"></span><span id="sideKey">● 顶层　◇ 底层</span></div>
+      <div id="mapLegend"><span>缺料 / 拦截</span><span>不足 / 复核 / 高成本</span><span>芯片联动</span><span>基础库 / 可替</span><span>未改</span></div>
+      <div id="tabs" class="switches"><button data-tab="info">器件与拓扑</button><button data-tab="proof">物理反证卡</button><button data-tab="power">电源兼容风险</button></div>
+      <div id="insight"></div>
+    </aside>
+  </div>
+  <dialog id="options"><div class="hline"><h2 id="optionTitle"></h2><button id="dismiss">关闭</button></div>
+    <div id="conditions"><label>供电上界（V）<textarea id="limits" rows="6" placeholder="每行 NET=V，须由设计者确认"></textarea></label>
+      <label>芯片目标（可选）<input id="swap" placeholder="U位号:C编号"></label>
+      <label>审查方式<select id="routeMode"><option value="local">本地规则与护栏审查（免费）</option><option value="archive">归档 / 受控 AI 审查（零额外费用）</option></select></label>
+      <p id="routeHint"></p><button id="planNow" class="cta">生成审查方案</button></div>
+    <div id="inputPrices"></div>
+    <div id="definitions">* 缺口仅统计已核实库存的料号。仅按当前快照估算整批元件费，缺价时仅显示已计价小计。含起订量和采购倍数，不含运费、加工和钢网。手焊不计换料费，SMT 按扩展料号净变化计费。商城库存快照 ≠ 已核验 SMT 贴片仓可用库存。<label>每种换料费（元）<input id="rate" type="number" min="0" step="0.01" value="20"></label>原工程只读。网名只提示标称电压，不能用作已确认上界。地图为顶视投影，颜色用于筛查，实际写入须经独立审批。</div>
+    <div id="planNote" role="status"></div>
+  </dialog>
+</section>
+
 <section class="card pad" id="budget" style="margin:14px 0">
  <div class="row scanTop"><div class="grow"><h2>整板备料 <small id="versionLabel"></small></h2><div id="marketNote" class="sub"></div></div>
  <label class="batch">生产 <input id="batchSize" aria-label="板数" type="number" min="1" max="1000000" value="1"> 块</label>

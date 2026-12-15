@@ -340,3 +340,16 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(file.all_rows[0]['layer'], 2)
             self.assertEqual(js['outline_reason'], reason)
             self.assertEqual(js['outline'], file.scan['outline'])
+
+    def test_verified_map_requires_bound_commit(self):
+        self.assertEqual(self.post('snapshot', status=403)['code'], 'BIND_REQUIRED')
+        job = self.bind()
+        self.assertEqual(self.post('snapshot'), {'verified': False})
+        job.verified_map = dict(verified=True, written_targets={'C1': 'C14663'})
+        job.result = {'verified': False}
+        self.assertEqual(self.post('snapshot'), {'verified': False})
+        job.result = {'verified': True}
+        self.assertEqual(self.post('snapshot'), job.verified_map)
+        self.post('snapshot', status=403, Origin='https://client')
+        with self.server.lock:
+            self.post('snapshot', status=409)

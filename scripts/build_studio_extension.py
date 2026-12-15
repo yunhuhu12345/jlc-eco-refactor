@@ -32,7 +32,8 @@ def scan_html():
     folder = Path(__file__).parent
     template = (folder / 'studio_scan.html').read_text(encoding='utf-8')
     core = (folder / 'studio_scan.js').read_text(encoding='utf-8')
-    for token, filename in [('@@BUDGET@@','budget.html'), ('@@COST@@','budget.js'), ('@@PASSIVE@@','passive.js'), ('@@JOINT@@','joint.js'), ('@@BUDGET_UI@@','budget_ui.js')]:
+    for token, filename in [('@@DESK_STYLE@@','studio_desk.css'), ('@@DECISION@@','studio_decision.js'),
+                            ('@@DESK_JS@@','studio_desk.js'), ('@@BUDGET@@','budget.html'), ('@@COST@@','budget.js'), ('@@PASSIVE@@','passive.js'), ('@@JOINT@@','joint.js'), ('@@BUDGET_UI@@','budget_ui.js')]:
         template = template.replace(token, (folder / filename).read_text(encoding='utf8'))
     page = template.replace('@@CORE@@', core).replace('@@FEE@@', f'{JLC_EXTENDED_FEEDER_FEE_CNY:g}')
     script = page.split('<script>', 1)[1].split('</script>', 1)[0]

@@ -99,7 +99,8 @@ def _positive(n):
 
 def _line(code, demand, q, attrs):
     moq, step, stock = q.get('moq'), q.get('step'), q.get('count')
-    result = dict(code=code, demand=demand, moq=moq, step=step, count=stock,
+    result = dict(code=code, demand=demand, moq=moq, step=step,
+                  count=0 if q.get('stock') == '无货' and not q.get('issue') else stock,
                   buy=None, price=None, amount=None, ready=False, time=q.get('time'))
     if (q.get('code', code) != code or q.get('issue') or not _positive(moq) or not _positive(step)
             or any(q.get(k) and q[k] != attrs.get(a) for k, a in
@@ -134,8 +135,10 @@ def _pad_issue(row):
         return 'SENSITIVE_NET_PROTECTED'
 
 
-def trial(rows, quotes, *, boards=1, mode='hand_solder', candidates=(), feeder_fee=20):
+def trial(rows, quotes, *, boards=1, mode='hand_solder', candidates=(), feeder_fee=20, shortages_only=False):
     """Suggest same-spec merges, then reprice the full BOM (one stock pool per SKU)."""
+    if type(shortages_only) is not bool:
+        raise ValueError('INVALID_PRESET')
     if mode not in ('hand_solder', 'jlc_smt') or not _positive(boards):
         raise ValueError('INVALID_MODE_OR_BOARD_COUNT')
     try:
@@ -195,6 +198,18 @@ def trial(rows, quotes, *, boards=1, mode='hand_solder', candidates=(), feeder_f
     before = totals(assigned)
     changes, rejected = {}, []
     for spec, refs in sorted(groups.items()):
+        if shortages_only:
+            # Keep every stocked or unknown line fixed, including existing target demand.
+            def short(sku):
+                q = quotes.get(sku, {})
+                if q.get('issue') or q.get('code', sku) != sku:
+                    return False
+                offer = line(sku, before[sku])
+                stock = offer['count']
+                return q.get('stock') == '无货' or (type(stock) is int and 0 <= stock < (offer['buy'] or before[sku]))
+            refs = [r for r in refs if short(assigned[r])]
+            if not refs:
+                continue
         sources = {assigned[r] for r in refs}
         need = sum(quantities[r] for r in refs)
         pool = by_spec[spec]

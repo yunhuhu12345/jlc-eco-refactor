@@ -168,7 +168,7 @@ class LocalPanel(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         native = route=='catalog' and origin=='https://client'
         if (any(len(self.headers.get_all(k, [])) != 1 for k in ('Host', 'Origin', 'Content-Type', 'X-Cunjin'))
-                or route not in ('diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog') or (not native and origin!='http://'+self.server.address)
+                or route not in ('snapshot','diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog') or (not native and origin!='http://'+self.server.address)
                 or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-Cunjin')!='1'):
             return self.reply({},status=403)
         file_only = isinstance(self.server.job, FileInventory)
@@ -194,6 +194,8 @@ class LocalPanel(BaseHTTPRequestHandler):
                             components=len(job.all_rows))
             elif route in ('diagnose','counterexample'):
                 result=job.diagnose(request, experiments=route=='counterexample')
+            elif route=='snapshot':
+                result=job.snapshot()
             elif route=='trial':
                 result=session.trial(job,request)
             elif route=='plan':
@@ -234,7 +236,7 @@ def bind(server, job):
         return
     script=(HERE/'cunjin_scan.js').read_text(encoding='utf8')
     board = dict(job.scan,**vars(job).get('geometry',{}),passives=vars(job).get('passives', []))
-    info=json.dumps(dict(marketReady=server.market_ready,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
+    info=json.dumps(dict(marketReady=server.market_ready,archive=bool(vars(job).get('decision_file')),name=Path(job.manifest).stem,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
     server.home=paired_page(scan_html(),common+script.replace('@@SESSION@@',info))
     server.review=common+(HERE/'cunjin_review.js').read_text(encoding='utf8')
     server.job=job

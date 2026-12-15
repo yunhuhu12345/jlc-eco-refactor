@@ -199,7 +199,7 @@ def project_index(root, manifest, pcb):
 def trial(job, request):
     """Only quotes and library candidates come from the client, never the source BOM."""
     job.fresh()
-    if set(request) - {'mode', 'boards', 'feeder_fee', 'quotes', 'candidates'}:
+    if set(request) - {'mode', 'boards', 'feeder_fee', 'quotes', 'candidates', 'shortages_only'}:
         raise SessionError('INVALID_TRIAL', '试算只接收采购参数、行情和候选快照。')
     if getattr(job, 'ambiguous', False):
         raise SessionError('AMBIGUOUS_BOARD', '板页存在冲突的器件属性。')
@@ -593,6 +593,10 @@ class Job:
         self.fresh()
         return result
 
+    def snapshot(self):
+        self.fresh()
+        return self.verified_map if self.result and self.result.get('verified') else {'verified': False}
+
     def review_page(self):
         folder = self.pending[0]
         content = checked_path(folder/'review.html').read_bytes()
@@ -655,6 +659,11 @@ class Job:
             export_reports(report,argparse.Namespace(html_out=folder/'report.html',bom_diff_out=folder/'bom_diff.csv'))
             if status['status']=='committed':
                 generate(approval,folder/'before',folder/'verified.html',receipt,after)
+                from ..pcb_map import _detail
+                self.verified_map = dict(verified=True, pcb_map=report.pcb_map,
+                    written_targets={a.designator: a.new_supplier_part for a in report.verified_actions},
+                    contacts_html=''.join(_detail(chip) for page in report.pcb_map.get('boards', [])
+                                          for chip in page['chips']))
                 status['verified'] = True
         except Exception as exc:
             status['export_error'] = str(exc)

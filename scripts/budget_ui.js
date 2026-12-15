@@ -111,6 +111,7 @@ const budgetUI=(()=>{
     if(!code||busy||!requestQuote||!current?.rows.some(r=>r.code===code&&reviewable(r)))return;
     const send=requestQuote,target=board,valid=()=>target===board&&send===requestQuote;
     $('shopPrompt').textContent=`按 ${code} 向系统库核对同类参数，并查最多 5 个商城商品。只发送料号、商品编号、公开型号或规格，不改板。`;
+    if(observer&&$('options').open)$('options').close();
     $('askShop').hidden=false;$('askShop').scrollIntoView({block:'nearest'});
     $('shopYes').onclick=async()=>{
       if(busy||!valid())return;
@@ -174,6 +175,7 @@ const budgetUI=(()=>{
     if(busy||!current||!requestQuote)return;
     const target=board,send=requestQuote;
     $('shopPrompt').textContent=`复查 ${code} 及最多 5 个候选。向嘉立创系统库发送公开型号或阻容规格和料号，向商城及立创公开目录发送商品编号或料号。${fileOnly?'请保持 EDA 只打开一个本地工程，用于查询系统库。':''}不上传工程、位号或用量，不修改设计。`;
+    if(observer&&$('options').open)$('options').close();
     $('askShop').hidden=false;$('askShop').scrollIntoView({block:'nearest'});
     $('shopYes').onclick=async()=>{
       if(busy||board!==target||send!==requestQuote)return;
@@ -278,9 +280,11 @@ const budgetUI=(()=>{
     for(const {attrs,quote} of candidates){
       if(!quote||!attrs||attrs['Supplier Part']!==quote.code||codes.has(quote.code)||!/^C(?!99000)[1-9]\d{0,11}$/.test(quote.code))throw Error('候选料号不匹配。');
     }
+    devices.set(source,candidates.map(item=>item.device).filter(Boolean));
     library.set(source,candidates.map(x=>x.attrs));load(candidates.map(x=>x.quote));
   }
-  let sources=[],library=new Map();
+  let sources=[],library=new Map(), observer=null;
+  const devices=new Map();
   function attach(target,send,data,eligible=[]){
     if(board!==target||send!==requestQuote||!Array.isArray(data))return false;
     excluded.clear();reviews.clear();expanded=false;searches.clear();matches.clear();sources=eligible;facts=data;render();return true;
@@ -407,7 +411,8 @@ const budgetUI=(()=>{
     const n=+$('batchSize').value,fees=feesNow();current=null;
     $('saveQuote').disabled=true;$('costFocus').hidden=true;$('priceRows').replaceChildren();$('budgetStats').replaceChildren();$('priceFilters').replaceChildren();$('priceCount').textContent='';
     if(fees.some(v=>v!=null&&(!Number.isFinite(v)||v<0)))return $('budgetNote').textContent='请核对费用，不能为负数。';
-    try{current=cjBudget.calc(board,n,quotes,local,fees,$('useReference').checked)}catch(e){$('costFold').open=true;$('budgetNote').textContent=e.message;return}
+    try{current=cjBudget.calc(board,n,quotes,local,fees,$('useReference').checked)}catch(e){if(observer)observer();$('costFold').open=true;$('budgetNote').textContent=e.message;return}
+    if(observer){observer();return}
     paintIdentities();
     const {rows,priced,unknown,short,full,total,grand}=current;
     const fitCount=board.rows.filter(p=>p.fitNote).length;
@@ -513,6 +518,7 @@ const budgetUI=(()=>{
     $('shopPrompt').textContent=(catalog?`访问立创商城公开商品页，最多 ${codes.length} 种，发送数字商品编号。缺链接时向嘉立创系统库及立创公开目录（www.lcsc.com）发送立创编号，库存与参考价仅取国内商城。未匹配商品时向嘉立创系统库发送制造商型号以核对品牌。${sources.length?`另按 ${sources.length} 种阻容规格查嘉立创系统库，每种最多核对 5 个板外候选及商城库存。`:``}`:`向立创商城发送 ${codes.length} 个立创编号，可能占用账号额度。`)+'不上传工程、位号或用量。'+(catalog&&local.size?'完整检查会暂停手填覆盖，保留输入内容。':'');
     if(fileOnly)$('shopPrompt').textContent=`只查本板 ${codes.length} 种料号。向立创商城发送商品编号，缺链接时向立创公开目录发送 C 编号。不上传板页、位号或数量。完整检查会清空上次结果与手填覆盖。`;
     if(auto)$('shopPrompt').textContent=`按当前板数查库存、缺料备选和阻容价格，每组最多 5 个候选。另查已计价电感、磁珠或二极管中金额最高一组的参数，仅供人工核对。立创商城及立创公开目录只接收商品编号或料号。嘉立创系统库接收料号、阻容规格或制造商型号，需保持本地工程打开。不上传板页、位号或用量。${codes===pending?.codes?'继续未完成的项目。':'完整查询会重置旧结果和手填覆盖。'}`;
+    if(observer&&$('options').open)$('options').close();
     $('askShop').hidden=false;$('askShop').scrollIntoView({block:'nearest'});
     $('shopYes').onclick=async()=>{
       if(busy||!current||board!==target||send!==requestQuote)return;
@@ -608,5 +614,11 @@ const budgetUI=(()=>{
   $('fullScan').onclick=()=>promptShop('catalog',undefined,true);
   $('catalogQuote').onclick=()=>promptShop('catalog');
   $('refreshQuote').onclick=()=>promptShop('quote');
-  return {reset,connect,load,attach};
+  function snapshot(){
+    const bySku=new Map();
+    for(const key of library.keys())for(const row of devices.get(key)||[])bySku.set(row.otherProperty['Supplier Part'],row);
+    return {quotes,local,library,reviews,busy,candidates:[...bySku.values()]};
+  }
+  return {reset,connect,load,attach,snapshot,observe:fn=>{observer=fn},
+    comparePart:code=>fetchReview(code,requestQuote,()=>true)};
 })();
