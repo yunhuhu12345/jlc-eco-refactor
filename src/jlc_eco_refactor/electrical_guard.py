@@ -262,7 +262,7 @@ def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, d
                 raise ValueError('DIVIDER_TOPOLOGY_UNVERIFIED')
             arm_deltas[r.designator] = drop
     for a in actions:
-        if a.role == 'regulator_chip_swap':
+        if a.role in ('regulator_chip_swap', 'pin_to_pin_swap'):
             continue
         src = by_ref[a.designator]
         props = devices[a.new_supplier_part]['otherProperty']

@@ -720,6 +720,14 @@ return (items || []).map(it => ({
             raise LcedaCliError(f"写入前未查到官方系统库条目 {', '.join(sorted(missing))}")
         return by_id
 
+    def footprint_pads(self, sid, device):
+        uid = device['otherProperty'].get('Footprint')
+        if not uid or device.get('libraryUuid') != LCSC_SYS_LIB_UUID:
+            return []
+        geometry = self.invoke_js(sid, "return await eda.lib_Footprint.getGeometry(__CLI__.args.id, __CLI__.args.lib);",
+                                  call_args=dict(id=uid, lib=LCSC_SYS_LIB_UUID)) or {}
+        return geometry.get('pads', []) if geometry.get('uuid') == uid else []
+
     def get_device_pin_names(self, session_id: str, device: dict[str, Any]) -> dict[str, str]:
         """读取精确库条目关联的符号脚号和名称。"""
         symbol = device.get("symbol") or {}
@@ -733,10 +741,9 @@ return (geometry?.pins || []).map(pin => [String(pin.pinNumber ?? ''), String(pi
         pins = self.invoke_js(session_id, js, call_args=symbol) or []
         result: dict[str, str] = {}
         for number, name in pins:
-            if number and name:
-                if number in result and result[number] != name:
-                    return {}
-                result[number] = name
+            if not number or not name or number in result:
+                return {}
+            result[number] = name
         return result
 
     def execute_replacements_and_sync(
@@ -864,6 +871,18 @@ async function readReplacedPcbComponents() {
 
 for (const r of replacements) {
   let finalPrimId = r.primitiveId;
+  if (r.noConnectPins?.length) {
+    const source = {projectId, schematicName:r.schematicName, pageName:r.pageName, primitiveId:r.primitiveId};
+    const geometry = await eda.sch_SourcePin.getGeometry(source);
+    for (const number of r.noConnectPins) {
+      const pins = (geometry?.value || []).filter(p => String(p.pinNumber) === number);
+      if (pins.length !== 1 || String(pins[0].pinName ?? pins[0].name).toUpperCase() !== 'NC' ||
+          r.pinNets[number] || !pins[0].pinId ||
+          !(await eda.sch_SourcePin.setNoConnect({...source, pinId:pins[0].pinId, noConnect:false}))?.ok) {
+        throw new Error(`NC_RELEASE_FAILED ${r.designator}.${number}`);
+      }
+    }
+  }
   const res = await eda.sch_SourcePrimitiveComponent.replace({
     projectId,
     schematicName: r.schematicName,
@@ -968,6 +987,18 @@ for (const r of replacements) {
     finalPrimId = res.value.primitiveId;
   }
 
+  if (r.noConnectPins?.length) {
+    const source = {projectId, schematicName:r.schematicName, pageName:r.pageName, primitiveId:finalPrimId};
+    const geometry = await eda.sch_SourcePin.getGeometry(source);
+    for (const number of r.noConnectPins) {
+      const pins = (geometry?.value || []).filter(p => String(p.pinNumber) === number);
+      if (pins.length !== 1 || String(pins[0].pinName ?? pins[0].name).toUpperCase() !== 'NC' ||
+          r.pinNets[number] || !pins[0].pinId ||
+          !(await eda.sch_SourcePin.setNoConnect({...source, pinId:pins[0].pinId, noConnect:true}))?.ok) {
+        throw new Error(`NC_RESTORE_FAILED ${r.designator}.${number}`);
+      }
+    }
+  }
   const after = await eda.sch_SourcePrimitiveComponent.get({
     projectId,
     schematicName: r.schematicName,
@@ -1009,6 +1040,13 @@ for (const item of projectDocuments(proj)) {
     for (const page of item.schematic.page) {
       await openSchematicPage(page);
       if (await eda.sch_Document.save() !== true) throw new Error('原理图图页保存失败: ' + page.name);
+      // A replacement changes internal pin IDs. Reopen the persisted page before native ERC.
+      if (replacements.some(r => r.noConnectPins?.length && r.pageName === page.name &&
+                                r.schematicName === item.schematic.name)) {
+        const tab = await eda.dmt_EditorControl.openDocument(page.uuid);
+        if (!tab || !(await eda.dmt_EditorControl.closeDocument(tab))) throw new Error('无法刷新空脚标记');
+        await openSchematicPage(page);
+      }
       schErrors.push(...await readPageErc(item.schematic, page));
     }
   }

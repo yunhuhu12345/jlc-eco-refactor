@@ -1,0 +1,281 @@
+"""Conservative non-feedback IC swaps. Only live system-library evidence is trusted."""
+import math
+import re
+
+from .cli_bridge import LCSC_SYS_LIB_UUID, LcedaCliError
+
+ROLE = 'pin_to_pin_swap'
+MCU = 'mcu_firmware_coupled'
+ISO = 'digital_isolator'
+RS = 'rs485_transceiver'
+CAN = 'can_transceiver'
+AMP = 'opamp_comparator'
+LDO = 'fixed_ldo'
+ADC = 'programmable_adc_ic'
+CHECKS = {
+    ISO: '核对隔离耐压、爬电距离、失电默认输出、速率和传播延迟。共地时不构成电气隔离。',
+    RS: '核对速率、总线共模范围、节点负载、失效保护和使能时序。',
+    CAN: '核对 CAN FD 速率、共模范围、待机模式和逻辑电平。',
+    AMP: '核对带宽、压摆率、输入共模范围、失调、输出摆幅及容性负载稳定性。',
+    LDO: '核对最低输入、压差、电流、使能阈值、散热和输出电容稳定性。',
+    ADC: '逐项核对 I2C/SPI 地址、寄存器映射、分辨率、时序及固件驱动代码，不能假定免改代码。',
+}
+
+
+class Rejected(ValueError):
+    def __init__(self, code, message):
+        self.code, self.message = code, message
+        super().__init__(f'{code} {message}')
+
+
+def category(props, names=()):
+    text = ' '.join(str(props.get(k, '')) for k in ('Description', 'LCSC Part Name', 'Manufacturer Part')).upper()
+    pins = {str(p).strip().upper() for p in names}
+    if re.search(r'STM32|GD32|CH32|微控制器|单片机|CPU内核|\bMCU\b|CORTEX-', text) or {'SWCLK','SWDIO'} <= pins:
+        return MCU
+    if re.search(r'RS[- ]?485|THVD14|MAX3485|SIT3485', text) or {'A','B','DE'} <= pins:
+        return RS
+    if re.search(r'TCAN\d|65HVD23|CAN(?:FD|总线)?\s*(?:收发|TRANSCEIVER)', text) or {'CANH','CANL'} <= pins:
+        return CAN
+    if re.search(r'ADUM12|NSI812|数字隔离|DIGITAL ISOLATOR', text) or {'VDD1','VDD2','GND1','GND2','VIA','VOA'} <= pins:
+        return ISO
+    if re.search(r'ADS1115|MCP3204|SGM58031|\b(?:ADC|DAC)\d*\b|模数转换|数模转换|传感器|SENSOR', text):
+        return ADC
+    if re.search(r'运算放大|运放|比较器|放大器数|OP[ -]?AMP|OPERATIONAL AMPLIFIER|COMPARATOR|TLV9001|LM358', text):
+        return AMP
+    if (re.search(r'AP2112K|TLV755|LDO|线性稳压', text) or props.get('Voltage Dropout')) and (
+            str(props.get('Output Type', '')).upper() in ('固定', 'FIXED') or re.search(r'AP2112K-|TLV755\d|固定|FIXED', text)):
+        return LDO
+    return ''
+
+
+def source_kind(ic):
+    return category({**ic.raw_properties, 'Manufacturer Part': ic.manufacturer_part or
+                     ic.raw_properties.get('Manufacturer Part') or ic.device_name}, ic.pin_names.values())
+
+
+def package(props):
+    name = re.sub(r'[- ]', '', str(props.get('Supplier Footprint', '')).upper())
+    return 'SOT235' if name in ('SOT25', 'SOT255') else name
+
+
+def compatible(left, right):
+    a, b = package(left), package(right)
+    if not a or not b or a in ('?', 'UNKNOWN'):
+        return False
+    if not any(re.fullmatch('SO(?:IC|P)?8[WN]?', n) for n in (a, b)):
+        return a == b
+    if not all(re.fullmatch('SO(?:IC|P)?8[WN]?', n) for n in (a, b)):
+        return False
+    if {a[-1], b[-1]} == {'W','N'}:
+        return False
+    def dimensions(p):
+        return {k: float(v) for k, v in re.findall(r'-(W|P|LS)(\d+(?:\.\d+)?)', p.get('3D Model Title',''))}
+    x, y = dimensions(left), dimensions(right)
+    if x and y and x != y:
+        return False
+    if left.get('Footprint') and left['Footprint'] == right.get('Footprint'):
+        return a == b or a[-1] == b[-1]
+    return x == y and x.keys() == {'W','LS','P'} and a[-1] == b[-1]
+
+
+# No punctuation stripping. Polarity, channel and active-low marks are significant.
+ALIASES = {
+    ISO: {'VIA':'INA','VIB':'INB','VOA':'OUTA','VOB':'OUTB'},
+    RS: {'R':'RO','D':'DI','/RE':'RE#','~RE':'RE#','!RE':'RE#'},
+    CAN: {'D':'TXD','R':'RXD'},
+    AMP: {'+IN':'IN+', '-IN':'IN-', '+':'IN+', '-':'IN-', 'VOUT':'OUT',
+          '+VS':'V+', '-VS':'V-', 'VS+':'V+', 'VS-':'V-', 'VCC+':'V+', 'VCC-':'V-'},
+    LDO: {'IN':'VIN','OUT':'VOUT'},
+    ADC: {},
+}
+POWER = {'VDD','VCC','V+','VIN','VS','AVDD','DVDD','VIO','VDDIO','IOVDD','VCCA','VCCB',
+         'VDD1','VDD2','VCC1','VCC2','VDDA','VDDB','VCCD','VDD_A','VDD_D','VCCIO'}
+GROUND = {'V-','GND','VSS','GND1','GND2','AGND','DGND','GNDA','GNDB','AVSS','DVSS'}
+
+
+def pin(kind, name):
+    name = str(name or '').strip().upper()
+    if (name in ('', '-', '?', 'UNKNOWN', 'N/A', 'NULL') and not (kind == AMP and name == '-')) or name.isdigit():
+        raise Rejected('PINOUT_INCOMPATIBLE', '符号存在无功能定义的引脚。')
+    return ALIASES[kind].get(name, name)
+
+
+def pin_table(kind, board, original, target):
+    n = len(original)
+    if not n or set(original) != {str(i+1) for i in range(n)} or original.keys() != board.keys() or target.keys() != board.keys():
+        raise Rejected('PINOUT_INCOMPATIBLE', '原件、板上符号与候选的物理脚号不完整或不一致。')
+    rows = []
+    for num in sorted(original, key=int):
+        old, new = original[num], target[num]
+        role = pin(kind, old)
+        if role != pin(kind, board[num]) or role != pin(kind, new):
+            raise Rejected('PINOUT_INCOMPATIBLE', f'第 {num} 脚定义不符，板上 {board[num]}，原件 {old}，候选 {new}。')
+        rows.append(dict(number=num, old=old, new=new, function=role))
+    return rows
+
+
+def voltage_range(props, supply, kind):
+    # MSKSEMI AP2112K-X.XTRG1(MS), pp. 3, 6–7. LCSC C22365428, PDF SHA-256
+    # 97b3bc6850e561a21a2ace37e098bb9a7fdb13c1896528010e72f7b3566ee04f
+    if (kind == LDO and props.get('Supplier Part') == 'C22365428'
+            and props.get('Manufacturer Part') == 'AP2112K-1.8TRG1(MS)'
+            and props.get('Manufacturer') == 'MSKSEMI(美森科)' and props.get('Voltage - Supply') == '6V'
+            and props.get('Output Voltage') == '1.8V' and props.get('Output Current') == '600mA'):
+        return 1.2, 6.0
+    side = 'A' if supply.endswith(('1','A')) else 'B'
+    keys = [f'Voltage - Supply(VCC{side})', f'Voltage - Supply({supply})'] if kind == ISO else [
+        f'Voltage - Supply({supply})', 'Voltage - Supply', 'Single Supply', 'Single supply', 'Supply Voltage',
+        'Voltage - Supply, Analog' if supply == 'AVDD' else 'Voltage - Supply, Digital' if supply == 'DVDD' else 'Input Voltage Range']
+    if kind != ISO and supply in ('AVDD', 'DVDD', 'VIO', 'VDDIO', 'IOVDD', 'VCCIO'):
+        # Do not substitute a generic core voltage for a separately specified domain.
+        domain = 'Analog' if supply == 'AVDD' else 'Digital'
+        keys = [f'Voltage - Supply({supply})', f'Voltage - Supply, {domain}']
+    for key in keys:
+        match = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*V?\s*(?:~|～|至|–|-|to)\s*(\d+(?:\.\d+)?)\s*V\s*',
+                             str(props.get(key, '')), re.I)
+        if match:
+            lo, hi = map(float, match.groups())
+            if 0 < lo <= hi < 1000:
+                return lo, hi
+    raise Rejected('SUPPLY_RANGE_INCOMPATIBLE', f'官方资料未提供 {supply} 的完整工作电压范围。')
+
+
+def output(props):
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*V', str(props.get('Output Voltage', '')).strip(), re.I)
+    return float(m[1]) if m else None
+
+
+def verify(bridge, sid, ic, sku, evidence):
+    if not re.fullmatch('C[1-9][0-9]*', sku) or sku == ic.supplier_part or not re.fullmatch('C[1-9][0-9]*', ic.supplier_part):
+        raise Rejected('TARGET_NOT_FOUND', '请指定与原件不同的有效立创料号。')
+    try:
+        devices = bridge.refresh_planned_library_devices(sid, [ic.supplier_part, sku])
+    except LcedaCliError as error:
+        raise Rejected('TARGET_NOT_FOUND', '无法确认唯一的官方库条目，请核对料号和库连接。') from error
+    def read(code):
+        d = devices.get(code) or {}
+        p = d.get('otherProperty') or {}
+        symbol = d.get('symbol') or {}
+        if (p.get('Supplier Part') != code or d.get('libraryUuid') != LCSC_SYS_LIB_UUID or
+                symbol.get('libraryUuid') != LCSC_SYS_LIB_UUID or not symbol.get('uuid') or
+                p.get('Symbol', symbol['uuid']) != symbol['uuid'] or not p.get('Manufacturer Part') or
+                not p.get('Footprint') or not p.get('JLCPCB Part Class') or not d.get('name')):
+            raise Rejected('TARGET_NOT_FOUND', '未能确认唯一的官方器件和系统库符号。')
+        return dict(p, Description=d.get('description') or p.get('Description','')), bridge.get_device_pin_names(sid, d)
+    old, original = read(ic.supplier_part)
+    new, target = read(sku)
+    kind = category(old, original.values())
+    if MCU in (kind, category(new, target.values()), source_kind(ic)):
+        raise Rejected('MCU_FIRMWARE_COUPLED', '主控涉及固件、时钟、启动和外设迁移，保留原件。')
+    if not kind or kind != source_kind(ic) or kind != category(new, target.values()):
+        raise Rejected('IC_CATEGORY_MISMATCH', '原件和候选的功能类别不一致或证据不足。')
+    if (ic.manufacturer_part and ic.manufacturer_part != old['Manufacturer Part']) or package({'Supplier Footprint':ic.footprint}) != package(old) or not compatible(old,new):
+        raise Rejected('PACKAGE_INCOMPATIBLE', '原件身份、封装、体宽或引脚间距无法核对。')
+    if kind == AMP and any(re.search(r'比较器|COMPARATOR', str(p).upper()) for p in (old, new)) and not all(
+            re.search(r'比较器|COMPARATOR', str(p).upper()) for p in (old, new)):
+        raise Rejected('IC_CATEGORY_MISMATCH', '比较器不能作为运放直接替换。')
+    pins = pin_table(kind, ic.pin_names, original, target)
+    roles = {p['function'] for p in pins}
+    if kind == LDO and (not {'VIN','VOUT'} <= roles or any('FB' in r or 'ADJ' in r for r in roles)):
+        raise Rejected('CHIP_TOPOLOGY_UNSUPPORTED', '仅支持没有反馈分压的固定输出 LDO。')
+    if kind == LDO and (any(p.get('Output Configuration', '正极') not in ('正极', 'Positive') or
+                            str(p.get('Number of Outputs', '1')) != '1' for p in (old, new)) or
+                        not output(old) or output(old) != output(new)):
+        raise Rejected('FIXED_VOUT_MISMATCH', '固定输出电压缺失或与原件不一致。')
+    if kind == LDO:
+        def current(props):
+            m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(m?A)', str(props.get('Output Current', '')))
+            return float(m[1]) * (1000 if m[2] == 'A' else 1) if m else None
+        if not current(old) or not current(new) or current(new) < current(old):
+            raise Rejected('OUTPUT_CURRENT_UNVERIFIED', '额定输出电流不足或缺少可比较的数据。')
+    rails = []
+    for p in pins:
+        role = p['function']
+        net = ic.pin_nets.get(p['number'])
+        limit = evidence.get(net, {})
+        upper = limit.get('confirmed_upper_v')
+        if role == 'NC' and net:
+            raise Rejected('PINOUT_INCOMPATIBLE', '标注为空脚的位置存在实际连接。')
+        if role in GROUND and (not net or type(upper) not in (float, int) or upper != 0):
+            raise Rejected('SUPPLY_BOUND_MISSING', f'第 {p["number"]} 脚未确认接地，双电源需另行审核。')
+        if role not in POWER:
+            continue
+        if not net or type(upper) not in (int,float) or not math.isfinite(upper) or upper <= 0:
+            raise Rejected('SUPPLY_BOUND_MISSING', f'请先确认 {net or role} 的实际供电上界。')
+        lo, hi = voltage_range(new, role, kind)
+        lower = limit.get('confirmed_lower_v')
+        if not lo <= upper <= hi or lower is not None and not lo <= lower <= upper:
+            raise Rejected('SUPPLY_RANGE_INCOMPATIBLE', f'{net} 已确认电压超出候选工作范围 {lo:g}–{hi:g} V。')
+        rails.append(dict(pin=p['number'], net=net, upper=upper, minimum=lo, maximum=hi))
+    if len(rails) > 1 and kind != ISO and any('Voltage - Supply(' + p['function'] + ')' not in new
+            and p['function'] not in ('AVDD', 'DVDD') for p in pins if p['function'] in POWER):
+        raise Rejected('SUPPLY_RANGE_INCOMPATIBLE', '多电源器件缺少分域工作电压。')
+    if not roles & GROUND or not rails or kind == ISO and len(rails) != 2:
+        raise Rejected('SUPPLY_BOUND_MISSING', '供电脚或参考地证据不足。')
+    if kind == LDO:
+        for row in rails:
+            if row['upper'] <= output(new):
+                raise Rejected('SUPPLY_RANGE_INCOMPATIBLE', '输入供电不足以维持固定输出。')
+        for p in pins:
+            if p['function'] == 'EN' and ic.pin_nets.get(p['number']) not in {r['net'] for r in rails}:
+                raise Rejected('SUPPLY_BOUND_MISSING', '独立使能信号需要核对逻辑电平与耐压。')
+    keys = ('Voltage - Supply','Single supply','Single Supply','Output Voltage','Output Current','Voltage Dropout','Data Rate(Max)','Data Rate','Default Output',
+            'Isolation Voltage(Vrms)', 'Gain Bandwidth Product', 'Slew Rate', 'Resolution', 'Interface',
+            'Voltage - Supply(VCCA)', 'Voltage - Supply(VCCB)', 'Vos - Input Offset Voltage',
+            'Gain Bandwidth Product(GBW)', 'Slew Rate(SR)', 'Quiescent Current')
+    changes = [dict(parameter=k, old=old.get(k,'—'), new=new.get(k,'—')) for k in keys if k in old or k in new]
+    if sku == 'C22365428':
+        changes.append(dict(parameter='手册依据', old='—', new='美森科 AP2112K-X.XTRG1(MS) 第 3、6–7 页'))
+    return devices[sku], dict(category=kind, package=new['Supplier Footprint'], pins=pins, supplies=rails,
+                              changes=changes, review_conditions='确认实际最低供电及逻辑电平。' + CHECKS[kind])
+
+
+def preflight(board, action, pads):
+    """Rotate the library lands around the unchanged anchor, as in PCB import."""
+    from .eco_equivalence import Land, contact
+    key, = [k for k in board.chips if k[2] == action.designator]
+    original = board.chips[key]
+    numbers = {str(p['padNumber']) for p in pads}
+    if (not numbers or len(pads) != len(numbers) or numbers != original.keys()
+            or numbers != {p['number'] for p in action.review_evidence['pins']}):
+        raise ValueError('PAD_NUMBER_DRIFT')
+    x, y, layer, angle = board.placement[key]
+    def rotated(turn):
+        result = {}
+        for p in pads:
+            if p['shape'] not in ('RECT', 'OVAL') or p['layerIds'] != [1] or p['rotation'] % 90:
+                raise ValueError('PAD_SHAPE_UNSUPPORTED')
+            u,v = p['x'],p['y']
+            w,h = p['width'],p['height']
+            if not all(math.isfinite(t) for t in (u,v,w,h)) or min(w,h) <= 0:
+                raise ValueError('PAD_SHAPE_UNSUPPORTED')
+            if p['rotation'] % 180:
+                w,h = h,w
+            for _ in range(turn):
+                u,v,w,h = -v,u,h,w
+            result[str(p['padNumber'])] = Land(x+u,y+v,w,h,p['shape']=='OVAL')
+        distance = sum((a.x-result[n].x)**2 + (a.y-result[n].y)**2 for n,a in original.items())
+        return distance, result
+    initial = rotated(int(angle % 360 // 90))
+    best = min((rotated(t) for t in range(4)), key=lambda pair:pair[0])
+    target = best[1] if best[0] < initial[0]/2 else initial[1]
+    rows = []
+    for n, land in original.items():
+        net, = board.pads[(*key,n)]
+        nc = (action.designator,n) in board.no_connect
+        if (not net and not nc) or (net or '') != (action.pin_nets.get(n) or ''):
+            raise ValueError('PCB_PAD_NET_DRIFT')
+        points = board.endpoints[(*key[:2],layer,net)]
+        extra = board.extra_contacts(key[:2],layer,net,land)
+        rows.append(dict(pin=n, **contact(land,target[n],points,contacts=extra,nc=nc)))
+    return rows
+
+
+def recheck(bridge, sid, ic, action, fresh, evidence, board=None):
+    device, proof = verify(bridge, sid, ic, action.new_supplier_part, evidence)
+    if board is not None:
+        proof['pad_preview'] = preflight(board, action, bridge.footprint_pads(sid,device))
+    if (not action.review_required or not action.align_pcb_pads or action.sensitive_role != proof['category']
+            or action.review_evidence != proof or fresh != device):
+        raise ValueError('PIN_REVIEW_DRIFT：芯片或逐脚证据已变化，须重新规划。')

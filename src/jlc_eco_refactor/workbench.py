@@ -93,6 +93,7 @@ def workbench_data(plan, project=None, receipt=None, after_project=None):
     if len(bom) != len(plan['board_bom']):
         raise ValueError('整板 BOM 含重复记录')
     groups, acknowledgements = [], {}
+    pin_checks = {}
     references = set()
     for group in plan['approval_groups']:
         actions = group['actions']
@@ -101,6 +102,9 @@ def workbench_data(plan, project=None, receipt=None, after_project=None):
             if ref in references:
                 raise ValueError('冻结动作存在重复位号')
             references.add(ref)
+            if action['role'] == 'pin_to_pin_swap':
+                proof = action['review_evidence']
+                pin_checks[ref] = [dict(**p, net=action['pin_nets'].get(p['number'], '未连接')) for p in proof['pins']]
             if bom.get(action_key(action)) != (action['old_supplier_part'], action['old_part_class']):
                 raise ValueError('冻结动作与整板 BOM 不匹配')
         reviews = [a['designator'] for a in actions if a.get('review_required')]
@@ -130,7 +134,7 @@ def workbench_data(plan, project=None, receipt=None, after_project=None):
     diff = history(plan, receipt, model, after_project, _layout) if receipt else None
     if project and snapshot.compute_tree_digest() != plan['project_sha256']:
         raise ValueError('STALE_PROJECT_PLAN：对比期间原工程发生变化')
-    return dict(advice=review_summary(plan), locked='locked_targets' in plan, retained=retained, name=plan['project_name'], plan=plan['plan_sha256'], project=plan['project_sha256'],
+    return dict(pin_checks=pin_checks, advice=review_summary(plan), locked='locked_targets' in plan, retained=retained, name=plan['project_name'], plan=plan['plan_sha256'], project=plan['project_sha256'],
                 query=plan.get('scope_question') or '', bom=plan['board_bom'], groups=groups, acks=acknowledgements,
                 sensitive=plan.get('sensitive_capacitors', {}), risks=plan.get('intercepted_risks', []),
                 fee=JLC_EXTENDED_FEEDER_FEE_CNY, layout=layout, diff=diff, protections=protections)

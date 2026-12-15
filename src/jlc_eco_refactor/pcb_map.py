@@ -55,7 +55,8 @@ def _detail(chip):
             x,y,w,h = pad[state]
             a,b = project(x-w/2,y+h/2)
             c,d = project(x+w/2,y-h/2)
-            items.append(f'<rect x="{a:.2f}" y="{b:.2f}" width="{c-a:.2f}" height="{d-b:.2f}" '
+            rounding = min(c-a,d-b)/2 if pad.get(state+'_oval') else 0
+            items.append(f'<rect rx="{rounding:.3f}" x="{a:.2f}" y="{b:.2f}" width="{c-a:.2f}" height="{d-b:.2f}" '
                          f'{style} stroke-width="1.8"><title>{escape(str(pad["net"]))}</title></rect>')
         for point in pad['ends']:
             x,y = project(*point)
@@ -72,7 +73,7 @@ def render_map(report):
         return ''
     labels = dict.fromkeys(data['protected'], '敏感或指定保留')
     for action in (report.planned_actions if report.rolled_back else report.verified_actions):
-        linked = action.role in ('regulator_chip_swap','feedback_divider')
+        linked = action.role in ('regulator_chip_swap','pin_to_pin_swap','feedback_divider')
         labels[action.designator] = '回滚尝试' if report.rolled_back else '芯片联动' if linked else '基础库'
     legend = '　'.join(f'<span style="color:{color}">● {label}</span>' for label,color in COLORS.items()
                       if label == '未改' or label in labels.values())

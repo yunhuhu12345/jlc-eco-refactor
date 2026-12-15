@@ -394,6 +394,12 @@ function fees(){const t=totals(),gone=t.eliminated_skus,added=t.introduced_skus;
 $('feeBlock').onclick=fees;$('breakdown').onclick=fees;
 $('help').onclick=()=>modal('工作台使用说明',`<p>本地选料只筛选已冻结候选，不调用模型。试试“只换 U1、C1”“只换基础库，保留 C1”“降本并平替芯片，保留敏感件”。保留条件仅用于这次筛选，后续手动修改仍以导出清单为准。板图采用源工程坐标，器件外观为示意。顶层和底层按钮筛选走线，始终按顶视方向查看，不含覆铜或内层细节。</p><p>点板上位号或清单行查看原因，点方框选组。在「全部」中搜索位号或料号也可定位保留原件。默认选择无逐项确认要求的可选组，电源组仍须阅读电气核验。敏感件须逐项确认，刷新后恢复默认。</p><p>导出的 selection.json 仅适用于当前审批单。连接本机助手时，可点「执行到新副本」并确认。离线快照只导出选择单，须在工程副本上用 CLI 执行。分发前注意页面内含设计和物料数据。</p><h3 class="subhead">原始任务</h3><p>${esc(data.query||'本地规则规划')}</p><small class="mono">${esc(data.plan)}</small>`);
 const value=(a,to)=>[(to?a.target_value:a.old_value)||(to?a.new_device_name:a.old_supplier_part),to?a.target_voltage:a.old_voltage].filter(Boolean).join(' · ');
+function pinEvidence(a){
+ const rows=data.pin_checks?.[a.designator];
+ if(!rows)return '';
+ const labels={'Data Rate':'速率','Data Rate(Max)':'最高速率','Default Output':'默认输出','Isolation Voltage(Vrms)':'隔离耐压 (Vrms)','Gain Bandwidth Product':'增益带宽积','Slew Rate':'压摆率','Output Voltage':'固定输出','Output Current':'输出电流','Voltage Dropout':'压差','Resolution':'分辨率','Interface':'接口','Voltage - Supply':'供电','Single supply':'单电源','Single Supply':'单电源'};
+ return `<table><thead><tr><th>脚号</th><th>原件</th><th>候选</th><th>实际网络</th></tr></thead><tbody>${rows.map(p=>`<tr>${[p.number,p.old,p.new,p.net].map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>` + a.review_evidence.changes.map(p=>`<div>${esc(labels[p.parameter]||p.parameter)}　${esc(p.old)} → ${esc(p.new)}</div>`).join('');
+}
 function guidance(a){
  const row=data.advice.groups.find(g=>g.refs.includes(a.designator));
  if(!row)return '';
@@ -409,7 +415,7 @@ function toggle(g){
  if(chosen.has(g)){chosen.delete(g);render();return}
  if(!needs(g)){chosen.add(g);render();return}
  const required=g.actions.filter(a=>a.review_required);
- modal('人工复核 · '+required.map(a=>a.designator).join('、'),required.map(a=>`<h3>${esc(a.designator)}　${esc(value(a,false))} → ${esc(value(a,true))}</h3><p class="mono">${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(Object.values(a.pin_nets).join(' / '))}</p>${guidance(a)}<div class="warning">${esc(a.review_evidence.review_conditions)}</div><label class="review-line"><input type="checkbox">我已核对 ${esc(a.designator)} 的器件参数与使用条件，确认可替换。</label>`).join(''),'确认并选入',()=>{if($('ok').disabled)return;chosen.add(g);$('dialog').close();render()});
+ modal('人工复核 · '+required.map(a=>a.designator).join('、'),required.map(a=>`<h3>${esc(a.designator)}　${esc(value(a,false))} → ${esc(value(a,true))}</h3><p class="mono">${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(Object.values(a.pin_nets).join(' / '))}</p>${guidance(a)}${pinEvidence(a)}${a.role==='pin_to_pin_swap'?'':`<div class="warning">${esc(a.review_evidence.review_conditions)}</div>`}<label class="review-line"><input type="checkbox">我已核对 ${esc(a.designator)} 的器件参数与使用条件，确认可替换。</label>`).join(''),'确认并选入',()=>{if($('ok').disabled)return;chosen.add(g);$('dialog').close();render()});
  const checks=[...$('modalBody').querySelectorAll('input')];$('ok').disabled=true;checks.forEach(n=>n.onchange=()=>$('ok').disabled=!checks.every(c=>c.checked));
 }
 function renderList(){
@@ -418,7 +424,7 @@ function renderList(){
  const q=$('search').value.trim().toLowerCase();
  const matches=groups.filter(g=>(filter==='all'||(filter==='selected'?chosen.has(g):needs(g)&&!chosen.has(g)))&&g.actions.some(a=>[a.designator,a.old_supplier_part,a.target_lcsc_id,a.new_device_name,value(a,true),value(a,false)].join(' ').toLowerCase().includes(q)));
  let list='';
- for(const [name,symbol,arr] of [['芯片联动','chip',matches.filter(chip)],['基础库替换','layers',matches.filter(g=>!chip(g)&&!needs(g))],['人工复核','alert',matches.filter(g=>!chip(g)&&needs(g))]]){
+ for(const [name,symbol,arr] of [['芯片联动','chip',matches.filter(g=>chip(g)&&!needs(g))],['基础库替换','layers',matches.filter(g=>!chip(g)&&!needs(g))],['人工复核','alert',matches.filter(needs)]]){
   if(!arr.length)continue;
   list+=`<div class="section-title">${icon(symbol)}${name} · ${arr.reduce((n,g)=>n+g.actions.length,0)} 件${symbol==='layers'?`<button id="bundle">${arr.every(g=>chosen.has(g))?'取消全选':'全部选入'}</button>`:''}</div>`;
   for(const g of arr){const a=g.actions[0];let current=byGroup.get(focus)===g;
@@ -470,7 +476,7 @@ $('bom').onclick=e=>{const t=e.target.closest('[data-toggle]'),link=e.target.clo
 function checks(){let html='<div class="between"><h2>电气核验</h2>'+pill('规划阶段 · 未写入','blue')+'</div>';
  for(const g of groups.filter(chip)){html+=`<h3 class="subhead">${esc(g.actions[0].designator)} · ${esc(g.actions[0].target_value)}　${pill(chosen.has(g)?'已选入':'未选入')}</h3>`;
  for(const row of g.power_compatibility?.summary||[]){const [,tag,t]=row.match(/^\S+ (\w+) · (.*)$/)||['','',row];html+=`<div class="checkrow">${tag==='PASS'?pill('通过','green'):pill(tag==='BLOCK'?'拦截':'需核验','amber')}<div>${esc(t)}</div></div>`}}
- html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${guidance(a)}${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
+ html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${guidance(a)}${pinEvidence(a)}${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
  if(!actions.some(a=>a.review_required))html+='<span class="sub">无逐项复核要求</span>';
  html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.code==='SUPPLY_BOUND_MISSING'?'请核对供电上界和焊盘连接。':r.recommendation)}</small><details><summary>技术依据</summary><code>${esc(r.code)}</code></details></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
 }
@@ -517,14 +523,14 @@ function proposal(raw){
  else if(/^(只换|只平替|只改)(电源)?芯片$/.test(goal))pool=groups.filter(chip);
  else if(target){
   const [,ref,id]=target,a=byRef.get(ref);
-  if(!a||!chip(byGroup.get(ref))||a.role!=='regulator_chip_swap'||![a.target_lcsc_id,a.target_value].some(v=>v&&v.toUpperCase()===id))throw Error('目标与冻结的芯片候选不一致，请重新规划。');
+  if(!a||!chip(byGroup.get(ref))||!['regulator_chip_swap','pin_to_pin_swap'].includes(a.role)||![a.target_lcsc_id,a.target_value].some(v=>v&&v.toUpperCase()===id))throw Error('目标与冻结的芯片候选不一致，请重新规划。');
   pool=[byGroup.get(ref)];explicit=true;
  }else if(only){
   explicit=true; const wanted=refs(only[1]);
   pool=[...new Set(wanted.map(ref=>{
    const g=byGroup.get(ref);
    if(!g)throw Error(`${ref} 没有可选的冻结候选。`);
-   const parent=g.actions.find(a=>a.role==='regulator_chip_swap')?.designator;
+   const parent=g.actions.find(a=>['regulator_chip_swap','pin_to_pin_swap'].includes(a.role))?.designator;
    if(chip(g)&&!wanted.includes(parent))throw Error(`${ref} 属于 ${parent} 联动组，不能单独替换。`);
    return g;
   }))];
@@ -599,7 +605,7 @@ function historyView(){
  const angle=rotation?(rotation.after-rotation.before+540)%360-180:0;
  const whole=layout&&d.afterLayout&&phase!=='overlay';
  const padTitle=whole?(phase==='before'?'原版 PCB':'实改 PCB'):rotation?`${esc(rotation.ref)} · ${rotation.before}° → ${rotation.after}°　补偿 ${angle>0?'+':''}${angle}°`:esc(chipRef||'')+' 焊盘接触';
- const table=rows.map(p=>`<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${Math.min(...p.endpoint_margins_mil).toFixed(2)}</td></tr>`).join('');
+ const table=rows.map(p=>`<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${p.no_connect?'空脚':Math.min(...p.endpoint_margins_mil).toFixed(2)}</td></tr>`).join('');
  $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>历史实改 · ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择相同':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(d.count)} 个器件 · ${esc(d.nets)} 个焊盘网络</span>${gates}</div><p class="sub">保存重开记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　仅回看本次记录，不影响勾选和人工确认。</p></section>
  <div class="proofGrid"><section class="card proofBoard"><div class="between"><h2>${padTitle}</h2><div class="layers">${!d.afterLayout?'':[['before','原版'],['overlay','叠图'],['after','改版']].map(([k,t])=>`<button data-phase="${k}" class="${phase===k?'on':''}">${t}</button>`).join('')}</div></div>
  ${whole?`<svg id="proofPCB" class="pads" role="img" aria-label="${phase==='after'?'实改副本':'原版'} PCB"></svg>`:c?padGraphic(c):'<p class="empty">未附可复验的双版坐标，以下仅展示回执指标。</p>'}

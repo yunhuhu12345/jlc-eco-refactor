@@ -39,17 +39,22 @@ def _verified_history(plan, report):
     if any(type(eq[k]) is not int or eq[k] < 0 for k in ('components', 'pad_nets')):
         raise ValueError('INVALID_RECEIPT：器件与焊盘计数无效')
     expected_pins = {(ref, pin) for ref, action in expected.items()
-                     if action['role'] == 'regulator_chip_swap' for pin in action['pin_nets']}
+                     if action['role'] in ('regulator_chip_swap','pin_to_pin_swap') for pin in action['pin_nets']}
+    nc = {(ref,p['number']) for ref,a in expected.items() if a['role'] == 'pin_to_pin_swap'
+          for p in a['review_evidence']['pins'] if p['function']=='NC' and not a['pin_nets'].get(p['number'])}
+    expected_pins.update(nc)
     contacts = eq['chip_contacts']
     if len(contacts) != len(expected_pins) or {(r['ref'], r['pin']) for r in contacts} != expected_pins:
         raise ValueError('INVALID_RECEIPT：缺失或重复的芯片接触记录')
     for row in contacts:
-        if (row['ref'] not in expected or not row['endpoint_margins_mil'] or
+        unused = (row['ref'],row['pin']) in nc
+        if (row['ref'] not in expected or row.get('no_connect',False) is not unused
+                or bool(row['endpoint_margins_mil']) == unused or
                 not all(type(x) in (float, int) and math.isfinite(x) for x in
                         [row['shift_mil'], row['overlap'], *row['endpoint_margins_mil']])):
             raise ValueError('INVALID_RECEIPT：接触记录不完整')
         if (not 0 <= row['shift_mil'] <= 10 or not .5 <= row['overlap'] <= 1
-                or min(row['endpoint_margins_mil']) < 1):
+                or (not unused and min(row['endpoint_margins_mil']) < 1)):
             raise ValueError('INVALID_RECEIPT：接触数据与通过记录矛盾')
     for rotation in report.pcb_placement_checks:
         if any(type(rotation[k]['rotation']) not in (float, int) or not math.isfinite(rotation[k]['rotation'])

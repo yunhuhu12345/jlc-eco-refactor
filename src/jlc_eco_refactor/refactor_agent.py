@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import re
 from typing import Any
 
+from jlc_eco_refactor import pin_to_pin_swap as ptp
 from jlc_eco_refactor.eco_equivalence import Board, compare_schematic, violation_key
 from jlc_eco_refactor.electrical_guard import authorize, divider_target, voltage_span, arm_value, verify_write
 from jlc_eco_refactor.power_compatibility import BLOCK, attach_contacts, evaluate
@@ -892,6 +893,7 @@ class EcoRefactorAgent:
                     if req.target_vout_v is not None:
                         user_targets[req.designator] = req.target_vout_v
                     self._plan_chip_swap(
+                        pcb_files=model.pcb_files,
                         session_id=session_id,
                         components=eligible,
                         decision=decision,
@@ -939,7 +941,7 @@ class EcoRefactorAgent:
                 for action in planned:
                     if action.review_required:
                         risks.append(InterceptedRisk(
-                            action.designator, "CAPACITOR_REVIEW_REQUIRED", "HIGH",
+                            action.designator, "IC_REVIEW_REQUIRED" if action.role == ptp.ROLE else "CAPACITOR_REVIEW_REQUIRED", "HIGH",
                             f"{action.sensitive_role} 需要位置级人工复核。",
                             action.review_evidence["review_conditions"] + "请使用 plan → apply 确认复核。",
                         ))
@@ -965,7 +967,7 @@ class EcoRefactorAgent:
             if not dry_run and planned:
                 if not created_by_cli:
                     raise ValueError("工程已在编辑器打开。请关闭该工程或在副本上执行写入，以便失败时安全回滚。")
-                if preserve_pours and any(a.role == "regulator_chip_swap" for a in planned):
+                if preserve_pours and any(a.role in ("regulator_chip_swap", ptp.ROLE) for a in planned):
                     raise ValueError("保留原覆铜模式仅支持阻容换料")
                 baseline = Board.capture(model.pcb_files, planned, preserve_pours)
                 protected = set(sensitive) | (auth.excluded_designators if auth else set())
@@ -980,7 +982,7 @@ class EcoRefactorAgent:
                     props = device["otherProperty"]
                     if (device.get("name") != a.new_device_name or device.get("libraryUuid") != a.new_library_uuid
                         or props.get("JLCPCB Part Class") != a.new_part_class
-                        or (a.role != "regulator_chip_swap" and props.get("Value") != a.new_value)):
+                        or (a.role not in ("regulator_chip_swap", ptp.ROLE) and props.get("Value") != a.new_value)):
                         raise ValueError(f"TARGET_LIBRARY_DRIFT：{a.designator} 目标料库属性已变化，请重新规划")
                 if frozen_selection is not None:
                     for record in approved_records:
@@ -993,7 +995,7 @@ class EcoRefactorAgent:
                         raise ValueError("STALE_PROJECT_PLAN：应用前工程文件发生变化")
                 if auth:
                     for a in planned:
-                        auth.check(a.designator, a.new_supplier_part if a.role == "regulator_chip_swap" else None)
+                        auth.check(a.designator, a.new_supplier_part if a.role in ("regulator_chip_swap", ptp.ROLE) else None)
                 if frozen_selection and "locked_targets" in frozen_selection.plan:
                     from .studio.planning import check_lock
                     for a in planned:
@@ -1002,6 +1004,13 @@ class EcoRefactorAgent:
                                            model.components, decision["rail_evidence"])
                         if issue:
                             raise ValueError(f"{issue} {a.designator}")
+                for a in planned:
+                    if a.role == ptp.ROLE:
+                        if not frozen_selection or a.designator not in frozen_selection.acknowledged_reviews:
+                            raise ValueError('IC_REVIEW_REQUIRED')
+                        src = live_components[a.schematic_name, a.page_name, a.designator]
+                        ptp.recheck(self.bridge, session_id, src, a, fresh[a.new_supplier_part],
+                                    decision['rail_evidence'], baseline)
                 verify_write(model.components, planned, fresh, decision["rail_evidence"], divider_logs,
                              user_targets, dynamic=decision.get("_verified_dynamic"))
                 power = power_checks(fresh)
@@ -1023,6 +1032,9 @@ class EcoRefactorAgent:
                         "targetLcscId": act.new_supplier_part,
                         "pinNets": act.pin_nets,
                         "alignPcbPads": act.align_pcb_pads,
+                        **({"noConnectPins": [p["number"] for p in act.review_evidence["pins"]
+                                              if p["function"] == "NC" and not act.pin_nets.get(p["number"])]}
+                           if act.role == ptp.ROLE else {}),
                     }
                     for act in planned
                 ]
@@ -1177,7 +1189,7 @@ class EcoRefactorAgent:
                     props = device["otherProperty"]
                     if (device["name"] != action.new_device_name or device["libraryUuid"] != action.new_library_uuid
                         or props.get("JLCPCB Part Class") != action.new_part_class
-                        or (action.role != "regulator_chip_swap" and props.get("Value") != action.new_value)):
+                        or (action.role not in ("regulator_chip_swap", ptp.ROLE) and props.get("Value") != action.new_value)):
                         raise ValueError(f"TARGET_LIBRARY_DRIFT：{action.designator} 官方库参数已变化")
                 entries = [_frozen_action(action, devices[action.new_supplier_part]) for action in planned]
                 groups = group_actions(entries, divider_logs, old_bom)
@@ -1205,7 +1217,7 @@ class EcoRefactorAgent:
                 parts = {c.designator: c for c in model.components}
                 specs = {}
                 for action in planned:
-                    if not action.review_required:
+                    if not action.review_required or action.role == ptp.ROLE:
                         continue
                     part = parts[action.designator]
                     props = devices[action.new_supplier_part]['otherProperty']
@@ -1337,6 +1349,7 @@ class EcoRefactorAgent:
         datasheet_checks: dict[str, DatasheetFacts] | None = None,
         library_device: dict[str, Any] | None = None,
         prefetched_facts: DatasheetFacts | None = None,
+        pcb_files=None,
     ) -> None:
         comp_map = {c.designator.upper(): c for c in components}
         ic = comp_map.get(req.designator.upper())
@@ -1354,10 +1367,47 @@ class EcoRefactorAgent:
 
         unsuitable_topologies = {"C58756": "恒流 LED 驱动", "C404027": "固定输出 LDO"}
         unsuitable = unsuitable_topologies.get(ic.supplier_part) or unsuitable_topologies.get(req.target_lcsc_id)
-        if unsuitable:
+        kind = ptp.source_kind(ic)
+        fixed_pair = (kind == ptp.LDO and req.target_lcsc_id not in CHIP_KNOWLEDGE and
+                      'C58756' not in (ic.supplier_part, req.target_lcsc_id))
+        if unsuitable and not fixed_pair:
             risks.append(InterceptedRisk(ic.designator, "CHIP_TOPOLOGY_UNSUPPORTED", "HIGH",
                                          f"{unsuitable}缺少适用的电压反馈分压拓扑，保留原件。",
                                          "按实际电源拓扑和负载需求人工审核替换。"))
+            return
+
+        if kind and ic.supplier_part not in CHIP_KNOWLEDGE:
+            handled_designators.add(ic.designator.upper())
+            try:
+                if kind == ptp.MCU:
+                    raise ptp.Rejected('MCU_FIRMWARE_COUPLED', '主控涉及固件、时钟和启动配置迁移，禁止自动替换。')
+                if req.new_vref_v is not None or req.target_vout_v is not None:
+                    raise ptp.Rejected('CHIP_TOPOLOGY_UNSUPPORTED', '直替不允许调整输出或反馈基准。')
+                device, proof = ptp.verify(self.bridge, session_id, ic, req.target_lcsc_id,
+                                           decision.get('rail_evidence', {}))
+            except ptp.Rejected as exc:
+                risks.append(InterceptedRisk(ic.designator, exc.code, 'HIGH', exc.message, '保留原件并核对官方资料。'))
+                return
+            props = device['otherProperty']
+            action = PlannedAction(
+                designator=ic.designator, schematic_name=ic.schematic_name, page_name=ic.page_name,
+                primitive_id=ic.primitive_id, old_supplier_part=ic.supplier_part, old_part_class=ic.part_class,
+                old_value=ic.manufacturer_part or ic.device_name, old_voltage=ic.voltage_rating,
+                new_supplier_part=req.target_lcsc_id, new_part_class=props['JLCPCB Part Class'],
+                new_value=props['Manufacturer Part'], new_voltage=props.get('Output Voltage', ''),
+                new_library_uuid=device['libraryUuid'], new_device_name=device['name'], rail_voltage_v=0,
+                role=ptp.ROLE, reason='官方库封装、逐脚定义及已确认的供电上界相符。',
+                pin_nets=dict(ic.pin_nets), align_pcb_pads=True, review_required=True,
+                sensitive_role=kind, review_evidence=proof)
+            if pcb_files is not None:
+                try:
+                    board = Board.capture(pcb_files, [action])
+                    proof['pad_preview'] = ptp.preflight(board, action, self.bridge.footprint_pads(session_id, device))
+                except (ValueError, KeyError, TypeError) as exc:
+                    risks.append(InterceptedRisk(ic.designator, 'PAD_CONTACT_UNVERIFIED', 'HIGH',
+                                                 f'同号焊盘、网络或线端余量未通过预检。{exc}', '保留原件并检查布局。'))
+                    return
+            planned.append(action)
             return
 
         fetched = [library_device] if library_device else self.bridge.get_devices_by_lcsc_ids(

@@ -41,6 +41,18 @@ def review_summary(plan):
     groups = []
     for (sku, role), actions in pending.items():
         refs = [a['designator'] for a in actions]
+        if actions[0]['role'] == 'pin_to_pin_swap':
+            label = '条件可换 · ' + ('须确认寄存器与固件驱动兼容' if role == 'programmable_adc_ic' else '硬件直替')
+            changes = {}
+            for a in actions:
+                proof = a['review_evidence']
+                limits = '、'.join(f"{v['net']} 上界 {v['upper']:g} V（允许 {v['minimum']:g}–{v['maximum']:g} V）"
+                                  for v in proof['supplies'])
+                changes[a['designator']] = (f"{a['old_value']} → {a['target_value']} · {proof['package']} · "
+                                             f"{len(proof['pins'])} 脚逐一匹配 · {limits}")
+            groups.append(dict(sku=sku, refs=refs, role=role, label=label, extra_cny=0, changes=changes,
+                               reason=actions[0]['review_evidence']['review_conditions']))
+            continue
         bulk = role == BULK
         # Only credit an independently selectable set, never a per-component fee.
         extra = estimated_diff(bom, ordinary + actions)['estimated_saved_feeder_fee_cny'] - fee if bulk else 0

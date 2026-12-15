@@ -59,22 +59,37 @@ class Land:
     y: float
     width: float
     height: float
+    oval: bool = False
+
+    def inner(self):
+        # An inscribed rectangle bounds the contact area from below, even for two different capsules.
+        if not self.oval:
+            return self
+        r = min(self.width, self.height)/2
+        return Land(self.x, self.y, self.width-2*r*(1-2**-.5), self.height-2*r*(1-2**-.5))
 
     def margin(self, x, y):
+        if self.oval:
+            r = min(self.width, self.height)/2
+            return r - math.hypot(max(0, abs(self.x-x)-self.width/2+r), max(0, abs(self.y-y)-self.height/2+r))
         return min(self.width/2 - abs(self.x-x), self.height/2 - abs(self.y-y))
 
 
-def contact(old, new, endpoints):
-    """Project policy in mil for orthogonal rectangular top-side SMT lands."""
+def contact(old, new, endpoints, *, contacts=(), nc=False):
+    """Project policy in mil for orthogonal rectangular or oval top-side SMT lands."""
     shift = math.hypot(old.x-new.x, old.y-new.y)
     def overlap(a, w, b, h):
         return max(0, min(a+w/2, b+h/2) - max(a-w/2, b-h/2))
-    area = overlap(old.x, old.width, new.x, new.width) * overlap(old.y, old.height, new.y, new.height)
+    a, b = old.inner(), new.inner()
+    area = overlap(a.x, a.width, b.x, b.width) * overlap(a.y, a.height, b.y, b.height)
     ratio = min(1.0, area / max(old.width*old.height, new.width*new.height))
+    if old == new:
+        ratio = 1.0
     margins = [new.margin(x, y) for x,y in endpoints if old.margin(x, y) >= 0]
-    if shift > 10 or ratio < .5 or not margins or min(margins) < 1:
+    margins.extend(new.margin(x,y) for x,y in contacts)
+    if shift > 10 or ratio < .5 or (not nc and (not margins or min(margins) < 1)) or (nc and margins):
         raise ValueError(f'PAD_CONTACT_UNVERIFIED shift={shift:g} overlap={ratio:g} margins={margins}')
-    return {'shift_mil':shift, 'overlap':ratio, 'endpoint_margins_mil':margins}
+    return {**({'no_connect': True} if nc else {}), 'shift_mil':shift, 'overlap':ratio, 'endpoint_margins_mil':margins}
 
 
 def lands(component, records):
@@ -88,13 +103,17 @@ def lands(component, records):
             continue
         shape, number = pad['defaultPad'], str(pad['num'])
         angle = component['angle'] + pad['padAngle']
-        if number in result or angle % 90 or shape['padType'] != 'RECT' or pad.get('hole'):
+        hole = pad.get('hole')
+        if (number in result or angle % 90 or shape['padType'] not in ('RECT', 'OVAL') or
+                hole and (hole.get('width') != 0 or hole.get('height') != 0)):
             raise ValueError('PAD_SHAPE_UNSUPPORTED')
         w,h = shape['width'],shape['height']
+        if not all(math.isfinite(v) and v > 0 for v in (w,h)):
+            raise ValueError('PAD_SHAPE_UNSUPPORTED')
         if angle % 180:
             w,h = h,w
         x,y = pad['centerX'], pad['centerY']
-        result[number] = Land(component['x']+x*c-y*s, component['y']+x*s+y*c, w, h)
+        result[number] = Land(component['x']+x*c-y*s, component['y']+x*s+y*c, w, h, shape['padType']=='OVAL')
     if len(result) < 2:
         raise ValueError('PAD_GEOMETRY_MISSING')
     return result
@@ -106,6 +125,9 @@ class Board:
     untouched: dict = field(default_factory=dict)
     chips: dict = field(default_factory=dict)
     endpoints: dict = field(default_factory=lambda: defaultdict(list))
+    no_connect: set = field(default_factory=set)
+    caps: dict = field(default_factory=lambda: defaultdict(list))
+    vias: dict = field(default_factory=lambda: defaultdict(list))
     fills: set = field(default_factory=set)
     pads: dict = field(default_factory=dict)
     copper: dict = field(default_factory=dict)
@@ -115,7 +137,9 @@ class Board:
         board = cls()
         board.copper = saved_copper_geometry(files, include_rebuilt=preserve)
         approved = {a.designator for a in actions}
-        chips = {a.designator for a in actions if a.role == 'regulator_chip_swap'}
+        chips = {a.designator for a in actions if a.role in ('regulator_chip_swap','pin_to_pin_swap')}
+        board.no_connect = {(a.designator,p['number']) for a in actions if a.role == 'pin_to_pin_swap'
+                            for p in a.review_evidence['pins'] if p['function'] == 'NC' and not a.pin_nets.get(p['number'])}
         names = {None}
         for path in files:
             docs = parse_v3_log_stream(path.read_text(encoding='utf-8'))
@@ -130,6 +154,10 @@ class Board:
                     elif kind == 'LINE':
                         key = (path, doc.doc_uuid, row['layerId'], row.get('netName'))
                         board.endpoints[key].extend([(row['startX'],row['startY']), (row['endX'],row['endY'])])
+                        for end in ('start', 'end'):
+                            board.caps[key].append((row[end+'X'],row[end+'Y'],row.get('width',0)/2))
+                    elif kind == 'VIA' and row.get('viaType') == 'NORMAL' and row.get('viaDiameter',0) > row.get('holeDiameter',0) > 0:
+                        board.vias[path,doc.doc_uuid,row.get('netName')].append((row['centerX'],row['centerY']))
                     elif kind == 'POURED':
                         owner = json.loads(uid)[1]
                         if ('POUR',owner) not in doc.records or not row.get('pourFill') or any(
@@ -154,6 +182,18 @@ class Board:
             raise ValueError('MISSING_PCB_COMPONENT')
         return board
 
+    def extra_contacts(self, doc, layer, net, pad):
+        # Existing copper may touch the end cap of a line or terminate on a through via.
+        # Require the actual centre (not the cap edge) to be safely inside the new land.
+        if not pad.oval:
+            return []
+        points = {(x,y) for x,y,r in self.caps[(*doc,layer,net)] if -r < pad.margin(x,y) < 0}
+        for xy in self.vias[(*doc,net)]:
+            if pad.margin(*xy) >= 0 and any(xy in pts for (path,uid,side,n),pts in self.endpoints.items()
+                                           if (path,uid)==doc and n==net and side != layer):
+                points.add(xy)
+        return sorted(points)
+
     def picture(self, protected, new=None):
         """One plot per native PCB document. Never serialize local source paths."""
         boards = {}
@@ -170,7 +210,9 @@ class Board:
                 after = new.chips[key][pin]
                 pads.append({'pin':pin, 'net':net, 'before':[old.x,old.y,old.width,old.height],
                              'after':[after.x,after.y,after.width,after.height],
-                             'ends':sorted({(x,y) for x,y in points if old.margin(x,y) >= 0})})
+                             'before_oval':old.oval, 'after_oval':after.oval,
+                             'ends':sorted({(x,y) for x,y in points if old.margin(x,y) >= 0} |
+                                           set(self.extra_contacts(doc, layer, net, old)))})
             board['chips'].append({'ref':ref,'angles':[angle,new.placement[key][3]],'pads':pads})
         return {'boards':list(boards.values()),'protected':sorted(protected)}
 
@@ -193,7 +235,11 @@ class Board:
             for num, old in self.chips[key].items():
                 net, = self.pads[(*key,num)]
                 points = self.endpoints[(*key[:2],before[2],net)]
-                metrics.append({'ref':key[2], 'pin':num, **contact(old, new.chips[key][num], points)})
+                nc = (key[2],num) in self.no_connect
+                if nc and net:
+                    raise ValueError('NC_PAD_CONNECTED')
+                extra = self.extra_contacts(key[:2],before[2],net,old)
+                metrics.append({'ref':key[2], 'pin':num, **contact(old, new.chips[key][num], points, contacts=extra, nc=nc)})
         if self.untouched != new.untouched:
             changed = [k[2] for k,v in self.untouched.items() if v != new.untouched.get(k)]
             raise ValueError(f'UNAPPROVED_PCB_DRIFT {changed[:5]}')

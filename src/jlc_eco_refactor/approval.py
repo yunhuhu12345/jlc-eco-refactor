@@ -51,7 +51,7 @@ def group_actions(actions, dividers, bom):
     by_regulator = {item["regulator"]: item for item in dividers}
     for action in actions:
         ref = action["designator"]
-        if action["role"] != "regulator_chip_swap":
+        if action["role"] not in ("regulator_chip_swap", "pin_to_pin_swap"):
             continue
         divider = by_regulator.get(ref)
         refs = [ref] if divider is None else [ref, divider["r_top_designator"], divider["r_bot_designator"]]
@@ -177,7 +177,13 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
             divider = group["divider"]
             roles = [a["role"] for a in actions]
             if group["kind"] == "chip_swap_bundle":
-                if roles[0] != "regulator_chip_swap":
+                if roles[0] == 'pin_to_pin_swap':
+                    a = actions[0]
+                    if (len(actions) != 1 or divider is not None or identifier != 'chip-' + refs[0]
+                            or a['align_pcb_pads'] is not True or a['review_required'] is not True
+                            or not a['review_evidence']['pins'] or a['sensitive_role'] != a['review_evidence']['category']):
+                        raise ValueError
+                elif roles[0] != "regulator_chip_swap":
                     raise ValueError
                 if divider is None:
                     if len(refs) != 1:
@@ -189,7 +195,7 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
                       or actions[2]["target_value"] != divider["r_bot_new"]):
                     raise ValueError
             elif (group["kind"] != "basic_costdown" or len(refs) != 1
-                  or roles[0] == "regulator_chip_swap" or divider is not None
+                  or roles[0] in ("regulator_chip_swap", "pin_to_pin_swap") or divider is not None
                   or actions[0]["target_part_class"] != "Basic Part"):
                 raise ValueError
         if "locked_targets" in plan:
@@ -258,6 +264,8 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
                 for group in approved for action in group["actions"] if action.get("review_required")}
     if not preview and (missing := required.keys() - acknowledgements):
         code = "SKU_BUNDLE_REVIEW_REQUIRED" if skus else "CAPACITOR_REVIEW_REQUIRED"
+        if any(required[r][1]['role'] == 'pin_to_pin_swap' for r in missing):
+            code = 'IC_REVIEW_REQUIRED'
         details = "；".join(f"{ref}（{required[ref][1]['sensitive_role']}）" for ref in sorted(missing))
         raise ValueError(f"{code}：请人工核对 {details} 后逐项使用 --ack-review")
     if extra := acknowledgements - required.keys():
