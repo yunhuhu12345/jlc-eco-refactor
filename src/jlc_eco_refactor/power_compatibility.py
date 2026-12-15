@@ -114,9 +114,10 @@ def evaluate(parts, actions, devices, evidence, divider):
     exceeds = after and ((ceiling is not None and after[1] > ceiling) or (floor is not None and after[0] < floor))
     def window_text(w):
         return f"[{w[0]:.4f}, {w[1]:.4f}] V" if w else "未知"
+    limit_text = "未声明上界" if ceiling is None else f"上界 {ceiling} V"
     add("worst_case_vout_window", _state(exceeds, before and after and ceiling is not None),
         "25°C Vref_min/max·[1+Rt·(1∓tt)/(Rb·(1±tb))]，仅直流分压误差",
-        f"25°C 窗口 {window_text(before)} → {window_text(after)}，{out} 上界 {ceiling} V",
+        f"25°C 窗口 {window_text(before)} → {window_text(after)}，{out or '输出轨'} {limit_text}",
         old_window_v=before, new_window_v=after, rail=out, upper_v=ceiling, lower_v=floor, source=rail.get("source"),
         old_resistors_ohm=original, new_resistors_ohm=chosen, old_tol_pct=before_tol, new_tol_pct=after_tol,
         old_vref_v=old.vref_25c_v if old else None, new_vref_v=new.vref_25c_v if new else None)

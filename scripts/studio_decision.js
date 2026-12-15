@@ -14,6 +14,16 @@ const cjDesk=(()=>{
     return {mode,boards,feeder_fee:fee,quotes:prices,candidates:devices,shortages_only:preset==='rescue'};
   }
   function chipGroup(plan){return plan?.approval_groups.find(g=>g.kind==='chip_swap_bundle')}
+  function actionState({bound,writing,trial,preset,plan}){
+    const group=chipGroup(plan),changed=Object.keys(trial?.targets||{}).length;
+    const canExport=!writing&&Boolean(trial);
+    const canFreeze=bound&&canExport&&(preset==='chip'?Boolean(group):
+      changed>0||(preset==='saving'&&Boolean(plan?.groups)&&!group));
+    const title=!bound?'请先绑定所属工程，再冻结方案。':writing?'正在核验工程，请稍候。':
+      !trial?'请先完成采购试算。':canFreeze?'审阅方案并确认写入独立副本。':
+      preset==='chip'?'请先生成芯片联动方案。':'本档暂无可冻结目标，请补充报价或生成拓扑审查方案。';
+    return {canExport,canFreeze,title,changed};
+  }
   const shortage=r=>r&&r.count!=null&&r.count<(r.buy??r.demand);
   function decisions(board,trial,diagnosis,plan,chip){
     const cards=new Map(),lines=new Map(trial?.before.map(l=>[l.code,l])||[]);
@@ -44,6 +54,6 @@ const cjDesk=(()=>{
     }
     return [...cards.values()];
   }
-  return {snapshot,request,chipGroup,shortage,decisions};
+  return {snapshot,request,chipGroup,actionState,shortage,decisions};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=cjDesk;

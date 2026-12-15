@@ -39,6 +39,20 @@ class PowerTests(unittest.TestCase):
         self.assertAlmostEqual(checks["nominal_vout_error"]["error_pct"], .606061, places=5)
         self.assertEqual(checks["loop_dynamic_stability"]["status"], REVIEW)
 
+    def test_window_limit_text(self):
+        def window():
+            return self.report()["checks"]["worst_case_vout_window"]
+        self.assertIn("OUT 上界 3.5 V", window()["conclusion"])
+        del self.evidence["OUT"]
+        for label, nets in [("OUT", {"1": "FB", "2": "OUT"}), ("输出轨", {"1": "FB"})]:
+            with self.subTest(label=label):
+                self.parts[1].pin_nets = nets
+                row = window()
+                self.assertEqual(row["status"], REVIEW)
+                self.assertIsNone(row["upper_v"])
+                self.assertIn(f"{label} 未声明上界", row["conclusion"])
+                self.assertNotIn("None", row["conclusion"])
+
     def test_ripple(self):
         row = self.report()["checks"]["switching_freq_and_inductor_ripple"]
         self.assertEqual(row["status"], REVIEW)

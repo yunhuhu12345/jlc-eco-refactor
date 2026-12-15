@@ -25,6 +25,8 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
   $('dismiss').onclick=()=>$('options').close();
   $('quoteSheet').onclick=()=>options('inputPrices','采购快照 · 本地报价');
   $('rulesBtn').onclick=()=>options('definitions','采购与核验口径');
+  $('safety').classList.toggle('gold',bound);
+  $('safety').title=bound?'拓扑安全审查':'请先绑定所属工程，再读取拓扑。';
   $('safety').onclick=()=>bound?options('conditions','拓扑安全审查'):showMessage('请先绑定所属工程，再读取拓扑。');
   $('upgradeBoard').onclick=()=>run(async()=>{
     await send('upgrade',{pcb:board.id});location.reload();
@@ -36,10 +38,17 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     const fields=['batchSize','buyMode','ownQuotes','limits','rate','swap'];
     try{sessionStorage.setItem(selectedKey,JSON.stringify(Object.fromEntries(fields.map(k=>[k,$(k).value]))))}catch{}
   }
+  function updateActions(){
+    const state=cjDesk.actionState({bound,writing,trial,preset,plan});
+    $('csvOut').disabled=!state.canExport;
+    $('freeze').disabled=!state.canFreeze;
+    $('freeze').title=state.title;
+    return state.changed;
+  }
   function refresh(){
     const state=budgetUI.snapshot();
     snapshot=cjDesk.snapshot(state.quotes,state.local);candidates=state.candidates;
-    const rev=++version;trial=null;clearTimeout(timer);$('csvOut').disabled=$('freeze').disabled=true;
+    const rev=++version;trial=null;clearTimeout(timer);updateActions();
     timer=setTimeout(()=>run(async()=>{
       if(state.busy||writing)return;
       const payload=cjDesk.request($('buyMode').value,+$('batchSize').value,+$('rate').value,preset,snapshot,candidates);
@@ -69,10 +78,9 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     text('shortKpi',`${count(before)} → ${chip()?'—':count(after)}${before.some(l=>l.count==null)?' *':''}`);
     text('extKpi',delta==null?'—':`${delta>0?'+':''}${delta} 种`);text('costKpi',money(fee));
     text('coverage',`已计价 ${before.filter(l=>l.amount!=null).length}/${before.length} · ${smt()?'SMT 仓未核验':'手焊免换料费'}`);
-    const changed=Object.keys(trial?.targets||{}).length;
+    const changed=updateActions();
     showMessage(chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
       `${changed} 件建议调整 · ${!bound?'绑定工程后才可审查写板':!group?'芯片档需先完成含芯片的规划':'已完成芯片规划'}${smt()?' · 商城库存快照 ≠ 已核验 SMT 贴片仓库存':''}`);
-    $('csvOut').disabled=$('freeze').disabled=!trial||writing;
     drawCards();drawMap();detail();
   }
   function compare(c){
@@ -217,7 +225,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     actual=false;receipt=null;$('mapResult').hidden=true;
     const request={limits:$('limits').value,use_ai:ai};
     if(locks){request.by='ref';request.locked_targets=locks}else request.swap=$('swap').value.trim();
-    remember();writing=true;version++;clearTimeout(timer);plan=null;
+    remember();writing=true;version++;clearTimeout(timer);plan=null;updateActions();
     const controls=many('button,select,input,textarea').filter(n=>!n.disabled);
     controls.forEach(n=>n.disabled=true);text('planNote','正在隔离副本核验，请稍候…');showMessage('正在核验工程、官方库与电气约束…');
     try{

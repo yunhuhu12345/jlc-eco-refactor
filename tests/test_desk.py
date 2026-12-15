@@ -59,6 +59,15 @@ class DeskTests(unittest.TestCase):
                 self.assertIn('id="boardSvg"',page)
                 self.assertIn('data-preset="chip"',page)
 
+    def test_desk_controls_start_safe_and_use_separate_permissions(self):
+        markup = (ROOT/'scripts/budget.html').read_text(encoding='utf8')
+        desk = (ROOT/'scripts/studio_desk.js').read_text(encoding='utf8')
+        self.assertRegex(markup, r'<button [^>]*id="freeze"[^>]* disabled')
+        self.assertIn("$('safety').classList.toggle('gold',bound)", desk)
+        self.assertIn("$('freeze').disabled=!state.canFreeze", desk)
+        self.assertIn("$('csvOut').disabled=!state.canExport", desk)
+        self.assertIn("$('freeze').title=state.title", desk)
+
     def test_static_report_has_no_scripts(self):
         report, query = read_receipt(ARCHIVE/'receipt.json')
         # Older receipts predate the persisted map. Supply saved board positions in memory.
