@@ -6,6 +6,12 @@ const cjChat = (()=>{
       cost==null?'费用未知':`参考 ¥${cost}`].join(' · ');
   }
   function reason(code){
+    if(code==='PINOUT_INCOMPATIBLE')return '引脚定义或方向不一致，不能直替';
+    if(code==='PACKAGE_INCOMPATIBLE')return '封装、体宽或脚距不匹配';
+    if(code==='PAD_CONTACT_UNVERIFIED')return '焊盘重叠或焊线接触余量未通过';
+    if(code==='IC_CATEGORY_MISMATCH')return '功能类别不一致或资料不足';
+    if(code==='FIXED_VOUT_MISMATCH')return '固定输出电压不符或缺失';
+    if(code==='OUTPUT_CURRENT_UNVERIFIED')return '输出电流不足或无法确认';
     if(code==='SUPPLY_BOUND_MISSING')return '请补充电压上界或核实网络连接';
     if(!/^[A-Z][A-Z0-9_]+$/.test(code))return code;
     if(/DIVIDER|FEEDBACK/.test(code))return '反馈网络未通过核验';
@@ -31,7 +37,7 @@ const cjChat = (()=>{
     const names=refs=>escape(refs.join('、')||'无');
     const rows=groups.map(g=>{
       const changes=[...new Set(Object.values(g.changes).filter(Boolean))];
-      return `<div><span class="rec ${g.role==='regulator_output_bulk'?'conditional':''}">${escape(g.label)}</span><b>${names(g.refs)}</b>
+      return `<div><span class="rec ${g.label.startsWith('条件可换')?'conditional':''}">${escape(g.label)}</span><b>${names(g.refs)}</b>
         <div class="advice">${escape(changes.join('；'))}${changes.length?'。':''}${escape(g.reason)}</div></div>`;
     }).join('');
     return `<section class="planSection"><b>默认已选 · 审批后可写入</b>
@@ -43,7 +49,13 @@ const cjChat = (()=>{
         ${unverified.length?`<p>位号或连接待核实 · ${names(unverified)}</p>`:''}</section>`:''}`;
   }
 
-  return {estimate,reason,limits,report};
+  function chipTarget(chip,option,custom){
+    const sku=custom.trim().toUpperCase()||option;
+    if(!/^C[1-9][0-9]{1,11}$/.test(sku)||sku===chip.sku)throw Error('请填写与原件不同的有效立创 C 编号。');
+    if(chip.category==='buck'&&!chip.options.some(o=>o.sku===sku))throw Error('请选用已知反馈拓扑的候选。');
+    return {swap:chip.ref+':'+sku,linked:chip.linked};
+  }
+  return {estimate,reason,limits,report,chipTarget};
 })();
 if(typeof module!=='undefined')module.exports=cjChat;
 
@@ -86,13 +98,32 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     };
   }
   function chipCard(req,chips){
-    const options=chips.flatMap(c=>c.options.map(t=>({linked:c.linked,id:c.ref+':'+t.sku,label:`${c.ref} ${c.model} → ${t.model} · ${t.sku}${c.linked.length?' · 联动 '+c.linked.join('、'):''}`})));
-    if(!options.length)return bubble('当前没有引脚匹配的内置候选。请核对原件封装和引脚定义。');
-    const card=activeCard=bubble(`<h3>选择要评估的平替</h3>仅按引脚初筛，仍须核对反馈和耐压。<br><select aria-label="芯片与平替">${options.map(o=>`<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('')}</select><div class="bubbleActions"><button class="cta">继续核验</button></div>`);
-    const select=card.querySelector('select');
-    const match=options.find(o=>o.id.startsWith((req.ref||req.question.match(/U\d+/i)?.[0]?.toUpperCase())+':'));
-    if(match)select.value=match.id;
-    card.querySelector('button').onclick=()=>{retire();dispatch({...req,swap:select.value,linked:options[select.selectedIndex].linked})};
+    const card=activeCard=bubble(`<h3>评估芯片国产平替</h3>
+      <label>板上芯片<select data-source>${chips.map(c=>`<option>${esc(c.ref+' · '+c.label+' · '+c.model)}</option>`).join('')}</select></label>
+      <label>官方库候选<select data-target></select></label>
+      <label>或输入任意嘉立创 C 编号实时核验<input data-custom maxlength="13" placeholder="自填料号优先" autocomplete="off"></label>
+      <p data-note></p><small data-validation role="alert"></small>
+      <div class="bubbleActions"><button class="cta" data-verify>继续核验</button></div>`,'chipPicker');
+    const source=card.querySelector('[data-source]'),target=card.querySelector('[data-target]'),custom=card.querySelector('[data-custom]');
+    const currentChip=()=>chips[source.selectedIndex],warning=card.querySelector('[data-validation]');
+    source.onchange=()=>{
+      const c=currentChip(),buck=c.category==='buck';
+      custom.value='';warning.textContent='';custom.parentElement.hidden=buck;
+      target.innerHTML=c.options.map(t=>`<option value="${esc(t.sku)}">${esc(t.model+' · '+t.sku)}</option>`).join('')||'<option value="">未收录可靠候选，请自填料号</option>';
+      target.disabled=!c.options.length;
+      card.querySelector('[data-note]').textContent=buck?'同步核验反馈与耐压。联动位号 '+c.linked.join('、'):
+        '候选仅供查库。将核对类别、封装、每个引脚和供电，最后由你逐颗复核。'+
+        (c.category==='programmable_adc_ic'?'请同时核对寄存器和固件驱动。':'')+
+        (c.sku==='C2671345'?' Rev.B 上 C313015 曾触发间距违规并回滚。':'');
+      down();
+    };
+    source.onchange();
+    card.querySelector('[data-verify]').onclick=()=>{
+      try{
+        const choice=cjChat.chipTarget(currentChip(),target.value,custom.value);
+        retire();dispatch({...req,...choice});
+      }catch(e){warning.textContent=e.message}
+    };
   }
   function cloudCard(req,result){
     const card=activeCard=bubble(`<h3>确认发送到 ${esc(result.model)}？</h3><p>问题、工程拓扑摘要和器件参数会发送到所选服务商，按实际用量计费，可能包含纠错重试。已发出的调用无法撤回。</p><div class="bubbleActions"><button>改用免费本地引擎</button><button class="cta">同意发送并计费</button></div>`);
@@ -232,10 +263,11 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     const info=bound?await send('agent/brief',{}):null;
     const tasks=info?.tasks||['查实时缺货与省钱方案','绑定所属工程解锁 AI 改板','查看采购清单'];
     if(bound){
-      const protectedRefs=Object.keys(info.protected),chip=info.regulators.find(c=>c.options.length);
+      const protectedRefs=Object.keys(info.protected);
       bubble(`<h3>已读完这块${info.layers?' '+info.layers+' 层':''}板</h3>我会先找能省钱的用料，再核对电气风险。<div class="facts"><span><b>${info.components}</b>板上器件</span><span><b>${info.rails.length}</b>待核对电压</span><span><b>${protectedRefs.length}</b>受保护器件</span></div>
-        <p>${info.candidates.length} 件扩展阻容可尝试转基础库。${chip?`${esc(chip.ref)} 可评估 ${esc(chip.options[0].model)} 平替。`:''}</p>
-        <details><summary>查看供电与保护清单</summary><p>${esc(info.rails.map(r=>r.net).join('、'))}</p><p>${esc(protectedRefs.join('、'))}</p></details>`,'intro');
+        <p>${info.candidates.length} 件扩展阻容可尝试转基础库。</p>
+        <b>${info.regulators.length} 颗芯片可评估国产平替</b><div class="chipRefs">${info.regulators.map(c=>`<button data-chip="${esc(c.ref)}" title="${esc(c.model)}">${esc(c.ref+' '+c.label)}</button>`).join('')}</div>
+        <details><summary>查看供电与保护清单</summary><p>${esc(info.rails.map(r=>r.net).join('、'))}</p><p>${esc(protectedRefs.join('、'))}</p></details>`,'intro').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>ask('有没有国产平替？',b.dataset.chip));
     }else bubble(`<h3>已读取 ${board.rows.length} 件器件</h3><p>现在可以查价、看库存和导出采购清单。绑定所属工程后，我还能核对电路并规划改板。</p><p>审批通过后只会写入新副本。</p>`,'intro');
     stream.insertAdjacentHTML('beforeend','<small>选一项开始，或直接告诉我你的需求</small><div class="shortcuts"></div>');
     tasks.forEach((q,i)=>{

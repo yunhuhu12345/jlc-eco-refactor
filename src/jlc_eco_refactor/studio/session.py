@@ -525,7 +525,7 @@ class Job:
             raise SessionError('PROJECT_CHANGED', '复制期间工程内容变化，已停止。', 409)
 
     def plan(self, text='', swap='', *, use_ai=False, locked_targets=None, by='auto',
-             question=None, cloud=None, progress=None):
+             question=None, cloud=None, progress=None, proposal_refs=None):
         if type(use_ai) is not bool or not isinstance(swap, str) or (locked_targets is not None and
                 (use_ai or swap or not isinstance(locked_targets, dict) or not locked_targets)):
             raise SessionError('INVALID_PLAN_MODE', '锁料、芯片平替和 AI 授权参数冲突。')
@@ -539,7 +539,7 @@ class Job:
             limits = text
         else:
             limits = rail_limits(text)
-        if swap and not re.fullmatch(r'U\d+:C\d+(?::vref=\d+(?:\.\d+)?(?:,vout=\d+(?:\.\d+)?)?)?',swap):
+        if swap and not re.fullmatch(r'(?:U|IC)\d+[A-Z]?:C\d+(?::vref=\d+(?:\.\d+)?(?:,vout=\d+(?:\.\d+)?)?)?',swap):
             raise ValueError('芯片目标格式为 U位号:C编号，可附加 :vref=数值,vout=数值。')
         self.pending = self.result = self.approval_token = None
         self.fresh()
@@ -559,7 +559,7 @@ class Job:
             decision = checked_path(self.decision_file) if use_ai and self.decision_file and not cloud else None
             plan = self.agent.plan(before, question=question, use_offline_heuristic=not use_ai, decision_file=decision,
                                    rail_limits=limits, chip_swaps=[parse_chip_swap_arg(swap)] if swap and not cloud else [],
-                                   preserve_pours=not swap)
+                                   preserve_pours=not (swap or proposal_refs), proposal_refs=proposal_refs)
             mode = 'archive' if decision else 'ai' if use_ai else 'offline'
         if plan['project_sha256'] != self.digest or plan['plan_sha256'] != plan_seal(plan):
             raise SessionError('INVALID_APPROVAL', '审批单指纹或盘点工程不符。')

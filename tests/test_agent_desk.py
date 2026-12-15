@@ -195,3 +195,78 @@ class Chat(unittest.TestCase):
         self.assertEqual(result['status'], 'needs_rail_confirmation')
         self.assertIsNone(next(r['suggested_v'] for r in result['rails'] if r['net']=='VIN_RAW'))
         self.assertIn('22pF',self.post('agent/chat',dict(question='C13 能否替换'))['explanation_zh'])
+
+    def test_large_chip_context_and_catalog(self):
+        job = self.bind()
+        chips = {c['ref']: c for c in self.post('agent/brief')['regulators']}
+        self.assertEqual(set(chips), {'U1','U2','U5','U6','U7','U8','U9'})
+        self.assertEqual(chips['U2']['options'][0]['sku'], 'C22365428')
+        for ref in chips:
+            choice = self.post('agent/chat', dict(question=f'@{ref} 有没有国产平替？'))
+            self.assertEqual(choice['regulators'], [chips[ref]])
+        self.assertEqual(self.post('agent/chat', dict(question='@U3 国产平替'))['code'], 'MCU_FIRMWARE_COUPLED')
+        req = dict(question='有没有国产平替', ref='U9')
+        for bad in ['U5:C399513','U9:C398363','U9:C12:fake','U9:C0',123]:
+            self.post('agent/chat',dict(req,swap=bad),400)
+        self.assertEqual(self.post('agent/chat',dict(req,swap='U9:C28437'))['status'], 'needs_rail_confirmation')
+        self.assertFalse(job.bridge.mock_calls or job.router.mock_calls)
+
+    def test_cloud_multi_ic_preview_is_scoped_and_guarded(self):
+        from test_pin_to_pin import device, ptp
+        job = self.bind()
+        path = self.root/'test.json'
+        path.write_text(json.dumps(dict(models=[dict(vendor='Mock', model='demo', base_url='https://example.invalid/v1',
+                                                    api_key='temporary-fixture')])), encoding='utf8')
+        factory = Mock()
+        self.server.desk = Desk(self.server.lock, path, factory)
+        bridge = job.bridge
+        bridge.get_devices_by_lcsc_ids.return_value = []
+        bridge.open_project_session.return_value = ('native', True)
+        bridge.validate_eprj3_sources.return_value = [dict(file=p.relative_to(self.project).as_posix(), ok=True, errors=0, warnings=0)
+                                                      for p in self.project.rglob('*') if p.suffix in ('.epcb2','.esch2')]
+        parts, devices, nets = [], {}, {}
+        for ref, kind, sku, target, page in [('U2',ptp.LDO,'C176944','C22365428','01_Power'),
+                                            ('U9',ptp.AMP,'C398363','C28437','03_Bus_Analog')]:
+            original = devices[sku] = device(kind,sku)
+            candidate = devices[target] = device(kind,target)
+            if ref == 'U9':
+                candidate['pins']['1'] = 'IN+'
+            else:
+                nets = {'SYS_3V3':['U2.1','U2.3'], 'GND':['U2.2'], 'AUX_1V8':['U2.5']}
+            parts.append(dict(designator=ref, primitiveId=ref, schematicName='Schematic1', pageName=page,
+                              properties=original['otherProperty'], pinCoords=[dict(pin=k,name=v) for k,v in original['pins'].items()]))
+        bridge.inspect_full_project.return_value = dict(projectId='test', drc=fixtures.DrcSnapshot(0,0,[],0,[]),
+                                                       components=parts, nets=nets)
+        bridge.refresh_planned_library_devices.side_effect = lambda sid,ids: {i:devices[i] for i in ids}
+        bridge.get_device_pin_names.side_effect = lambda sid,d:d['pins']
+        bridge.footprint_pads.return_value = [dict(padNumber=str(i), shape='RECT', rotation=90, layerIds=[1],
+            width=23.622,height=39.37,x=x,y=y) for i,(x,y) in enumerate([(43.307,-37.395),(43.307,-.005),
+                (43.307,37.395),(-43.313,37.405),(-43.313,-37.405)],1)]
+        checked = []
+        def ask(digest, question, context, **kwargs):
+            decision, audit = fixtures.offline_topology(digest)
+            decision.update(chip_swaps=[dict(designator='U2',target_lcsc_id='C22365428'),
+                                        dict(designator='U9',target_lcsc_id='C28437')],
+                            explanation_zh='两项建议，须核验', run_basic_costdown=False)
+            for outside in ['U1','U3','U5']:
+                with self.assertRaisesRegex(ValueError,'IC_PROPOSAL_SCOPE'):
+                    kwargs['validator'](dict(decision,chip_swaps=[dict(designator=outside,target_lcsc_id='C99999')]))
+            checked.extend(context['ic_proposals'])
+            return kwargs['validator'](decision),dict(audit,total_tokens=220,estimated_cost_cny=.01)
+        factory.return_value.plan_ask.side_effect = ask
+        req = dict(question='推荐 U2 和 U9 国产平替', model_id=self.get('models')[1]['id'], rails={'SYS_3V3':3.5})
+        prompt = self.post('agent/chat', req)
+        self.assertEqual(prompt['status'],'needs_cloud_confirmation')
+        factory.assert_not_called()
+        self.post('agent/chat', dict(req, confirmed_cloud=True, ticket=prompt['ticket']))
+        task = self.finish_task()
+        self.assertEqual(task['status'], 'done', task)
+        self.assertEqual(checked,['U2','U9'])
+        self.assertEqual(task['total_tokens'],220)
+        plan = task['plan']
+        self.assertIsNone(plan['selection'])
+        self.assertEqual([g['group_id'] for g in plan['approval_groups']],['chip-U2'])
+        self.assertTrue(plan['pending_reviews'][0]['review_required'])
+        self.assertIn(('U9','PINOUT_INCOMPATIBLE'),[(r['designator'],r['code']) for r in plan['risks']])
+        self.assertEqual(self.post('agent/chat',req)['status'],'needs_cloud_confirmation')
+        factory.return_value.plan_ask.assert_called_once()

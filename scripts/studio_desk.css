@@ -83,3 +83,10 @@ body.paired{background:#eef3f2;color:#102f35;margin:0;font:14px/1.55 'Segoe UI',
 #desk .ready .planSection{padding:7px 0}
 #desk .ready .planSection .advice{margin:1px 0 5px}
 #desk .ready .planSection p{margin:3px 0}
+
+#desk .chipRefs{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+#desk .chipRefs button{font-size:12px;color:#08695e;padding:4px 8px;background:#f1f8f5}
+#desk .chipRefs button:hover{border-color:#08695e}
+#desk .chipPicker label:not([hidden]){display:block;margin:10px 0 0;color:#476565;font-size:13px}
+#desk .chipPicker :is(input,select){display:block;width:100%;margin-top:4px}
+#desk .chipPicker [role=alert]{color:#a03923}

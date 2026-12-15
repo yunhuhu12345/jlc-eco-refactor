@@ -118,10 +118,10 @@ def pin_table(kind, board, original, target):
 def voltage_range(props, supply, kind):
     # MSKSEMI AP2112K-X.XTRG1(MS), pp. 3, 6–7. LCSC C22365428, PDF SHA-256
     # 97b3bc6850e561a21a2ace37e098bb9a7fdb13c1896528010e72f7b3566ee04f
-    if (kind == LDO and props.get('Supplier Part') == 'C22365428'
-            and props.get('Manufacturer Part') == 'AP2112K-1.8TRG1(MS)'
+    variant = {'C22365428': '1.8', 'C22365427': '3.3'}.get(props.get('Supplier Part'))
+    if (kind == LDO and variant and props.get('Manufacturer Part') == f'AP2112K-{variant}TRG1(MS)'
             and props.get('Manufacturer') == 'MSKSEMI(美森科)' and props.get('Voltage - Supply') == '6V'
-            and props.get('Output Voltage') == '1.8V' and props.get('Output Current') == '600mA'):
+            and props.get('Output Voltage') == variant + 'V' and props.get('Output Current') == '600mA'):
         return 1.2, 6.0
     side = 'A' if supply.endswith(('1','A')) else 'B'
     keys = [f'Voltage - Supply(VCC{side})', f'Voltage - Supply({supply})'] if kind == ISO else [
@@ -147,7 +147,7 @@ def output(props):
 
 
 def verify(bridge, sid, ic, sku, evidence):
-    if not re.fullmatch('C[1-9][0-9]*', sku) or sku == ic.supplier_part or not re.fullmatch('C[1-9][0-9]*', ic.supplier_part):
+    if sku == ic.supplier_part or not all(re.fullmatch('C[1-9][0-9]*', x or '') for x in (sku, ic.supplier_part)):
         raise Rejected('TARGET_NOT_FOUND', '请指定与原件不同的有效立创料号。')
     try:
         devices = bridge.refresh_planned_library_devices(sid, [ic.supplier_part, sku])
@@ -172,11 +172,17 @@ def verify(bridge, sid, ic, sku, evidence):
         raise Rejected('IC_CATEGORY_MISMATCH', '原件和候选的功能类别不一致或证据不足。')
     if (ic.manufacturer_part and ic.manufacturer_part != old['Manufacturer Part']) or package({'Supplier Footprint':ic.footprint}) != package(old) or not compatible(old,new):
         raise Rejected('PACKAGE_INCOMPATIBLE', '原件身份、封装、体宽或引脚间距无法核对。')
-    if kind == AMP and any(re.search(r'比较器|COMPARATOR', str(p).upper()) for p in (old, new)) and not all(
-            re.search(r'比较器|COMPARATOR', str(p).upper()) for p in (old, new)):
+    def comparator(p):
+        return bool(re.search(r'比较器|COMPARATOR', ' '.join(str(p.get(k, '')) for k in
+                              ('Description', 'LCSC Part Name', 'Manufacturer Part')).upper()))
+    if kind == AMP and comparator(old) != comparator(new):
         raise Rejected('IC_CATEGORY_MISMATCH', '比较器不能作为运放直接替换。')
     pins = pin_table(kind, ic.pin_names, original, target)
     roles = {p['function'] for p in pins}
+    if kind == ISO:
+        for k in ('Number of Forward Channels', 'Number of Reverse Channels'):
+            if old.get(k) and new.get(k) and old[k] != new[k]:
+                raise Rejected('PINOUT_INCOMPATIBLE', '官方库正反向通道数量不一致。')
     if kind == LDO and (not {'VIN','VOUT'} <= roles or any('FB' in r or 'ADJ' in r for r in roles)):
         raise Rejected('CHIP_TOPOLOGY_UNSUPPORTED', '仅支持没有反馈分压的固定输出 LDO。')
     if kind == LDO and (any(p.get('Output Configuration', '正极') not in ('正极', 'Positive') or
@@ -200,6 +206,8 @@ def verify(bridge, sid, ic, sku, evidence):
         if role in GROUND and (not net or type(upper) not in (float, int) or upper != 0):
             raise Rejected('SUPPLY_BOUND_MISSING', f'第 {p["number"]} 脚未确认接地，双电源需另行审核。')
         if role not in POWER:
+            if role not in GROUND and re.fullmatch(r'(?:V(?:DD|CC|SS|EE|IO|BAT|IN)|GND)[_A-Z0-9+.-]*', role):
+                raise Rejected('SUPPLY_BOUND_MISSING', f'无法确认 {role} 的独立供电或接地条件。')
             continue
         if not net or type(upper) not in (int,float) or not math.isfinite(upper) or upper <= 0:
             raise Rejected('SUPPLY_BOUND_MISSING', f'请先确认 {net or role} 的实际供电上界。')
@@ -225,7 +233,7 @@ def verify(bridge, sid, ic, sku, evidence):
             'Voltage - Supply(VCCA)', 'Voltage - Supply(VCCB)', 'Vos - Input Offset Voltage',
             'Gain Bandwidth Product(GBW)', 'Slew Rate(SR)', 'Quiescent Current')
     changes = [dict(parameter=k, old=old.get(k,'—'), new=new.get(k,'—')) for k in keys if k in old or k in new]
-    if sku == 'C22365428':
+    if sku in ('C22365428', 'C22365427'):
         changes.append(dict(parameter='手册依据', old='—', new='美森科 AP2112K-X.XTRG1(MS) 第 3、6–7 页'))
     return devices[sku], dict(category=kind, package=new['Supplier Footprint'], pins=pins, supplies=rails,
                               changes=changes, review_conditions='确认实际最低供电及逻辑电平。' + CHECKS[kind])

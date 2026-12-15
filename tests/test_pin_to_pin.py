@@ -179,3 +179,16 @@ class PinTests(unittest.TestCase):
         self.fixture(ptp.LDO)
         self.dst['otherProperty']['Output Configuration'] = '负极'
         self.plan('FIXED_VOUT_MISMATCH')
+
+    def test_family_manual_and_isolator_direction(self):
+        specs = {'Supplier Part':'C22365427', 'Manufacturer Part':'AP2112K-3.3TRG1(MS)',
+                 'Manufacturer':'MSKSEMI(美森科)', 'Voltage - Supply':'6V',
+                 'Output Voltage':'3.3V', 'Output Current':'600mA'}
+        self.assertEqual(ptp.voltage_range(specs, 'VIN', ptp.LDO), (1.2,6.0))
+        specs['Manufacturer'] = 'other'
+        with self.assertRaises(ptp.Rejected):
+            ptp.voltage_range(specs, 'VIN', ptp.LDO)
+        self.fixture(ptp.ISO)
+        self.src['otherProperty']['Number of Reverse Channels'] = '1'
+        self.dst['otherProperty']['Number of Reverse Channels'] = '0'
+        self.plan('PINOUT_INCOMPATIBLE')

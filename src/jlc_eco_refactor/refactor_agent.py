@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -686,9 +686,14 @@ class EcoRefactorAgent:
         rail_limits: dict[str, float] | None = None,
         preserve_pours: bool = False,
         freeze_approval: bool = False,
+        proposal_refs: set[str] | None = None,
         frozen_selection: ApprovalSelection | None = None,
         locked_targets: tuple[dict[str, str], str] | None = None,
     ) -> RefactorReport:
+        if proposal_refs and (not dry_run or not freeze_approval or not question or chip_swaps or plan_file or
+                              use_offline_heuristic or decision_file or frozen_selection or locked_targets):
+            raise ValueError('IC_PROPOSAL_PREVIEW_ONLY')
+        proposals = {}
         if locked_targets is not None and (not dry_run or not freeze_approval or not use_offline_heuristic
                                            or chip_swaps or question or plan_file or frozen_selection):
             raise ValueError("LOCKED_PLAN_ONLY")
@@ -738,7 +743,18 @@ class EcoRefactorAgent:
                 frozen = frozen_selection.plan
                 question = frozen.get("scope_question")
                 if question:
-                    auth = authorize(question, build_llm_topology_digest(model), groups=exclusions)
+                    digest = build_llm_topology_digest(model)
+                    auth = authorize(question, digest, groups=exclusions)
+                    # Only individually acknowledged, sealed proposals can supply a missing target.
+                    proposed = frozen.get('ic_proposals', {})
+                    mentions = _ask_mentions(question, digest)[0] if proposed else set()
+                    for a in planned:
+                        if (a.role == ptp.ROLE and a.designator in frozen_selection.acknowledged_reviews
+                                and a.designator in mentions
+                                and proposed.get(a.designator) == a.new_supplier_part
+                                and a.designator not in auth.explicit_chip_target_pairs):
+                            auth = replace(auth, explicit_chip_target_pairs={**auth.explicit_chip_target_pairs,
+                                                                            a.designator: a.new_supplier_part})
                 user_targets = frozen.get("explicit_output_targets", {})
                 if auth and any(auth.allowed_output_changes.get(ref) != v for ref, v in user_targets.items()):
                     raise ValueError("TARGET_VOUT_CONFLICT")
@@ -789,6 +805,14 @@ class EcoRefactorAgent:
                 scope, allowed = execution_scope(question, digest, groups=exclusions) if question else ("full_board", set())
                 if scope == "inspect_only":
                     dry_run = True
+                if proposal_refs:
+                    supported = {c.designator for c in model.components if ptp.source_kind(c) in ptp.CHECKS
+                                 and c.supplier_part not in CHIP_KNOWLEDGE}
+                    mentions, targets = _ask_mentions(question, digest)
+                    if targets or not proposal_refs <= (supported & mentions) or auth.allowed_output_changes:
+                        raise ValueError('IC_PROPOSAL_SCOPE')
+                    for ref in proposal_refs:
+                        auth.check(ref)
                 request_digest = None
                 if (len(digest["components"]) > LARGE_BOARD_COMPONENT_THRESHOLD
                     and not (use_offline_heuristic or decision_file or plan_file)):
@@ -801,8 +825,11 @@ class EcoRefactorAgent:
                 if question is not None and not (freeze_approval and (decision_file is not None or use_offline_heuristic)):
                     decision, llm_audit, library, library_facts = self._plan_ask(
                         session_id, digest, question, plan_file, datasheet, fetch_datasheet,
-                        request_digest=request_digest,
+                        request_digest=request_digest, proposal_refs=proposal_refs,
                     )
+                    if proposal_refs:
+                        proposals = {s['designator'].upper(): s['target_lcsc_id'].upper() for s in decision['chip_swaps']}
+                        auth = replace(auth, explicit_chip_target_pairs=proposals)
                     for swap in decision["chip_swaps"]:
                         ref = swap["designator"].upper()
                         auth.check(ref, swap["target_lcsc_id"].upper())
@@ -1198,6 +1225,7 @@ class EcoRefactorAgent:
                     if group["divider"]:
                         group["power_compatibility"] = power[group["divider"]["regulator"]]
                 approval_plan = {
+                    **({'ic_proposals': proposals} if proposals else {}),
                     "scope_question": question, "explicit_output_targets": user_targets,
                     "declared_limits": declared_rail_limits(question, model.nets, rail_limits),
                     "schema_version": "1.0", "project_name": model.project_name,
@@ -1295,7 +1323,7 @@ class EcoRefactorAgent:
 
     def _plan_ask(
         self, session_id: str, digest: dict[str, Any], question: str, plan_file: str | Path | None,
-        datasheet: str | Path | None, fetch_datasheet: bool, *, request_digest=None,
+        datasheet: str | Path | None, fetch_datasheet: bool, *, request_digest=None, proposal_refs=None,
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]], dict[str, DatasheetFacts]]:
         references, targets = _ask_mentions(question, digest)
         designators = {str(c["designator"]).upper() for c in digest["components"]}
@@ -1309,6 +1337,14 @@ class EcoRefactorAgent:
             manual = datasheet if targets == {lcsc} else None
             facts[lcsc] = extract_datasheet(manual, part.get("otherProperty"), fetch_pdf=fetch_datasheet)
         def validator(plan: dict[str, Any]) -> dict[str, Any]:
+            if proposal_refs:
+                validate_ask_plan(plan)
+                if plan['run_basic_costdown'] or any(
+                        s['designator'].upper() not in proposal_refs or s['target_lcsc_id'].upper() in designators
+                        or s.get('new_vref_v') is not None or s.get('target_vout_v') is not None
+                        for s in plan['chip_swaps']):
+                    raise ValueError('IC_PROPOSAL_SCOPE')
+                return plan
             return _validate_ask_scope(plan, designators, references, targets)
 
         if plan_file is not None:
@@ -1320,11 +1356,16 @@ class EcoRefactorAgent:
                 "mentioned_lcsc_ids": sorted(targets),
                 "parts": {lcsc: {"name": library[lcsc]["name"], **asdict(info)} for lcsc, info in facts.items()},
             }
+            if proposal_refs:
+                context['ic_proposals'] = sorted(proposal_refs)
+                context['instruction'] = '仅为列出的位号提议国产直替料号。不要调整电压或执行阻容降本。每项须核验并人工批准。'
             if datasheet is not None and not targets:
                 context["local_datasheet"] = asdict(extract_datasheet(datasheet))
             decision, audit = self.router.plan_ask(
                 digest, question, context, validator=validator, request_digest=request_digest,
             )
+            if proposal_refs:
+                validator(decision)
         # A local manual is bound to the chosen chip only after plan validation.
         if datasheet is not None:
             for item in decision["chip_swaps"]:

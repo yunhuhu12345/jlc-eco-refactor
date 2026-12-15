@@ -6,7 +6,7 @@ import secrets
 import threading
 import time
 
-from .. import llm_router
+from .. import llm_router, pin_to_pin_swap as ptp
 from ..cli_bridge import LcedaCliError
 from ..electrical_solver import CHIP_KNOWLEDGE
 from . import byok, diagnostics
@@ -40,6 +40,33 @@ def saved(job, experiments=False, limits=None):
     return data
 
 
+# Official system-library lookups, 2026-12-15. Search hints only, never approval evidence.
+LABELS = {ptp.ISO: '数字隔离器', ptp.RS: 'RS485 收发器', ptp.CAN: 'CAN 收发器',
+          ptp.AMP: '运放 / 比较器', ptp.LDO: '固定 LDO', ptp.ADC: '转换器 / 传感器'}
+CATALOG = {
+    'C12084': [('C496619', '芯力特 SIT65HVD230DR')],
+    'C700177': [('C700160', '圣邦微 SGM58031BXMS10G/TR')],
+    'C51118': [('C22365427', '美森科 AP2112K-3.3TRG1(MS)')],
+    'C176944': [('C22365428', '美森科 AP2112K-1.8TRG1(MS)')],
+    'C579376': [('C399513', '纳芯微 NSI8121N0')],
+    'C2671345': [('C313015', '芯力特 SIT3485ESA')],
+    'C398363': [('C495835', '圣邦微 SGM8631XN5/TR')],
+}
+
+
+def large_parts(job):
+    for ref, props in job.properties.items():
+        if not re.fullmatch(r'(?:U|IC)[0-9]+[A-Z]?', ref):
+            continue
+        sku = props.get('Supplier Part')
+        kind = ptp.category(props)
+        if not sku or sku in CHIP_KNOWLEDGE or kind not in LABELS:
+            continue
+        yield dict(ref=ref, sku=sku, model=props.get('Manufacturer Part') or sku,
+                   category=kind, label=LABELS[kind], linked=[], pins={},
+                   options=[dict(sku=k, model=m) for k,m in CATALOG.get(sku, ())])
+
+
 def brief(job):
     data = saved(job, True)
     parts = data['components']
@@ -51,9 +78,11 @@ def brief(job):
     for chip in chips:
         chip['linked'] = next((c['refs'][1:] for c in data['cards']
                                if c['code']=='POWER_COMPATIBILITY' and c['refs'][0]==chip['ref']), [])
+        chip.update(category='buck', label='降压电源')
         original = CHIP_KNOWLEDGE[chip['sku']]
         chip['options'] = [dict(sku=k, model=t.model, vref_v=t.vref_v) for k, t in CHIP_KNOWLEDGE.items()
                            if k != chip['sku'] and t.vref_v and t.pin_functions == original.pin_functions]
+    chips.extend(large_parts(job))
     pins = {c['pins'].get(pin) for c in chips for pin in ('VIN', 'VOUT', 'EN', 'FB')}
     rails = []
     for net in sorted(nets):
@@ -62,7 +91,7 @@ def brief(job):
                 r'(^|[_+\-])(VIN|VCC|VDD|VSS|VBAT|VBUS|VOUT|AVDD|DVDD|VEE|PWR|ADC_IN)', net, re.I)):
             continue
         rails.append(dict(net=net, nominal_hint_v=hint, suggested_v=round(hint*1.05, 6) if hint else None))
-    chip = next((c['ref'] for c in chips if c['options']), None)
+    chip = next((c['ref'] for c in chips if c['options']), chips[0]['ref'] if chips else None)
     return dict(layers=job.layers, components=len(parts), protected=protected, candidates=candidates,
                 regulators=chips, rails=rails, tasks=['全板稳妥降本', f'评估 {chip} 芯片国产平替' if chip else '查看全板保护区',
                                                    '演练防幻觉物理护栏'])
@@ -193,7 +222,10 @@ class Desk:
             raise SessionError('RAILS', '请填写有效的供电上界，单位为伏。')
         if not isinstance(ref, str) or (ref and ref not in job.properties):
             raise SessionError('UNKNOWN_REF', '请选择板上的有效位号。')
-        if not req.get('swap') and not req.get('locked_targets') and (
+        if ref and ptp.category(job.properties[ref]) == ptp.MCU and re.search('平替|替换|换料', q):
+            return dict(status='answer', explanation_zh=f'{ref} 是主控，需要迁移固件、时钟和外设，不支持自动换料。',
+                        cards=[], code='MCU_FIRMWARE_COUPLED')
+        if not req.get('swap') and not req.get('locked_targets') and '平替' not in q and (
                 re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗', q)
                 or not re.search('平替|降本|省钱|替换|换料|优化|更换', q)):
             if not ref:
@@ -203,11 +235,29 @@ class Desk:
             return answer(job, ref, rails)
         info = brief(job)
         swap = req.get('swap', '')
-        choices = [f"{c['ref']}:{t['sku']}" for c in info['regulators'] for t in c['options']]
-        if swap and swap not in choices:
-            raise SessionError('CHIP', '请选择板上芯片与匹配的候选型号。')
+        chips = {c['ref']: c for c in info['regulators']}
+        requested = set(re.findall(r'\b(?:U|IC)[0-9]+[A-Z]?\b', q.upper(), re.ASCII))
+        if ref:
+            requested.add(ref)
+        if swap:
+            if not isinstance(swap, str) or not re.fullmatch(r'(?:U|IC)[0-9]+[A-Z]?:C[1-9][0-9]{1,11}', swap):
+                raise SessionError('CHIP', '请输入有效的立创 C 编号。')
+            name, code = swap.split(':')
+            source = chips.get(name)
+            if (not source or code == source['sku'] or (requested and name not in requested) or
+                    source['category'] == 'buck' and code not in {t['sku'] for t in source['options']}):
+                raise SessionError('CHIP', '请选择板上芯片与匹配的候选型号。')
+        proposals = set()
         if not swap and '平替' in q:
-            return dict(status='needs_chip', regulators=info['regulators'])
+            available = [c for c in chips.values() if not requested or c['ref'] in requested]
+            if not available:
+                raise SessionError('CHIP', '没有找到可评估的芯片，请从板图选择受支持的大料。')
+            if (req.get('model_id', 'offline') != 'offline' and requested and
+                    all(c['category'] != 'buck' for c in available) and
+                    (len(requested) > 1 or re.search('推荐|提议|建议|帮我找', q))):
+                proposals = {c['ref'] for c in available}
+            else:
+                return dict(status='needs_chip', regulators=available)
         if swap:
             chip, sku = swap.split(':')
             q += f'。{chip} 平替为 {sku}。'
@@ -237,11 +287,11 @@ class Desk:
         with self.guard:
             self.task = task
         start = deepcopy(task)
-        threading.Thread(target=self._run, args=(job, q, rails, swap, config, req.get('locked_targets')),
+        threading.Thread(target=self._run, args=(job, q, rails, swap, config, req.get('locked_targets'), proposals),
                          name='studio-plan', daemon=False).start()
         return start
 
-    def _run(self, job, question, rails, swap, config, locked):
+    def _run(self, job, question, rails, swap, config, locked, proposals):
         start = time.monotonic()
         task = self.task
 
@@ -262,7 +312,7 @@ class Desk:
         try:
             progress('topology')
             plan = job.plan(rails, swap, use_ai=bool(config), question=question, cloud=cloud if config else None,
-                            locked_targets=locked, by='ref', progress=progress)
+                            locked_targets=locked, by='ref', progress=progress, proposal_refs=proposals)
             if locked and any((plan.get('selection') or {}).get('locked_targets', {}).get(r) != sku
                               for r, sku in locked.items()):
                 job.pending = job.approval_token = None
