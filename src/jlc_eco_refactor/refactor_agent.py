@@ -30,7 +30,7 @@ from jlc_eco_refactor.approval import (
     ApprovalSelection, estimated_diff, fingerprint, group_actions, load_approval, plan_seal, select_groups, sku_bundles,
 )
 from jlc_eco_refactor.cli_bridge import (
-    DrcSnapshot, LcedaCliBridge, capture_tied_page_meta_origins, expected_validation_files,
+    DrcSnapshot, LcedaCliBridge, open_inspected, capture_tied_page_meta_origins, expected_validation_files,
     format_validation_summary, restore_tied_page_meta_origins,
 )
 from jlc_eco_refactor.datasheet_extractor import DatasheetFacts, extract_datasheet, normalize_pin
@@ -580,6 +580,8 @@ class EcoRefactorAgent:
     ) -> None:
         self.bridge = bridge or LcedaCliBridge()
         self.router = router or LlmRouter()
+        self.progress = lambda stage: None
+        self.plan_summary = {}
 
     def inspect_only(
         self,
@@ -592,9 +594,8 @@ class EcoRefactorAgent:
         self.bridge.ensure_half_offline_mode()
         with read_only_project(project_path) as readable:
             model = load_eprj3_project(readable)
-            session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
+            session_id, created_by_cli, live_info = open_inspected(self.bridge, model.project_dir, headless=headless)
             try:
-                live_info = self.bridge.inspect_full_project(session_id)
                 merge_cli_topology_into_model(
                     model, cli_components=live_info["components"], netlist_connections=live_info["nets"],
                 )
@@ -707,8 +708,7 @@ class EcoRefactorAgent:
         rolled_back = False
         verified = []
         try:
-            session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
-            live_info = self.bridge.inspect_full_project(session_id)
+            session_id, created_by_cli, live_info = open_inspected(self.bridge, model.project_dir, headless=headless)
             project_id = str(live_info["projectId"])
             before_drc: DrcSnapshot = live_info["drc"]
 
@@ -775,7 +775,11 @@ class EcoRefactorAgent:
                         or source.supplier_part != action.old_supplier_part or source.pin_nets != action.pin_nets):
                         raise ValueError(f"STALE_PROJECT_PLAN：{action.designator} 实时器件或引脚与计划不符")
             else:
+                self.progress('rails')
                 digest = build_llm_topology_digest(model)
+                if freeze_approval:
+                    declared_rail_limits(question, model.nets, rail_limits)
+                self.progress('analysis')
                 library: dict[str, dict[str, Any]] = {}
                 library_facts: dict[str, DatasheetFacts] = {}
                 explanation_zh = ""
@@ -840,6 +844,7 @@ class EcoRefactorAgent:
                         request_digest=request_digest,
                     )
 
+                self.progress('guards')
                 qualify_rail_limits(model, decision, question, rail_limits)
                 decision["resistor_stress"] = resistor_stress
                 decision["_physical_parts"] = model.components
@@ -877,6 +882,7 @@ class EcoRefactorAgent:
                         risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
                                                      "位号跨器件重复，无法唯一归属网络及 PCB。", "重编位号后再试。"))
 
+                self.progress('library')
                 # 1. 处理显式指定的芯片国产平替 + 外围反馈分压电阻联动重构
                 for req in chip_swaps or []:
                     if auth:
@@ -1052,10 +1058,8 @@ class EcoRefactorAgent:
                     if not fmt["ok"]:
                         raise GateRegression(failure_stage, "源文件格式回读缺失或校验失败", fmt)
                     failure_stage = "after_reopen"
-                    session_id, created_by_cli = self.bridge.open_project_session(model.project_dir, headless=headless)
-                    if not created_by_cli:
-                        raise ValueError("保存后的工程被其他会话占用，无法完成独立回读")
-                    readback = self.bridge.inspect_full_project(session_id)
+                    session_id, created_by_cli, readback = open_inspected(
+                        self.bridge, model.project_dir, headless=headless, require_new=True)
                     reopened_drc = readback["drc"]
                     save_drc, after_drc = after_drc, reopened_drc
                     checkpoints[failure_stage] = {"observed": True, "drc": asdict(reopened_drc)}
@@ -1158,6 +1162,9 @@ class EcoRefactorAgent:
 
             approval_plan = None
             if freeze_approval:
+                self.progress('approval')
+                self.plan_summary = dict(explanation_zh=explanation_zh, total_tokens=llm_audit.get('total_tokens'),
+                                         estimated_cost_cny=llm_audit.get('estimated_cost_cny'))
                 if locked_targets is not None:
                     # Freeze precisely the records that passed the solver. Apply refreshes them again.
                     devices = locked_devices

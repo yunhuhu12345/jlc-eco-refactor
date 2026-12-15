@@ -261,7 +261,7 @@ def inventory_log(path):
                 data = json.loads(raw) if raw else None
                 if data is not None and data != '':
                     if kind == 'LAYER':
-                        data = select(data, ('layerId', 'layerType'))
+                        data = select(data, ('layerId', 'layerType', 'use'))
                     elif kind == 'POLY':
                         data = select(data, ('layerId', 'path'))
                     elif kind == 'META':
@@ -335,6 +335,8 @@ class FileInventory:
         if len(pcbs) != 1 or not pcbs[0].doc_uuid:
             raise ValueError('一个 .epcb2 文件需要包含一张 PCB。')
         pcb = pcbs[0]
+        self.layers = sum(k == 'LAYER' and v.get('layerType') in ('TOP', 'BOTTOM', 'SIGNAL', 'PLANE')
+                          and v.get('use', True) is True for (k, _), (_, v) in pcb.records.items())
         devices = {}
         for doc in docs:
             if doc.doc_type != 'DEVICE':
@@ -485,6 +487,7 @@ class Job:
             check_board(self.root, self.scan)
         except (ValueError, KeyError, TypeError) as exc:
             raise SessionError('BOARD_MISMATCH', '板页位号、料号或放置数据与工程不符。') from exc
+        self.layers = disk.layers
         self.properties = disk.properties
         self.geometry = {k: disk.scan[k] for k in ('outline', 'outline_reason')}
         self.passives = disk.passives
@@ -520,11 +523,12 @@ class Job:
         if source_digest(path) != self.digest:
             raise SessionError('PROJECT_CHANGED', '复制期间工程内容变化，已停止。', 409)
 
-    def plan(self, text='', swap='', *, use_ai=False, locked_targets=None, by='auto'):
+    def plan(self, text='', swap='', *, use_ai=False, locked_targets=None, by='auto',
+             question=None, cloud=None, progress=None):
         if type(use_ai) is not bool or not isinstance(swap, str) or (locked_targets is not None and
                 (use_ai or swap or not isinstance(locked_targets, dict) or not locked_targets)):
             raise SessionError('INVALID_PLAN_MODE', '锁料、芯片平替和 AI 授权参数冲突。')
-        if use_ai and not self.decision_file and self.router is None:
+        if use_ai and not self.decision_file and self.router is None and cloud is None:
             raise SessionError('AI_NOT_CONFIGURED', '请在启动时指定受控决策文件或配置审查路由。')
         if not isinstance(text, (dict, str)):
             raise SessionError('INVALID_LIMITS', '供电上界须为网络映射或 NET=V 文本。')
@@ -543,15 +547,17 @@ class Job:
         before = folder/'before'
         self.duplicate(before)
         self.bridge = self.bridge or LcedaCliBridge()
-        router = self.router or LlmRouter(log_dir=folder/'audit')
+        router = (cloud(folder/'audit') if cloud else self.router or LlmRouter(log_dir=folder/'audit'))
         self.agent = EcoRefactorAgent(bridge=self.bridge, router=router)
+        if progress:
+            self.agent.progress = progress
         if locked_targets is not None:
             plan = planning.plan_targets(before, locked_targets, rail_limits=limits, by=by, agent=self.agent)
             mode = 'locked'
         else:
-            decision = checked_path(self.decision_file) if use_ai and self.decision_file else None
-            plan = self.agent.plan(before, use_offline_heuristic=not use_ai, decision_file=decision,
-                                   rail_limits=limits, chip_swaps=[parse_chip_swap_arg(swap)] if swap else [],
+            decision = checked_path(self.decision_file) if use_ai and self.decision_file and not cloud else None
+            plan = self.agent.plan(before, question=question, use_offline_heuristic=not use_ai, decision_file=decision,
+                                   rail_limits=limits, chip_swaps=[parse_chip_swap_arg(swap)] if swap and not cloud else [],
                                    preserve_pours=not swap)
             mode = 'archive' if decision else 'ai' if use_ai else 'offline'
         if plan['project_sha256'] != self.digest or plan['plan_sha256'] != plan_seal(plan):

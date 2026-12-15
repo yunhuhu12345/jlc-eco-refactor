@@ -504,13 +504,13 @@ class LcedaCliBridge:
         js = _JS_OPEN_CANVAS + _JS_READ_PCB_DRC + _JS_PROJECT_DOCUMENTS + """
 const sleep = ms => new Promise(r => eda.sys_Timer.setTimeoutTimer('boot_' + Math.random(), ms, r));
 let proj = null;
-for (let i = 0; i < 40; i++) {
+for (let i = 0; i < 160; i++) {
   await eda.dmt_Project.waitForReady();
   proj = await eda.dmt_Project.getCurrentProjectInfo();
   if (proj && Array.isArray(proj.data) && proj.data.length > 0) break;
   await sleep(250);
 }
-if (!proj) throw new Error('当前会话未加载任何工程');
+if (!proj || !Array.isArray(proj.data) || !proj.data.length) throw new Error('当前会话未加载任何工程');
 const projectId = proj.uuid;
 const components = [];
 const pageNetlists = [];
@@ -590,7 +590,7 @@ return {
   pcbRatlineCount, pcbRatlinesByBoard
 };
 """
-        data = self.invoke_js(session_id, js, timeout_ms=90000)
+        data = self.invoke_js(session_id, js, timeout_ms=120000)
         components = data.get("components") or []
         boundaries = {}
         nets = _merge_page_netlists(data["pageNetlists"], components=components, boundaries=boundaries)
@@ -1407,3 +1407,19 @@ def _summarize_drc(
         pcb_ratlines_by_board=ratlines_by_board or {},
         sch_warnings=warns,
     )
+
+
+def open_inspected(bridge, project, *, headless, require_new=False):
+    """Transfer ownership only after inspection. Never retry or close a borrowed editor."""
+    for attempt in range(2):
+        sid, created = bridge.open_project_session(project, headless=headless)
+        if (require_new or attempt) and not created:
+            raise ValueError("保存后的工程被其他会话占用，无法完成独立回读")
+        try:
+            return sid, created, bridge.inspect_full_project(sid)
+        except BaseException as exc:
+            if created and bridge.close_session(sid, destroy=True) is not True:
+                raise LcedaCliError("无法关闭未就绪的工程会话，请在客户端检查后重试") from exc
+            if not (created and headless and attempt == 0 and isinstance(exc, LcedaCliError)
+                    and "当前会话未加载任何工程" in str(exc)):
+                raise

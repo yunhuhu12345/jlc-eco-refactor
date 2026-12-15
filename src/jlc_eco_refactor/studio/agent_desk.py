@@ -1,0 +1,227 @@
+"""LocalPanel conversation. Credentials and the background worker stay on the server."""
+from copy import deepcopy
+from pathlib import Path
+import re
+import secrets
+import threading
+import time
+
+from .. import llm_router
+from ..cli_bridge import LcedaCliError
+from ..electrical_solver import CHIP_KNOWLEDGE
+from . import diagnostics
+from .session import SessionError, source_digest
+
+STAGES = dict(topology='读取拓扑', rails='确认供电前提', analysis='模型 / 规则分析',
+              guards='物理护栏校验', library='官方库查询', approval='生成审批方案')
+LOCAL = '本地规则与护栏引擎（免费）'
+
+
+def failure(exc):
+    raw = str(exc)[:700]
+    if '当前会话未加载任何工程' in raw or re.search('超时|timed? ?out', raw, re.I):
+        message = '工程加载或连接超时。请等编辑器和元件库加载完成，再重试。'
+    elif 'ONLINE' in raw or '全在线' in raw:
+        message = '请在嘉立创 EDA 专业版设置里切换到半离线模式，再重新打开工程。'
+    elif isinstance(exc, LcedaCliError) or re.search('未启动|ECONNREFUSED|客户端|找不到.*EDA', raw, re.I):
+        message = '请启动嘉立创 EDA 专业版，等待客户端就绪后重试。'
+    else:
+        message = '操作未完成，请核对工程、位号和供电条件后重试。'
+    return dict(error=message, detail=raw, code='INVALID_REQUEST')
+
+
+def saved(job, experiments=False, limits=None):
+    # Do not wake an editor or trust an old in-memory view after a disk edit.
+    for check in range(2):
+        if source_digest(job.root) != job.digest:
+            raise SessionError('PROJECT_CHANGED', '工程已经变化，请保存并重新打开。', 409)
+        if not check:
+            data = diagnostics.inspect_board(job, limits or {}, experiments)
+    return data
+
+
+def brief(job):
+    data = saved(job)
+    parts = data['components']
+    protected = {r: p['protection'] for r, p in parts.items() if p['protection']}
+    candidates = [r for r, p in parts.items() if p['extended'] and r not in protected
+                  and re.fullmatch('[RC][0-9]+', r)]
+    nets = {n for p in parts.values() for n in p['nets'].values()}
+    chips = data['regulators']
+    for chip in chips:
+        original = CHIP_KNOWLEDGE[chip['sku']]
+        chip['options'] = [dict(sku=k, model=t.model, vref_v=t.vref_v) for k, t in CHIP_KNOWLEDGE.items()
+                           if k != chip['sku'] and t.vref_v and t.pin_functions == original.pin_functions]
+    pins = {c['pins'].get(pin) for c in chips for pin in ('VIN', 'VOUT', 'EN', 'FB')}
+    rails = []
+    for net in sorted(nets):
+        hint = data['rails'].get(net, {}).get('nominal_hint_v')
+        if hint == 0 or (hint is None and net not in pins and not re.search(
+                r'(^|[_+\-])(VIN|VCC|VDD|VSS|VBAT|VBUS|VOUT|AVDD|DVDD|VEE|PWR|ADC_IN)', net, re.I)):
+            continue
+        rails.append(dict(net=net, nominal_hint_v=hint, suggested_v=round(hint*1.05, 6) if hint else None))
+    chip = next((c['ref'] for c in chips if c['options']), None)
+    return dict(layers=job.layers, components=len(parts), protected=protected, candidates=candidates,
+                regulators=chips, rails=rails, tasks=['全板稳妥降本', f'评估 {chip} 芯片国产平替' if chip else '查看全板保护区',
+                                                   '演练防幻觉物理护栏'])
+
+
+def answer(job, ref, rails):
+    data = saved(job, True, rails)
+    parts = data['components']
+    if ref:
+        if ref not in parts:
+            raise SessionError('UNKNOWN_REF', '没有找到这个位号，请从右侧板图重新选择。')
+        p = parts[ref]
+        nets = '、'.join(f'{pin} 脚接 {net}' for pin, net in p['nets'].items())
+        reason = '、'.join(p['protection']) or '未命中自动保护规则'
+        note = (p['review'] or {}).get('review_conditions', '')
+        text = f"{ref} {p['value']} {p['tolerance']} · {reason}。{p['boundary']}。{note}\n{nets}"
+        chip = next((c for c in data['regulators'] if c['ref'] == ref), None)
+        if chip:
+            text += f"\n{chip['model']} 的反馈基准为 {chip['vref_v']} V。平替需联动检查分压与引脚耐压。"
+    else:
+        groups = {}
+        for r, p in parts.items():
+            for role in p['protection']:
+                groups.setdefault(role, []).append(r)
+        text = '\n'.join(f"{k} · {'、'.join(v)}" for k, v in groups.items()) or '未识别到自动保护组，仍须核对额定值。'
+    cards = [c for c in data['cards'] if not ref or ref in c['refs']]
+    return dict(status='answer', explanation_zh=text, cards=cards, model_calls=0)
+
+
+class Stopped(Exception):
+    pass
+
+
+class Desk:
+    def __init__(self, lock, path=None, factory=None):
+        self.lock = lock
+        self.guard = threading.Lock()
+        self.task = dict(status='idle')
+        self.ticket = None
+        self.factory = factory or llm_router.LlmRouter
+        self.configs = {}
+        if path and Path(path).is_file():
+            try:
+                configs = llm_router.load_model_configs(Path(path))
+            except ValueError:
+                configs = []
+            for c in configs:
+                labels = (c.vendor_label, c.model)
+                if all(re.fullmatch(r'[\w .+():/\-]{1,96}', s) and '://' not in s and
+                       not any(t.api_key and t.api_key in s for t in configs) for s in labels):
+                    self.configs[secrets.token_hex(8)] = c
+
+    def models(self):
+        return [dict(id='offline', vendor='寸金', model=LOCAL, available=True)] + [
+            dict(id=k, vendor=c.vendor_label, model=c.model, available=llm_router.usable_api_key(c.api_key))
+            for k, c in self.configs.items()]
+
+    def snapshot(self):
+        with self.guard:
+            return deepcopy(self.task)
+
+    def cancel(self, req):
+        with self.guard:
+            if self.task['status'] != 'running' or self.task['id'] != req.get('id'):
+                raise SessionError('STALE_TASK', '任务已结束或发生变化。', 409)
+            self.task['stopping'] = True
+            return dict(status='stopping')
+
+    def chat(self, job, req):
+        q = req.get('question')
+        if not isinstance(q, str) or not q.strip() or len(q) > 2000:
+            raise SessionError('QUESTION', '请用一两句话说明想做什么。')
+        ref = req.get('ref', '')
+        mention = re.search(r'@([a-z]+\d+[a-z]?)', q, re.I | re.ASCII)
+        if mention:
+            ref = mention[1].upper()
+        rails = req.get('rails', {})
+        if not isinstance(rails, dict) or any(type(v) not in (float, int) or not 0 < abs(v) < 1000 for v in rails.values()):
+            raise SessionError('RAILS', '请填写有效的供电上界，单位为伏。')
+        if not req.get('swap') and not req.get('locked_targets') and (
+                re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗', q)
+                or not re.search('平替|降本|省钱|替换|换料|优化|更换', q)):
+            return answer(job, ref, rails)
+        info = brief(job)
+        swap = req.get('swap', '')
+        choices = [f"{c['ref']}:{t['sku']}" for c in info['regulators'] for t in c['options']]
+        if swap and swap not in choices:
+            raise SessionError('CHIP', '请选择板上芯片与匹配的候选型号。')
+        if not swap and '平替' in q:
+            return dict(status='needs_chip', regulators=info['regulators'])
+        if swap:
+            chip, sku = swap.split(':')
+            q += f'。{chip} 平替为 {sku}。'
+        if ref and not mention:
+            q = f'@{ref} ' + q
+        mode = req.get('model_id', 'offline')
+        config = self.configs.get(mode)
+        if mode != 'offline' and not (config and llm_router.usable_api_key(config.api_key)):
+            raise SessionError('MODEL', '此模型尚不可用，请切换免费本地引擎。')
+        if req.get('locked_targets') is not None and (swap or config):
+            raise SessionError('MODE', '指定料号请使用本地核验。')
+        if info['rails'] and 'rails' not in req:
+            return dict(status='needs_rail_confirmation', rails=info['rails'])
+        if rails.keys() - {r['net'] for r in info['rails']}:
+            raise SessionError('RAILS', '供电网络与当前工程不一致。')
+        if config:
+            intent = {k: v for k, v in req.items() if k not in ('confirmed_cloud', 'ticket')}
+            if req.get('confirmed_cloud') is not True or not self.ticket or self.ticket != (req.get('ticket'), intent):
+                self.ticket = secrets.token_hex(16), intent
+                return dict(status='needs_cloud_confirmation', ticket=self.ticket[0], model=config.model)
+            self.ticket = None
+        task = dict(id=secrets.token_hex(12), status='running', stopping=False,
+                    steps=[dict(key=k, title=v, status='running' if k=='topology' else 'pending') for k,v in STAGES.items()])
+        with self.guard:
+            self.task = task
+        start = deepcopy(task)
+        threading.Thread(target=self._run, args=(job, q, rails, swap, config, req.get('locked_targets')),
+                         name='studio-plan', daemon=False).start()
+        return start
+
+    def _run(self, job, question, rails, swap, config, locked):
+        start = time.monotonic()
+        task = self.task
+
+        def progress(stage):
+            with self.guard:
+                if task['stopping']:
+                    raise Stopped
+                for step in task['steps']:
+                    if step['key'] == stage:
+                        step['status'] = 'running'
+                        break
+                    step['status'] = 'done'
+
+        def cloud(folder):
+            return self.factory(config=config, log_dir=folder)
+
+        try:
+            progress('topology')
+            plan = job.plan(rails, swap, use_ai=bool(config), question=question, cloud=cloud if config else None,
+                            locked_targets=locked, by='ref', progress=progress)
+            usage = job.agent.plan_summary
+            summary = f"已生成 {plan['groups']} 组待审改动，拦截 {len(plan['risks'])} 项风险。原板未改动。"
+            if config and usage.get('explanation_zh'):
+                summary += '\n' + usage['explanation_zh']
+            result = dict(status='done' if plan['groups'] else 'blocked', plan=plan, explanation_zh=summary,
+                          model=config.model if config else LOCAL, elapsed_ms=round((time.monotonic()-start)*1000),
+                          total_tokens=usage.get('total_tokens') if config else 0,
+                          estimated_cost_cny=usage.get('estimated_cost_cny') if config else 0)
+        except Exception as exc:
+            result = dict(status='error', **failure(exc))
+            if config and not isinstance(exc, LcedaCliError):
+                result.update(error='云端方案未完成，请检查模型配置和任务范围。', detail=type(exc).__name__)
+        finally:
+            with self.guard:
+                if task['stopping']:
+                    result = dict(status='cancelled', explanation_zh='任务已停止，未生成可执行审批。')
+                if result['status'] in ('error', 'cancelled'):
+                    job.pending = job.approval_token = None
+                for step in task['steps']:
+                    if step['status'] == 'running':
+                        step['status'] = 'blocked' if result['status']=='cancelled' else result['status']
+                task.update(result)
+                self.lock.release()
