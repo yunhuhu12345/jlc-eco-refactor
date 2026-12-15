@@ -67,7 +67,7 @@ const pcbScan = (() => {
     function wanted(type) {
       if (type === 'DOCHEAD' || type === 'DOCTYPE') return true;
       return doc && (type === 'DELETE_DOC' || (['DEVICE','FOOTPRINT'].includes(doc.kind) && type === 'META') ||
-        (doc.kind === 'PCB' && (type === 'COMPONENT' || type === 'ATTR' || type === 'PAD_NET')));
+        (doc.kind === 'PCB' && (type === 'COMPONENT' || type === 'ATTR' || type === 'PAD_NET' || type === 'LAYER' || type === 'POLY')));
     }
     function commit(record, raw) {
       const {type} = record;
@@ -84,7 +84,11 @@ const pcbScan = (() => {
       if (last && (last.ticket > ticket || (last.ticket === ticket && !last.value))) return;
       let value = raw ? JSON.parse(raw) : null;
       if (value && (typeof value !== 'object' || Array.isArray(value))) throw Error('器件记录格式异常。');
-      if (value && type === 'COMPONENT') {
+      if (value && type === 'LAYER') {
+        value={layerType:value.layerType,layerId:value.layerId};
+      } else if (value && type === 'POLY') {
+        value={layerId:value.layerId,path:Array.isArray(value.path)&&value.path.length<=8192?value.path:null};
+      } else if (value && type === 'COMPONENT') {
         const {attrs,x,y,layerId,angle}=value;
         value={attrs,x,y,layerId,angle};
       } else if(value && type==='PAD_NET'){
@@ -164,6 +168,22 @@ const pcbScan = (() => {
     }
     return reader.finish();
   }
+  function geometry(pcb){
+    const records=[...pcb.records.values()].filter(r=>r.value);
+    const layers=new Set(records.filter(r=>r.type==='LAYER'&&r.value.layerType==='OUTLINE'&&r.value.layerId!=null).map(r=>r.value.layerId));
+    if(!layers.size)layers.add(11);
+    const paths=records.filter(r=>r.type==='POLY'&&layers.has(r.value.layerId));
+    const fallback=outline_reason=>({outline:null,outline_reason});
+    if(paths.length!==1)return fallback(paths.length?'MULTIPLE_OUTLINES':'NO_OUTLINE');
+    const p=paths[0].value.path;
+    if(!p||p.length<9||p.length%2!==1||p[2]!=='L')return fallback('UNSUPPORTED_PATH');
+    const xy=p.slice(0,2).concat(p.slice(3));
+    if(!xy.every(Number.isFinite))return fallback('UNSUPPORTED_PATH');
+    let area=0;
+    for(let i=2;i<xy.length;i+=2)area+=xy[i-2]*xy[i+1]-xy[i-1]*xy[i];
+    if(!area||xy[0]!==xy.at(-2)||xy[1]!==xy.at(-1))return fallback('OPEN_OR_DEGENERATE');
+    return {outline:xy,outline_reason:null};
+  }
   function inventory(docs,name) {
     const pcbs = docs.filter(d => d.kind === 'PCB');
     if (pcbs.length !== 1) throw Error('请选择只包含一个 PCB 文档的 .epcb2 文件。');
@@ -226,7 +246,7 @@ const pcbScan = (() => {
       rows.push({ref:a.Designator,sku:code,cls,...description,...(reason?{conflict:reason}:{}),
         bom:duplicate?.has('Add into BOM')?null:included(a['Add into BOM'] ?? d['Add into BOM']), x:v.x, y:v.y, layer:v.layerId, angle:v.angle});
     }
-    return {...board(pcb.id, name, rows),passives};
+    return {...board(pcb.id, name, rows),...geometry(pcb),passives};
   }
   function hostReady(api) {
     return typeof api?.dmt_SelectControl?.getCurrentDocumentInfo==='function' &&

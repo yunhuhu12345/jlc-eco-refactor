@@ -235,7 +235,7 @@ INVENTORY_FIELDS = frozenset(PASSIVE_FIELDS + (
 
 def inventory_log(path):
     """Keep ticket history and tombstones, omit copper, models and unrelated attributes."""
-    lines = []
+    lines, polygons = [], []
     doc = None
     def select(data, keys):
         return {k: v for k, v in data.items() if k in keys}
@@ -251,14 +251,20 @@ def inventory_log(path):
             if kind in ('DOCHEAD', 'DOCTYPE'):
                 data = select(json.loads(body.strip().removesuffix('|')), ('docType','type','uuid','docUuid'))
                 doc = data.get('docType') or data.get('type')
+                if doc == 'PCB':
+                    page_index = len(lines)
             elif kind == 'DELETE_DOC' and doc:
                 doc = data = None
             elif (doc in ('DEVICE','FOOTPRINT') and kind == 'META') or (
-                    doc == 'PCB' and kind in ('COMPONENT','ATTR','PAD_NET')):
+                    doc == 'PCB' and kind in ('COMPONENT','ATTR','PAD_NET','LAYER','POLY')):
                 raw = body.strip().removesuffix('|').strip()
                 data = json.loads(raw) if raw else None
                 if data is not None and data != '':
-                    if kind == 'META':
+                    if kind == 'LAYER':
+                        data = select(data, ('layerId', 'layerType'))
+                    elif kind == 'POLY':
+                        data = select(data, ('layerId', 'path'))
+                    elif kind == 'META':
                         data = select(data, ('attributes','source','tags','title'))
                         data['attributes'] = select(data.get('attributes') or {}, INVENTORY_FIELDS)
                     elif kind == 'COMPONENT':
@@ -271,8 +277,45 @@ def inventory_log(path):
                         data = select(data, ('padNet',))
             else:
                 continue
-            lines.append(json.dumps(header)+'||'+json.dumps(data)+'|')
+            if kind == 'POLY':
+                if data and isinstance(data.get('path'), list) and len(data['path']) > 8192:
+                    data['path'] = None
+                polygons.append((header, data))
+            else:
+                lines.append(json.dumps(header)+'||'+json.dumps(data)+'|')
+    if polygons:
+        docs = parse_v3_log_stream('\n'.join(lines))
+        boards = [d for d in docs if d.doc_type == 'PCB']
+        if len(boards) == 1:
+            layers = outline_layers(boards[0])
+            # A newer revision on another layer must supersede an old outline.
+            ids = {h['id'] for h, d in polygons if d and d.get('layerId') in layers}
+            lines[page_index+1:page_index+1] = [json.dumps(h)+'||'+json.dumps(
+                d if d and d.get('layerId') in layers else None)+'|' for h, d in polygons if h['id'] in ids]
     return '\n'.join(lines)
+
+
+def outline_layers(pcb):
+    return {v.get('layerId') for (k, _), (_, v) in pcb.records.items()
+            if k == 'LAYER' and v.get('layerType') == 'OUTLINE' and v.get('layerId') is not None} or {11}
+
+
+def geometry(pcb):
+    layers = outline_layers(pcb)
+    paths = [v.get('path') for (k, _), (_, v) in pcb.records.items()
+             if k == 'POLY' and v.get('layerId') in layers]
+    if len(paths) != 1:
+        return dict(outline=None, outline_reason='MULTIPLE_OUTLINES' if paths else 'NO_OUTLINE')
+    path = paths[0]
+    if not isinstance(path, list) or len(path) < 9 or path[2] != 'L' or len(path) % 2 != 1:
+        return dict(outline=None, outline_reason='UNSUPPORTED_PATH')
+    xy = path[:2] + path[3:]
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in xy):
+        return dict(outline=None, outline_reason='UNSUPPORTED_PATH')
+    points = list(zip(xy[::2], xy[1::2]))
+    if points[0] != points[-1] or not sum(x*b-y*a for (x,y),(a,b) in zip(points, points[1:])):
+        return dict(outline=None, outline_reason='OPEN_OR_DEGENERATE')
+    return dict(outline=xy, outline_reason=None)
 
 
 class FileInventory:
@@ -314,6 +357,7 @@ class FileInventory:
             fields[key] = item.get('value')
         rows = []
         self.all_rows = []
+        self.properties = {}
         self.ambiguous = False
         self.identities = {}
         self.model_rows = {}
@@ -341,6 +385,7 @@ class FileInventory:
                                       layer=item.get('layerId'), angle=item.get('angle'),
                                       cls={'Basic Part':'基础库','Extended Part':'扩展库'}.get(cls, ''),
                                       value=d.get('Value') or '', name=d.get('LCSC Part Name') or ''))
+            self.properties[ref] = {**d, **{k: v for k, v in a.items() if k in PASSIVE_FIELDS}}
             if conflict:
                 self.ambiguous = True
                 continue
@@ -360,7 +405,7 @@ class FileInventory:
                 self.model_rows[ref] = dict(ref=ref, sku=code if known else '', bom=True, **info)
             if known:
                 rows.append(dict(ref=ref, sku=code, bom=True))
-        self.scan = dict(id=pcb.doc_uuid,rows=rows)
+        self.scan = dict(id=pcb.doc_uuid,rows=rows, **geometry(pcb))
         self.catalog = Catalog(catalog_ids(self.manifest))
         self.passives = passive_facts(self.manifest, self.scan, docs=docs)
         self.sources = eligible_sources(self.scan, self.passives)
@@ -440,6 +485,8 @@ class Job:
             check_board(self.root, self.scan)
         except (ValueError, KeyError, TypeError) as exc:
             raise SessionError('BOARD_MISMATCH', '板页位号、料号或放置数据与工程不符。') from exc
+        self.properties = disk.properties
+        self.geometry = {k: disk.scan[k] for k in ('outline', 'outline_reason')}
         self.passives = disk.passives
         self.sources = eligible_sources(self.scan, self.passives)
         self.catalog = disk.catalog
@@ -530,6 +577,21 @@ class Job:
                     pending_reviews=reviews, locked_targets=plan.get('locked_targets'), selection=selection,
                     board_bom=plan['board_bom'], sku_bundles=plan['sku_bundles'],
                     approval_token=self.approval_token)
+
+    def diagnose(self, request, *, experiments=False):
+        from .diagnostics import inspect_board
+        if set(request) - {'limits'}:
+            raise SessionError('READ_ONLY', '诊断只接受供电上界。')
+        self.fresh()
+        limits = request.get('limits', '')
+        if isinstance(limits, str):
+            limits = rail_limits(limits)
+        if not isinstance(limits, dict) or any(type(v) not in (int, float) or not 0 < abs(v) < 1000
+                                              for v in limits.values()):
+            raise SessionError('INVALID_LIMITS', '供电上界无效。')
+        result = inspect_board(self, limits, experiments)
+        self.fresh()
+        return result
 
     def review_page(self):
         folder = self.pending[0]

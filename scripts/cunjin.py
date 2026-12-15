@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -55,6 +56,19 @@ def paired_page(html, script):
 
 class LocalPanel(BaseHTTPRequestHandler):
     timeout = 15
+
+    def finish(self):
+        # Windows may reset a completed reply when a rejected body is still in flight.
+        # Signal EOF first. Discard a bounded tail without parsing or dispatching it.
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(.05)
+            self.connection.recv(8192)
+        except OSError:
+            pass
+        finally:
+            super().finish()
 
     def log_message(self,*args):
         pass  # Never log the per-launch URL or board data.
@@ -154,12 +168,12 @@ class LocalPanel(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         native = route=='catalog' and origin=='https://client'
         if (any(len(self.headers.get_all(k, [])) != 1 for k in ('Host', 'Origin', 'Content-Type', 'X-Cunjin'))
-                or route not in ('upgrade','trial','plan','apply','quote','catalog') or (not native and origin!='http://'+self.server.address)
+                or route not in ('diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog') or (not native and origin!='http://'+self.server.address)
                 or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-Cunjin')!='1'):
             return self.reply({},status=403)
         file_only = isinstance(self.server.job, FileInventory)
         if file_only and (route not in ('catalog','upgrade','trial') or native):
-            return self.reply({},status=403)
+            return self.reply({'code':'BIND_REQUIRED','error':'请先绑定所属工程。'},status=403)
         if not self.server.lock.acquire(blocking=False):
             return self.reply({'code':'BUSY','error':'当前任务尚未结束，请勿重复提交。'},status=409)
         try:
@@ -178,6 +192,8 @@ class LocalPanel(BaseHTTPRequestHandler):
                 bind(self.server, job)
                 result=dict(pcb=job.scan['id'], board_sha256=job.board_sha256, project_sha256=job.digest,
                             components=len(job.all_rows))
+            elif route in ('diagnose','counterexample'):
+                result=job.diagnose(request, experiments=route=='counterexample')
             elif route=='trial':
                 result=session.trial(job,request)
             elif route=='plan':
@@ -217,7 +233,7 @@ def bind(server, job):
         server.job=job
         return
     script=(HERE/'cunjin_scan.js').read_text(encoding='utf8')
-    board = dict(job.scan,passives=vars(job).get('passives', []))
+    board = dict(job.scan,**vars(job).get('geometry',{}),passives=vars(job).get('passives', []))
     info=json.dumps(dict(marketReady=server.market_ready,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
     server.home=paired_page(scan_html(),common+script.replace('@@SESSION@@',info))
     server.review=common+(HERE/'cunjin_review.js').read_text(encoding='utf8')

@@ -272,3 +272,71 @@ class SessionTests(unittest.TestCase):
         with patch.object(Path, 'lstat', junction):
             self.assertEqual(self.post('upgrade', status=400)['code'], 'UNSAFE_LINK')
         self.assertFalse(self.output.exists())
+
+    def test_diagnostic_requires_binding_and_local_headers(self):
+        for route in ('diagnose', 'counterexample'):
+            self.assertEqual(self.post(route, status=403, **{'Content-Length':'0'})['code'], 'BIND_REQUIRED')
+        self.bind()
+        for route in ('diagnose', 'counterexample'):
+            self.post(route, status=403, Origin='https://client')
+            self.post(route, {'ignore':True}, 400)
+            with self.server.lock:
+                self.post(route, status=409, **{'Content-Length':'0'})
+
+    def test_counterexamples_are_physical_and_read_only(self):
+        job = self.bind()
+        self.proposal()
+        before = (job.pending, job.approval_token, job.result)
+        info = self.post('diagnose')
+        self.assertEqual(len(info['components']), 72)
+        self.assertIn('反馈前馈', info['components']['C13']['protection'])
+        self.assertEqual(info['regulators'][0]['pins']['FB'], 'DCDC_FB')
+        cards = self.post('counterexample', {'limits':inputs('joint')})['cards']
+        values = {x['code']: x['values'] for x in cards}
+        for code, ref in [('POLARIZED_CAP_PROTECTED','C10'), ('PRECISION_RESISTOR_PROTECTED','R15'),
+                          ('DIVIDER_TOPOLOGY_UNVERIFIED','C13'), ('OUTPUT_RAIL_LIMIT_EXCEEDED','U1')]:
+            self.assertTrue(any(x['code']==code and ref in x['refs'] and x['status']=='BLOCKED' for x in cards))
+        divider = values['DIVIDER_TOPOLOGY_UNVERIFIED']
+        self.assertAlmostEqual(divider['actual_v'], 1.463, places=3)
+        self.assertEqual(divider['target_v'], 3.32)
+        pin = values['PIN_ABS_MAX_EXCEEDED']
+        self.assertEqual(pin['absolute_max_v'], {'VIN':17, 'EN':17, 'FB':6})
+        self.assertEqual(pin['applied_v'], 18)
+        checks = values['POWER_COMPATIBILITY']['checks']
+        self.assertAlmostEqual(checks['switching_freq_and_inductor_ripple']['ratio'], 7/3)
+        self.assertEqual([round(v/1000) for v in checks['feedforward_compensation_shift']['zero_hz']], [229,106])
+        self.assertEqual([round(v,4) for v in checks['worst_case_vout_window']['new_window_v']], [3.2008,3.4424])
+        self.assertEqual(before, (job.pending, job.approval_token, job.result))
+        self.assertEqual(session.source_digest(self.project), self.digest)
+        self.assertFalse(job.bridge.mock_calls or job.router.mock_calls)
+
+    def test_all_saved_outlines_match_node(self):
+        pages = sorted((ROOT/'examples').glob('*/pcb/*.epcb2'))
+        self.assertEqual(len(pages), 10)
+        for i, page in enumerate(pages):
+            file = session.FileInventory(page)
+            js = json.loads(subprocess.check_output(['node', str(ROOT/'tests/outline.cjs')],
+                                                     input=file.inventory_log.encode()))
+            self.assertEqual(js['outline'], file.scan['outline'])
+            self.assertEqual(js['outline_reason'], file.scan['outline_reason'])
+            self.assertEqual(bool(js['outline']), i >= 4)
+            if i >= 4:
+                self.assertEqual(len(js['outline']), 18)
+            self.assertNotIn('"type": "BLOB"', file.inventory_log)
+
+    def test_bottom_and_custom_layer_and_safe_fallback(self):
+        for path, reason in [([0,0,'L',10,0,10,10,0,0], None), ([0,0,'ARC',10,0,10,10,0,0], 'UNSUPPORTED_PATH'),
+                             ([0,0,'L',10,0,10,10,0,1], 'OPEN_OR_DEGENERATE')]:
+            rows = [('DOCHEAD',dict(docType='PCB',uuid='p')), ('LAYER',dict(layerId=88, layerType='OUTLINE')),
+                    ('POLY',dict(layerId=88,path=path)), ('POLY',dict(layerId=1,path=['unrelated_copper'])),
+                    ('COMPONENT',dict(attrs={'Designator':'U1'}, x=2,y=1,angle=90,layerId=2))]
+            data = ''.join(json.dumps(dict(type=k,id=str(i)))+'||'+json.dumps(v)+'|\n' for i,(k,v) in enumerate(rows))
+            page = self.root/'test.epcb2'
+            page.write_text(data, encoding='utf8')
+            file = session.FileInventory(page)
+            self.assertNotIn('unrelated_copper', file.inventory_log)
+            js = json.loads(subprocess.check_output(['node', str(ROOT/'tests/outline.cjs')],input=data.encode()))
+            self.assertEqual(js['layer'], 2)
+            self.assertEqual(file.all_rows[0]['layer'], 2)
+            self.assertEqual(js['outline_reason'], reason)
+            self.assertEqual(js['outline'], file.scan['outline'])
