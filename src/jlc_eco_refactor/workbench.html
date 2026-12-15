@@ -463,7 +463,7 @@ function checks(){let html='<div class="between"><h2>电气核验</h2>'+pill('�
  for(const row of g.power_compatibility?.summary||[]){const [,tag,t]=row.match(/^\S+ (\w+) · (.*)$/)||['','',row];html+=`<div class="checkrow">${tag==='PASS'?pill('通过','green'):pill(tag==='BLOCK'?'拦截':'需核验','amber')}<div>${esc(t)}</div></div>`}}
  html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
  if(!actions.some(a=>a.review_required))html+='<span class="sub">无逐项复核要求</span>';
- html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.code)} · ${esc(r.recommendation)}</small></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
+ html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.recommendation)}</small><details><summary>技术依据</summary><code>${esc(r.code)}</code></details></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
 }
 $('checks').onclick=e=>{const b=e.target.closest('[data-to]');if(b)locate(b.dataset.to,true)};
 function show(name){page=name;

@@ -174,3 +174,24 @@ class Chat(unittest.TestCase):
         self.assertEqual(result['total_tokens'], 321)
         self.assertIn('测试通过', result['explanation_zh'])
         factory.return_value.plan_ask.assert_called_once()
+
+    def test_chat_node_and_paired_page(self):
+        import subprocess
+        subprocess.run(['node', str(fixtures.ROOT/'tests/agent_chat.cjs')], check=True, timeout=10)
+        for html in [self.server.home, self.bind() and self.server.home]:
+            self.assertNotRegex(html, 'NET=V|U位号:C编号|--decision-file|@@CHAT_JS@@')
+            for tag in ('question','messages','engine','stopChat','views','boardSvg'):
+                self.assertIn(f'id="{tag}"', html)
+
+    def test_chip_picker_and_unknown_rails(self):
+        self.bind()
+        req = dict(question='评估 U1 芯片国产平替')
+        choice = self.post('agent/chat', req)
+        self.assertEqual(choice['status'], 'needs_chip')
+        self.assertEqual(set(choice['regulators'][0]['linked']), {'R1','R2'})
+        self.post('agent/chat', dict(req, swap='U1:C123456'), 400)
+        req.update(swap='U1:C89358', rails={})
+        result = self.post('agent/chat', req)
+        self.assertEqual(result['status'], 'needs_rail_confirmation')
+        self.assertIsNone(next(r['suggested_v'] for r in result['rails'] if r['net']=='VIN_RAW'))
+        self.assertIn('22pF',self.post('agent/chat',dict(question='C13 能否替换'))['explanation_zh'])

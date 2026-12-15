@@ -9,33 +9,30 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
   $('shopSlot').append($('fullScan'));text('fullScan','查料与备选');
   $('notices').append($('askShop'),$('queryTools'));
   $('inputPrices').append($('ownQuotes').previousElementSibling,$('ownQuotes'),$('reprice'),$('manualStatus'),$('catalogQuote'),$('refreshQuote'));
-  $('routeMode').options[1].disabled=!archive;
-  text('routeHint',archive?'已指定本地决策文件。归档审查需再次确认，不调用云端。':'未配置 --decision-file，仅可使用免费本地规则。');
+  let limits={};
   let preset='saving',facet='all',tab='info',focusRef='',zoom=1,center=false,trial=null,plan=null,roles=null,experiments=null;
   let cards=[],index=new Map(),snapshot={},candidates=[],timer,version=0,writing=false,receipt=null,actual=false;
   const chip=()=>preset==='chip',smt=()=>$('buyMode').value==='jlc_smt';
   const reviewRefs=()=>plan?.pending_reviews.map(a=>a.designator).join('、')||'无';
   const showMessage=m=>text('hint',m);
   const tabs={all:'全部',short:'缺料',save:'可降本',risk:'风险保护',chips:'芯片平替'};
-  const run=async fn=>{try{await fn()}catch(e){showMessage(e.message);text('planNote',e.message)}};
+  const run=async fn=>{try{await fn()}catch(e){chat.fail(e)}};
   function options(id,title){
-    for(const k of ['conditions','definitions','inputPrices'])$(k).hidden=k!==id;
+    for(const k of ['definitions','inputPrices'])$(k).hidden=k!==id;
     text('optionTitle',title);text('planNote','');$('options').showModal();
   }
   $('dismiss').onclick=()=>$('options').close();
   $('quoteSheet').onclick=()=>options('inputPrices','采购快照 · 本地报价');
   $('rulesBtn').onclick=()=>options('definitions','采购与核验口径');
   $('safety').classList.toggle('gold',bound);
-  $('safety').title=bound?'拓扑安全审查':'请先绑定所属工程，再读取拓扑。';
-  $('safety').onclick=()=>bound?options('conditions','拓扑安全审查'):showMessage('请先绑定所属工程，再读取拓扑。');
   $('upgradeBoard').onclick=()=>run(async()=>{
     await send('upgrade',{pcb:board.id});location.reload();
   });
   const load=()=>{try{return JSON.parse(sessionStorage.getItem(selectedKey)||'{}')}catch{return {}}};
   const saved=load();
-  for(const id of ['batchSize','buyMode','ownQuotes','limits','rate','swap'])if(saved[id]!=null)$(id).value=saved[id];
+  for(const id of ['batchSize','buyMode','ownQuotes','rate'])if(saved[id]!=null)$(id).value=saved[id];
   function remember(){
-    const fields=['batchSize','buyMode','ownQuotes','limits','rate','swap'];
+    const fields=['batchSize','buyMode','ownQuotes','rate'];
     try{sessionStorage.setItem(selectedKey,JSON.stringify(Object.fromEntries(fields.map(k=>[k,$(k).value]))))}catch{}
   }
   function updateActions(){
@@ -62,7 +59,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     for(const c of cards)for(const p of c.parts)index.set(p.ref,c);
     const group=cjDesk.chipGroup(plan),chipBtn=one('[data-preset="chip"]');
     chipBtn.disabled=!bound||!group;
-    chipBtn.title=!bound?'请先绑定所属工程':!group?'请先完成含芯片的拓扑审查':'联动组不可拆分';
+    chipBtn.title=!bound?'请先绑定所属工程':!group?'请先完成含芯片的芯片评估':'联动组不可拆分';
     if(!focusRef)focusRef=board.rows.find(r=>r.ref.startsWith('U'))?.ref||board.rows[0].ref;
     for(const b of many('[data-preset]'))b.classList.toggle('active',b.dataset.preset===preset);
     one('[data-preset="saving"]').textContent=smt()?'SMT 极省':'散料极省';
@@ -112,7 +109,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     list.sort((x,y)=>($('sortCards').value==='amount'?0:x.priority-y.priority)||y.amount-x.amount||x.key.localeCompare(y.key,'en',{numeric:true}));
     $('cards').innerHTML=list.map(c=>{
       const p=c.parts[0],refs=c.parts.map(x=>x.ref),label=refs.slice(0,5).join(' · ')+(refs.length>5?` +${refs.length-5}`:'');
-      const note=[c.empty?'缺货':c.short?'库存不足':c.share>=15?'高成本':'',c.chips?`${c.key} · 整组联动`:c.save?'建议 → '+[...c.targets].join('、'):'',[...c.roles].join(' · ')].filter(Boolean).join(' · ')||p.cls||'待核对';
+      const note=[c.empty?'缺货':c.short?'库存不足':c.share>=15?'高成本':'',c.chips?`${c.key} · 整组联动`:c.save?'建议 → '+[...c.targets].join('、'):'',[...c.roles].map(cjChat.reason).join(' · ')].filter(Boolean).join(' · ')||p.cls||'待核对';
       return `<article class="choice ${c===index.get(focusRef)?'selected':''}" style="--tone:var(--${c.tone})" data-sku="${esc(c.key)}"><div class="choiceTop"><b>${esc(label)}</b><small>${esc(c.key)}</small><strong>${c.amount?money(c.amount):'待询价'}</strong><button data-go="${esc(p.ref)}">◎ 定位</button></div><div class="choiceMid"><span>${esc([p.model,p.value,p.pkg].filter(Boolean).join(' · ')||p.name||'待核实型号')}</span><div class="barCost"><i style="width:${c.share}%"></i></div><small>${c.share?c.share.toFixed(1)+'%':'—'}</small></div><details><summary>${esc(note)}</summary></details></article>`;
     }).join('')||'<p>没有符合条件的器件。</p>';
     for(const a of many('.choice')){
@@ -161,13 +158,13 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
   }
   function locate(ref,reverse=false){
     if(!index.has(ref))return;
-    focusRef=ref;center=true;tab='info';
+    focusRef=ref;center=zoom>1;tab='info';chat.context(ref);view('map');
     const find=()=>many('.choice').find(a=>a.dataset.sku===index.get(ref).key);
     if(!find()){facet='all';$('findPart').value='';drawCards()}
     for(const a of many('.choice'))a.classList.toggle('selected',a.dataset.sku===index.get(ref).key);
-    if(reverse)find()?.scrollIntoView({block:'center'});
+    if(reverse&&find())$('cards').scrollTop=find().offsetTop;
     drawMap();detail();
-    if(matchMedia('(max-width:1100px)').matches)(reverse?find():$('boardCanvas'))?.scrollIntoView({block:'center'});
+    if(matchMedia('(max-width:1000px)').matches)$('context').scrollIntoView({block:'center'});
   }
   function detail(){
     for(const b of many('[data-tab]'))b.classList.toggle('active',b.dataset.tab===tab);
@@ -189,7 +186,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     if(!experiments){text('insight','正在校验原工程与焊盘网络…');return}
     const renderChecks=checks=>Object.entries(checks).map(([k,v])=>{
       const freq=v.switching_hz?.map(n=>n/1000+' kHz').join(' → ');
-      return `<details class="proof"><summary><b class="${v.status==='PASS'?'yes':v.status==='BLOCKED'?'danger':'warn'}">${esc(v.status)}</b>　${esc(freq||'')} ${esc(v.conclusion)}</summary><p>${esc(v.formula)}</p><code>${esc(JSON.stringify(v))}</code></details>`;
+      return `<details class="proof"><summary><b class="${v.status==='PASS'?'yes':v.status==='BLOCKED'?'danger':'warn'}">${v.status==='PASS'?'通过':v.status==='BLOCKED'?'已拦截':'需要复核'}</b>　${esc(freq||'')} ${esc(v.conclusion)}</summary><p>${esc(v.formula)}</p><code>${esc(JSON.stringify(v))}</code></details>`;
     }).join('');
     if(tab==='power'){
       const power=Object.values(plan?.power_compatibility||{});
@@ -199,7 +196,7 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
       return;
     }
     const evidence=v=>v.parallel_ohm?`${v.actual_v.toFixed(3)} V 对 ${v.target_v.toFixed(2)} V，偏差 ${v.deviation_pct.toFixed(2)}%`:v.absolute_max_v?`输入 ${v.applied_v} V · `+Object.entries(v.absolute_max_v).map(([n,x])=>`${n} ${x} V`).join(' / '):v.proposed_v?`${v.rail} · ${v.target_v} V → ${v.proposed_v} V`:[v.value,v.tolerance,v.package].filter(Boolean).join(' · ');
-    box.innerHTML=`<small>只读实验 · ¥0 · 不改变审批或工程</small>`+proof.slice().sort((a,b)=>Number(!!b.values.parallel_ohm)-Number(!!a.values.parallel_ohm)).map(c=>`<article class="proof"><button data-jump="${esc(c.refs[0])}">${esc(c.refs.join(' / '))}</button><b>${esc(c.title)}</b> <small class="${c.status==='BLOCKED'?'danger':'warn'}">${esc(c.status)}</small><p><code>${esc(c.code)}</code> ${esc(evidence(c.values))}</p><small>${esc(c.basis)}</small>${c.values.checks?renderChecks(c.values.checks):''}</article>`).join('')+(proof.length?'':'<p>未找到满足实验条件的拓扑。</p>');
+    box.innerHTML=`<small>只读实验 · ¥0 · 不改变审批或工程</small>`+proof.slice().sort((a,b)=>Number(!!b.values.parallel_ohm)-Number(!!a.values.parallel_ohm)).map(c=>`<article class="proof"><button data-jump="${esc(c.refs[0])}">${esc(c.refs.join(' / '))}</button><b>${esc(c.title)}</b> <small class="${c.status==='BLOCKED'?'danger':'warn'}">${c.status==='BLOCKED'?'已拦截':'需要复核'}</small><p>${esc(evidence(c.values))}</p><details><summary>技术依据</summary><code>${esc(c.code)}</code></details><small>${esc(c.basis)}</small>${c.values.checks?renderChecks(c.values.checks):''}</article>`).join('')+(proof.length?'':'<p>未找到满足实验条件的拓扑。</p>');
   }
   $('insight').onclick=e=>{if(e.target.dataset.jump)locate(e.target.dataset.jump,true)};
   $('boardSvg').onclick=e=>{const node=e.target.closest('[data-point]');if(node)locate(node.dataset.point,true)};
@@ -212,51 +209,29 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
   $('tabs').onclick=e=>run(async()=>{
     if(!e.target.dataset.tab)return;
     tab=e.target.dataset.tab;detail();
-    if(bound&&tab!=='info'&&!experiments){experiments=await send('counterexample',{limits:$('limits').value});detail()}
+    if(bound&&!writing&&tab!=='info'&&!experiments){experiments=await send('counterexample',{limits});detail()}
   });
   $('presets').onclick=e=>{if(e.target.dataset.preset){preset=e.target.dataset.preset;facet='all';$('findPart').value='';refresh()}};
   $('buyMode').onchange=$('rate').onchange=refresh;
-  $('limits').oninput=$('swap').oninput=$('routeMode').onchange=()=>{experiments=plan=null;preset='saving';paint()};
-  async function propose(locks){
-    if(!bound)return showMessage('请先绑定所属工程。');
-    if(writing||budgetUI.snapshot().busy)return showMessage('请等待查价完成。');
-    const ai=!locks&&$('routeMode').value==='archive';
-    if(ai&&(!archive||!confirm('确认读取启动时指定的归档决策？仅本地复核，不调用付费模型。')))return;
-    actual=false;receipt=null;$('mapResult').hidden=true;
-    const request={limits:$('limits').value,use_ai:ai};
-    if(locks){request.by='ref';request.locked_targets=locks}else request.swap=$('swap').value.trim();
-    remember();writing=true;version++;clearTimeout(timer);plan=null;updateActions();
-    const controls=many('button,select,input,textarea').filter(n=>!n.disabled);
-    controls.forEach(n=>n.disabled=true);text('planNote','正在隔离副本核验，请稍候…');showMessage('正在核验工程、官方库与电气约束…');
-    try{
-      plan=await send('plan',request);
-      if(locks){
-        if(!plan.groups||Object.entries(locks).some(([r,v])=>plan.selection?.locked_targets?.[r]!==v)){
-          throw Error('未全部通过，保留采购建议。'+plan.risks.map(r=>r.designator+' '+r.code).join('、'));
-        }
-        location.assign('review');return;
-      }
-      if(!plan.groups)throw Error(plan.risks.map(r=>r.message).join('、')||'无可审批动作。');
-      $('options').close();preset=cjDesk.chipGroup(plan)?'chip':'saving';facet='all';$('findPart').value='';
-      tab=preset==='chip'?'power':'info';
-      if(!experiments)experiments=await send('counterexample',{limits:request.limits});
-    }catch(e){
-      const error=e.message;plan=null;preset='saving';
-      if(!$('options').open)options('conditions','未冻结写入 · 请复核');
-      text('planNote',error);
-    }finally{writing=false;controls.forEach(n=>n.disabled=false);refresh()}
+  function view(name,fetchProof=true){
+    for(const b of many('[data-view]'))b.classList.toggle('active',b.dataset.view===name);
+    $('purchase').hidden=name!=='buy';one('.instruments').hidden=name==='buy';
+    one('.instruments').classList.toggle('guard',name==='guard');
+    tab=name==='guard'?'proof':'info';detail();
+    if(bound&&tab==='proof'&&!experiments&&fetchProof&&!writing)run(async()=>{
+      experiments=await send('counterexample',{limits});detail();
+    });
   }
-  $('planNow').onclick=()=>run(()=>propose(null));
+  $('views').onclick=e=>{if(e.target.dataset.view)view(e.target.dataset.view)};
   $('freeze').onclick=()=>run(async()=>{
     if(!bound)return showMessage('请先绑定所属工程，再冻结方案。');
     if(chip()&&cjDesk.chipGroup(plan)){location.assign('review');return}
     const locks=trial?.targets||{};
     if(!Object.keys(locks).length){
       if(preset==='saving'&&plan?.groups&&!cjDesk.chipGroup(plan)){location.assign('review');return}
-      return showMessage('本档暂无可冻结目标，请补充报价或生成拓扑审查方案。');
+      return showMessage('本档暂无可冻结目标，请补充报价或生成基础库降本方案。');
     }
-    if(!$('limits').value.trim()){options('conditions','先填供电上界，再冻结锁料');text('planNote','填写后关闭此框，再点击冻结按钮。');return}
-    await propose(locks);
+    chat.ask('按采购清单核验指定料号','',locks);
   });
   $('csvOut').onclick=()=>{
     const rows=[['采购模式',$('buyMode').value],['方案',preset],['板数',$('batchSize').value],['料号','需求','采购','库存','单价','金额','关联位号']];
@@ -268,15 +243,26 @@ function openDesk(board,send,{bound=false,archive=false,market=false,name=board.
     download(pcbScan.encodeCsv(rows),'寸金采购.csv');
   };
   $('mapResult').onclick=()=>{actual=!actual;text('mapResult',actual?'查看原板':'查看实改');tab='info';drawMap();detail()};
-  budgetUI.observe(refresh);
-
-  paint();
-  run(async()=>{
-    if(bound){
-      roles=await send('diagnose',{});
-      const result=await send('snapshot',{});
-      if(result.verified){receipt=result;$('mapResult').hidden=false}
+  const chat=conversation({bound,board,send,view,canStart:()=>!budgetUI.snapshot().busy,
+    proof(cards){experiments={cards};detail()},
+    busy(value){
+      writing=value;clearTimeout(timer);version++;updateActions();
+      if(!value&&!trial)refresh();
+      if(!value&&bound&&tab!=='info'&&!experiments)view('guard');
+    },
+    onPlan(next,rails){
+      limits=rails;experiments=null;plan=next;receipt=null;actual=false;$('mapResult').hidden=true;preset=cjDesk.chipGroup(plan)?'chip':'saving';
+      facet='all';$('findPart').value='';paint();
+    },
+    async load(){
+      if(bound){
+        roles=await send('diagnose',{});
+        const result=await send('snapshot',{});
+        if(result.verified){receipt=result;$('mapResult').hidden=false}
+      }
+      budgetUI.observe(refresh);
+      if(saved.ownQuotes)$('reprice').click();else refresh();
     }
-    if(saved.ownQuotes)$('reprice').click();else refresh();
   });
+  paint();run(chat.start);
 }

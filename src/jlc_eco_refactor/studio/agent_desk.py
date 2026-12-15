@@ -41,7 +41,7 @@ def saved(job, experiments=False, limits=None):
 
 
 def brief(job):
-    data = saved(job)
+    data = saved(job, True)
     parts = data['components']
     protected = {r: p['protection'] for r, p in parts.items() if p['protection']}
     candidates = [r for r, p in parts.items() if p['extended'] and r not in protected
@@ -49,6 +49,8 @@ def brief(job):
     nets = {n for p in parts.values() for n in p['nets'].values()}
     chips = data['regulators']
     for chip in chips:
+        chip['linked'] = next((c['refs'][1:] for c in data['cards']
+                               if c['code']=='POWER_COMPATIBILITY' and c['refs'][0]==chip['ref']), [])
         original = CHIP_KNOWLEDGE[chip['sku']]
         chip['options'] = [dict(sku=k, model=t.model, vref_v=t.vref_v) for k, t in CHIP_KNOWLEDGE.items()
                            if k != chip['sku'] and t.vref_v and t.pin_functions == original.pin_functions]
@@ -140,9 +142,15 @@ class Desk:
         rails = req.get('rails', {})
         if not isinstance(rails, dict) or any(type(v) not in (float, int) or not 0 < abs(v) < 1000 for v in rails.values()):
             raise SessionError('RAILS', '请填写有效的供电上界，单位为伏。')
+        if not isinstance(ref, str) or (ref and ref not in job.properties):
+            raise SessionError('UNKNOWN_REF', '请选择板上的有效位号。')
         if not req.get('swap') and not req.get('locked_targets') and (
                 re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗', q)
                 or not re.search('平替|降本|省钱|替换|换料|优化|更换', q)):
+            if not ref:
+                match = re.search(r'\b([A-Z]+\d+[A-Z]?)\b', q, re.I | re.ASCII)
+                if match:
+                    ref = match[1].upper()
             return answer(job, ref, rails)
         info = brief(job)
         swap = req.get('swap', '')
@@ -154,6 +162,9 @@ class Desk:
         if swap:
             chip, sku = swap.split(':')
             q += f'。{chip} 平替为 {sku}。'
+            linked = next(c['linked'] for c in info['regulators'] if c['ref']==chip)
+            if linked and req.get('linked') == linked:
+                q += '联动核对反馈电阻 ' + '、'.join(linked) + '。'
         if ref and not mention:
             q = f'@{ref} ' + q
         mode = req.get('model_id', 'offline')
@@ -162,7 +173,7 @@ class Desk:
             raise SessionError('MODEL', '此模型尚不可用，请切换免费本地引擎。')
         if req.get('locked_targets') is not None and (swap or config):
             raise SessionError('MODE', '指定料号请使用本地核验。')
-        if info['rails'] and 'rails' not in req:
+        if info['rails'] and not rails and req.get('confirmed_rails') is not True:
             return dict(status='needs_rail_confirmation', rails=info['rails'])
         if rails.keys() - {r['net'] for r in info['rails']}:
             raise SessionError('RAILS', '供电网络与当前工程不一致。')
@@ -198,21 +209,29 @@ class Desk:
         def cloud(folder):
             return self.factory(config=config, log_dir=folder)
 
+        result = dict(status='error', error='任务中断，请重试。')
         try:
             progress('topology')
             plan = job.plan(rails, swap, use_ai=bool(config), question=question, cloud=cloud if config else None,
                             locked_targets=locked, by='ref', progress=progress)
+            if locked and any((plan.get('selection') or {}).get('locked_targets', {}).get(r) != sku
+                              for r, sku in locked.items()):
+                job.pending = job.approval_token = None
+                raise SessionError('LOCK_REJECTED', '部分指定料号没有通过核验，请保留采购建议，重新选择。')
             usage = job.agent.plan_summary
             summary = f"已生成 {plan['groups']} 组待审改动，拦截 {len(plan['risks'])} 项风险。原板未改动。"
             if config and usage.get('explanation_zh'):
-                summary += '\n' + usage['explanation_zh']
+                message = usage['explanation_zh'].replace(config.api_key, '（已隐藏）')
+                summary += '\n' + message.replace(config.base_url, '（已隐藏）')
             result = dict(status='done' if plan['groups'] else 'blocked', plan=plan, explanation_zh=summary,
                           model=config.model if config else LOCAL, elapsed_ms=round((time.monotonic()-start)*1000),
                           total_tokens=usage.get('total_tokens') if config else 0,
                           estimated_cost_cny=usage.get('estimated_cost_cny') if config else 0)
         except Exception as exc:
             result = dict(status='error', **failure(exc))
-            if config and not isinstance(exc, LcedaCliError):
+            if isinstance(exc, SessionError):
+                result.update(error=str(exc), detail=exc.code)
+            elif config and not isinstance(exc, LcedaCliError):
                 result.update(error='云端方案未完成，请检查模型配置和任务范围。', detail=type(exc).__name__)
         finally:
             with self.guard:
