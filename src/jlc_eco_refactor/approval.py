@@ -192,6 +192,11 @@ def select_groups(plan: dict[str, Any], ids=(), approve_all=False, *,
                   or roles[0] == "regulator_chip_swap" or divider is not None
                   or actions[0]["target_part_class"] != "Basic Part"):
                 raise ValueError
+        if "locked_targets" in plan:
+            locks = plan["locked_targets"]
+            if any(g["kind"] != "basic_costdown" or any(
+                    locks.get(a["designator"]) != a["target_lcsc_id"] for a in g["actions"]) for g in groups):
+                raise ValueError
         if plan["plan_sha256"] != plan_seal(plan):
             raise ValueError
         if (not isinstance(plan["project_manifest"], str) or not isinstance(plan["project_sha256"], str)

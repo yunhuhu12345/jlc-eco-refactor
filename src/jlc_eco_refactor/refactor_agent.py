@@ -685,7 +685,11 @@ class EcoRefactorAgent:
         preserve_pours: bool = False,
         freeze_approval: bool = False,
         frozen_selection: ApprovalSelection | None = None,
+        locked_targets: tuple[dict[str, str], str] | None = None,
     ) -> RefactorReport:
+        if locked_targets is not None and (not dry_run or not freeze_approval or not use_offline_heuristic
+                                           or chip_swaps or question or plan_file or frozen_selection):
+            raise ValueError("LOCKED_PLAN_ONLY")
         if datasheet is not None and len({s.target_lcsc_id.upper() for s in chip_swaps or []}) > 1:
             raise ValueError("一份本地 --datasheet 应对应一个目标芯片料号")
         self.bridge.doctor()
@@ -848,6 +852,10 @@ class EcoRefactorAgent:
                 unbound = {row["designator"].upper() for row in live_info["components"]
                            if row.get("pinCoords") == []}
                 in_scope = allowed if scope == "target_designators" else reference_counts.keys()
+                if locked_targets is not None:
+                    from .studio.planning import resolve_locks
+                    resolved = resolve_locks(model.components, *locked_targets)
+                    in_scope = set(resolved[0]) | set(resolved[1])
                 for ref in sorted(set(in_scope) & unbound):
                     risks.append(InterceptedRisk(
                         ref, "SOURCE_SYMBOL_UNVERIFIED", "HIGH",
@@ -863,7 +871,7 @@ class EcoRefactorAgent:
                 eligible = [c for c in model.components if reference_counts[c.designator.upper()] == 1
                             and c.designator.upper() not in unbound | ambiguous]
                 for ref, count in reference_counts.items():
-                    if count > 1:
+                    if count > 1 and (locked_targets is None or ref in in_scope):
                         risks.append(InterceptedRisk(ref, "DESIGNATOR_UNVERIFIED", "HIGH",
                                                      "位号跨器件重复，无法唯一归属网络及 PCB。", "重编位号后再试。"))
 
@@ -894,7 +902,12 @@ class EcoRefactorAgent:
                 decision["feedback_delta_v"] = feedback_resistor_deltas(eligible, decision)
 
                 # 2. 处理全板无源扩展库器件的拓扑耐压/精度感知嘉立创基础库降本替换
-                if run_basic_costdown:
+                if locked_targets is not None:
+                    from .studio.planning import plan_locks
+                    planned, locked_devices, locks = plan_locks(
+                        self, session_id, model.components, eligible, decision, exclusions,
+                        sensitive, resolved, risks)
+                elif run_basic_costdown:
                     self._plan_passive_basic_replacements(
                         session_id=session_id,
                         components=[c for c in eligible if (scope != "target_designators" or c.designator in allowed)
@@ -973,6 +986,14 @@ class EcoRefactorAgent:
                 if auth:
                     for a in planned:
                         auth.check(a.designator, a.new_supplier_part if a.role == "regulator_chip_swap" else None)
+                if frozen_selection and "locked_targets" in frozen_selection.plan:
+                    from .studio.planning import check_lock
+                    for a in planned:
+                        c = live_components[a.schematic_name, a.page_name, a.designator]
+                        issue = check_lock(c, fresh[a.new_supplier_part], a.role, exclusions,
+                                           model.components, decision["rail_evidence"])
+                        if issue:
+                            raise ValueError(f"{issue} {a.designator}")
                 verify_write(model.components, planned, fresh, decision["rail_evidence"], divider_logs,
                              user_targets, dynamic=decision.get("_verified_dynamic"))
                 power = power_checks(fresh)
@@ -991,6 +1012,7 @@ class EcoRefactorAgent:
                         "primitiveId": act.primitive_id,
                         "libraryUuid": act.new_library_uuid,
                         "name": act.new_device_name,
+                        "targetLcscId": act.new_supplier_part,
                         "pinNets": act.pin_nets,
                         "alignPcbPads": act.align_pcb_pads,
                     }
@@ -1134,9 +1156,13 @@ class EcoRefactorAgent:
 
             approval_plan = None
             if freeze_approval:
-                devices = self.bridge.refresh_planned_library_devices(
-                    session_id, sorted({action.new_supplier_part for action in planned})
-                ) if planned else {}
+                if locked_targets is not None:
+                    # Freeze precisely the records that passed the solver. Apply refreshes them again.
+                    devices = locked_devices
+                else:
+                    devices = self.bridge.refresh_planned_library_devices(
+                        session_id, sorted({action.new_supplier_part for action in planned})
+                    ) if planned else {}
                 for action in planned:
                     device = devices[action.new_supplier_part]
                     props = device["otherProperty"]
@@ -1166,6 +1192,8 @@ class EcoRefactorAgent:
                     "sensitive_capacitors": sensitive, "resistor_stress": resistor_stress,
                     "net_boundaries": boundaries,
                 }
+                if locked_targets is not None:
+                    approval_plan["locked_targets"] = locks
                 if llm_audit.get("subgraph_pruning"):
                     approval_plan["subgraph_pruning"] = llm_audit["subgraph_pruning"]
                 approval_plan["plan_sha256"] = plan_seal(approval_plan)
@@ -1657,6 +1685,7 @@ class EcoRefactorAgent:
         handled_designators: set[str],
         sensitive=None,
         resistor_stress=None,
+        exact_device=None,
     ) -> None:
         sensitive = sensitive or {}
         if resistor_stress is None:
@@ -1696,7 +1725,7 @@ class EcoRefactorAgent:
                 continue
 
             # 若已经是 Basic Part，仍需审计其现有额定耐压是否低于所在高压轨安全降额下限！
-            if comp.part_class == "Basic Part":
+            if exact_device is None and comp.part_class == "Basic Part":
                 if is_cap:
                     req_v = compute_required_capacitor_voltage(rail_v)
                     cur_v = parse_voltage_volts(comp.voltage_rating)
@@ -1712,7 +1741,7 @@ class EcoRefactorAgent:
                 val_label = format_capacitance_label(cap_f)
                 req_v = compute_required_capacitor_voltage(rail_v)
                 cand, blocked = self._find_verified_basic_capacitor(
-                    session_id=session_id,
+                    session_id=session_id, exact_device=exact_device,
                     target_value_label=val_label,
                     footprint=pkg,
                     rail_voltage_v=rail_v,
@@ -1793,7 +1822,7 @@ class EcoRefactorAgent:
                 if delta_v is None and not (role == "current_sense" and res_ohm <= 1.0):
                     delta_v = dc_resistor_delta(comp.pin_nets, decision.get("rail_evidence", {}))
                 cand, blocked = self._find_verified_basic_resistor(
-                    session_id=session_id,
+                    session_id=session_id, exact_device=exact_device,
                     target_value_label=val_label,
                     footprint=pkg,
                     role=role,
@@ -1852,6 +1881,7 @@ class EcoRefactorAgent:
         rail_voltage_v: float,
         role: str,
         original_props: dict[str, Any],
+        exact_device=None,
     ) -> tuple[dict[str, Any] | None, SafetyCheckResult | None]:
         queries = [
             f"{target_value_label} {footprint} 50V",
@@ -1860,14 +1890,10 @@ class EcoRefactorAgent:
         seen: set[str] = set()
         valid: list[tuple[float, dict[str, Any]]] = []
         blocked: SafetyCheckResult | None = None
-        for q in queries:
-            for item in self.bridge.search_basic_library_candidates(
-                session_id,
-                q,
-                footprint_filter=footprint,
-                component_kind="capacitor",
-                normalized_value=target_value_label,
-            ):
+        for q in queries if exact_device is None else [None]:
+            candidates = [exact_device] if exact_device is not None else self.bridge.search_basic_library_candidates(
+                session_id, q, footprint_filter=footprint, component_kind="capacitor", normalized_value=target_value_label)
+            for item in candidates:
                 uid = str(item.get("uuid") or "")
                 if uid in seen:
                     continue
@@ -1884,7 +1910,7 @@ class EcoRefactorAgent:
                 )
                 if chk.passed:
                     valid.append((chk.candidate_voltage, item))
-                elif chk.code and (blocked is None or chk.code == "DIELECTRIC_DOWNGRADE_BLOCKED"):
+                elif exact_device is not None or (chk.code and (blocked is None or chk.code == "DIELECTRIC_DOWNGRADE_BLOCKED")):
                     blocked = chk
             if valid:
                 break
@@ -1902,20 +1928,17 @@ class EcoRefactorAgent:
         role: str,
         original_props: dict[str, Any],
         delta_v: float | None = None,
+        exact_device=None,
     ) -> tuple[dict[str, Any] | None, SafetyCheckResult | None]:
         blocked = None
         queries = [
             f"{target_value_label} {footprint} 1%",
             f"{target_value_label}Ω {footprint}",
         ]
-        for q in queries:
-            for item in self.bridge.search_basic_library_candidates(
-                session_id,
-                q,
-                footprint_filter=footprint,
-                component_kind="resistor",
-                normalized_value=target_value_label,
-            ):
+        for q in queries if exact_device is None else [None]:
+            candidates = [exact_device] if exact_device is not None else self.bridge.search_basic_library_candidates(
+                session_id, q, footprint_filter=footprint, component_kind="resistor", normalized_value=target_value_label)
+            for item in candidates:
                 props = item.get("otherProperty") or {}
                 chk = verify_candidate_safety(
                     component_kind="resistor",

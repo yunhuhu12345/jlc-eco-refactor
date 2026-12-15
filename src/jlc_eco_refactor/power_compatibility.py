@@ -33,6 +33,24 @@ def _state(conflict, complete):
     return BLOCK if conflict else PASS if complete else REVIEW
 
 
+def passive_power_issue(component, parts):
+    """An isolated purchase lock cannot authorize a feedback or switch-node ECO."""
+    from .datasheet_extractor import normalize_pin
+    nets = set(component.pin_nets.values())
+    for chip in parts:
+        if not re.fullmatch(r'(?:U|IC)\d+[A-Z]?', chip.designator, re.I):
+            continue
+        spec = CHIP_KNOWLEDGE.get(chip.supplier_part)
+        for pin, net in chip.pin_nets.items():
+            if net not in nets:
+                continue
+            labels = {normalize_pin(chip.pin_names.get(pin, ''))}
+            if spec and pin.isdigit() and 1 <= int(pin) <= len(spec.pin_functions):
+                labels.add(spec.pin_functions[int(pin)-1])
+            if labels & {'FB', 'VFB', 'FEEDBACK', 'SW', 'LX', 'PH', 'COMP'}:
+                return 'POWER_COMPATIBILITY_BLOCK'
+
+
 def evaluate(parts, actions, devices, evidence, divider):
     """Evaluate one regulator from live components and the actual selected library values."""
     by_ref = {p.designator: p for p in parts}

@@ -974,6 +974,9 @@ for (const r of replacements) {
     pageName: r.pageName,
     primitiveId: finalPrimId
   });
+  if (r.targetLcscId && after?.value?.properties?.['Supplier Part'] !== r.targetLcscId) {
+    throw new Error(`TARGET_IDENTITY_MISMATCH ${r.designator} expected ${r.targetLcscId}`);
+  }
   applied.push({
     schematicName: r.schematicName, pageName: r.pageName,
     designator: r.designator,

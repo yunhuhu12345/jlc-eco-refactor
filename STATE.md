@@ -5,6 +5,16 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 2026-12-15 · v0.16.0 WP1-a 后端与锁料闭环（基线 b48edc0）
+
+- `studio.catalog`、`studio.parts` 承接原实现，旧脚本转发到同一模块。离线构建 wheel 并回读 5 个 studio 包文件。版本仍为 `0.13.0`，`dependencies = []`。未接 Web 工程升级，未调整前端双栏，未发版。
+- `studio.procurement.trial(rows, quotes, boards=..., mode=..., candidates=...)` 使用本地快照，按位号返回 `targets`。手焊换料费恒为 0，SMT 优先基础库，按整板扩展料号种数的改后减改前乘费率（默认 20 元）估算。金额为 Decimal，报价档、数量或库存证据不足时不报整板节省。商城库存快照不能证明 SMT 仓可用。阻容归并检查封装、标称值、耐压、介质、容差与保护角色。输入应携带拓扑角色，板页焊盘网络仅作补充初筛。
+- `studio.planning.freeze(project, new_folder, targets, rail_limits=..., by='ref')` 复制完整工程。按原料号映射用 `by='sku'`，默认 `auto` 拦截歧义。可提供 `decision_file`。只按指定编号查询官方库，按实时拓扑阻断敏感件和电源关键支路。保留现有阻容写入的基础库限制，其他目标只作采购建议。通过项经标准审批单、选择单和库指纹绑定。`studio.planning.apply(new_folder)` 复查工程、官方库及电气条件，原生替换后即时核对编号，保存重开并导出标准回执。SHA-256 检测修改，不提供签名人认证。
+- 实测 EDA Pro 4.1.128 半离线，Case 9 Rev.B 的供电上界取自 `benchmarks/v0.13_release/approval.json`。在 D 盘 `.jlc_backups/` 各用独立副本。正例 `C466768 → C14663`，C1、C20、C21、C22、C29 共 5/5 件精确回读。全板 72 器件、261 焊盘网络、2 处填充通过 `Board.verify()`。基线、保存后、重开后 ERC Error/Warning、PCB DRC、飞线均 0。5 个可校验文件 Format Error 0，Warning 7（PCB 默认字段 4、原理图 CANVAS 3）。未进行实物电气验证。
+- 反例 C10 → C14663、C13 → C14663、R15 → C22809 分别命中 `POLARIZED_CAP_PROTECTED`、`SENSITIVE_CAP_PROTECTED`、`PRECISION_RESISTOR_PROTECTED`，0 动作，未生成选择单。另一个副本实写后在重开全板校验通过处注入 `WP1A_AFTER_REOPEN_INJECTED`，触发回滚，6/6 文件 SHA-256 与源工程相同。
+- Rev.B 实际 BOM 配合合成价格和数量快照，5 块板 11 个相关位号合计需求 55 件，按 10 件倍数买 60 件，合并至板上 C14663，净减 1 种扩展料。该用例不代表现价或实时库存。执行 `python -B -X utf8 -m unittest discover -s tests -v` 共 333 项（原 309 + 新增 24，含 Node），0 失败、0 跳过。仅离线启发式与归档数据，模型费用 ¥0。
+- 本轮 D 盘副本已清理，CLI 活动工程会话（有 path）0，保留无路径的用户窗口。`examples/`、历史 `benchmarks/` 未修改。受跟踪文件及交付 JSON 的密钥模式扫描 `KEY_LEAK_HITS=0`，Markdown 相对链接 296 条、断链 0。未读取私有模型配置。WP1-b 等待批复。
+
 ## 2026-12-15 · 寸金 0.15.0 开发检查点（基线 9d93bbc）
 
 - 归集 v0.14 工作台、审批与重开图、Rev.B 协议及寸金单板查料、联合试算、参数对比和定位。Python 包仍为 0.13.0，核心依赖为空。检查点不代表扩展已安装或正式发布。

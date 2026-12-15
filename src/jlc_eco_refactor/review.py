@@ -32,6 +32,9 @@ def make_selection(plan, groups=(), skus=(), reviews=()):
             "project_sha256": plan["project_sha256"], "selected_group_ids": sorted(set(groups)),
             "selected_skus": list(selected.selected_skus), "acknowledged_reviews": selected.acknowledged_reviews,
             "estimated_bom_diff": _diff(selected)}
+    if "locked_targets" in plan:
+        data["locked_targets"] = {a["designator"]: a["target_lcsc_id"]
+                                  for g in selected.groups for a in g["actions"]}
     data["selection_sha256"] = selected.selection_sha256 = fingerprint(data)
     return data, selected
 
