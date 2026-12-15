@@ -7,6 +7,7 @@ from base64 import b64encode
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -20,7 +21,7 @@ from urllib.parse import urlencode
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'src'))
 from build_studio_extension import scan_html
-from jlc_eco_refactor.studio import session, agent_desk
+from jlc_eco_refactor.studio import session, agent_desk, byok
 from jlc_eco_refactor.studio.catalog import Catalog, Market, catalog_ids, query_board
 from jlc_eco_refactor.studio.session import (
     Board, _pcb_inventory, FileInventory, SessionError, PASSIVE_FIELDS, rail_limits, check_board,
@@ -98,12 +99,14 @@ class LocalPanel(BaseHTTPRequestHandler):
     def do_GET(self):
         job = self.server.job
         route = self.route()
-        if route in ('agent/task', 'agent/models'):
+        if route in ('agent/task', 'agent/models', 'agent/presets'):
             # Same-origin GETs from Edge omit Origin. A foreign origin or duplicate is never valid.
             if (self.headers.get_all('Host') != [self.server.address]
                     or self.headers.get_all('X-Cunjin') != ['1']
                     or self.headers.get_all('Origin', []) not in ([], ['http://'+self.server.address])):
                 return self.reply({}, status=403)
+            if route == 'agent/presets':
+                return self.reply(byok.presets())
             if route == 'agent/models':
                 return self.reply(self.server.desk.models())
             if isinstance(job, FileInventory):
@@ -177,13 +180,14 @@ class LocalPanel(BaseHTTPRequestHandler):
     def do_POST(self):
         route = self.route()
         origin = self.headers.get('Origin')
+        configuring = route in ('agent/models','agent/models/delete')
         native = route=='catalog' and origin=='https://client'
         if (any(len(self.headers.get_all(k, [])) != 1 for k in ('Host', 'Origin', 'Content-Type', 'X-Cunjin'))
-                or route not in ('agent/chat','agent/cancel','agent/brief','snapshot','diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog') or (not native and origin!='http://'+self.server.address)
+                or (not configuring and route not in ('agent/chat','agent/cancel','agent/brief','snapshot','diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog')) or (not native and origin!='http://'+self.server.address)
                 or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-Cunjin')!='1'):
             return self.reply({},status=403)
         file_only = isinstance(self.server.job, FileInventory)
-        if file_only and (route not in ('catalog','upgrade','trial') or native):
+        if file_only and not configuring and (route not in ('catalog','upgrade','trial') or native):
             return self.reply({'code':'BIND_REQUIRED','error':'请先绑定所属工程。'},status=403)
         cancel = route == 'agent/cancel'
         release = not cancel
@@ -194,7 +198,9 @@ class LocalPanel(BaseHTTPRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError('请求必须为 JSON 对象。')
             job=self.server.job
-            if cancel:
+            if configuring:
+                result=self.server.desk.configure(request, delete=route.endswith('/delete'))
+            elif cancel:
                 result=self.server.desk.cancel(request)
             elif route=='agent/brief':
                 result=agent_desk.brief(job)
@@ -227,6 +233,8 @@ class LocalPanel(BaseHTTPRequestHandler):
         except SessionError as exc:
             return self.reply({'code':exc.code, 'error':str(exc)[:700]},status=exc.status)
         except Exception as exc:
+            if configuring:
+                return self.reply({'error':'模型配置无效，请检查填写内容。'}, status=400)
             return self.reply(agent_desk.failure(exc),status=400)
         finally:
             if release:
@@ -234,14 +242,15 @@ class LocalPanel(BaseHTTPRequestHandler):
         self.reply(result)
 
 
-def panel(job, key='', *, models_path=None, router_factory=None):
+def panel(job, key='', *, models_path=None, router_factory=None, user_dir=None):
     if isinstance(job, session.Job) and not hasattr(job, 'approval_token'):
         raise ValueError('请使用完整初始化的工程会话。')
     server=ThreadingHTTPServer(('127.0.0.1',0),LocalPanel)
     server.daemon_threads=False
     server.market=Market(key)
     server.lock=threading.Lock()
-    server.desk=agent_desk.Desk(server.lock, models_path, router_factory)
+    project = (job.owner or job.manifest.parent) if isinstance(job, FileInventory) else vars(job).get('root')
+    server.desk=agent_desk.Desk(server.lock, models_path, router_factory, user_dir=user_dir, project=project)
     server.address=f'127.0.0.1:{server.server_port}'
     server.base='/'+secrets.token_hex(16)+'/'
     server.market_ready=bool(key)
@@ -291,7 +300,9 @@ def main():
         else:
             job=Job(bridge,sessions[0],args.out,decision_file=args.decision_file)
     key = getpass('立创商城 API Key（隐藏输入，直接回车跳过）：').strip() if args.ask_key else ''
-    with panel(job, key, models_path=HERE.parent/'models.local.json') as server:
+    local = os.environ.get('LOCALAPPDATA')
+    with panel(job, key, models_path=HERE.parent/'models.local.json',
+               user_dir=Path(local)/'cunjin' if local else None) as server:
         url='http://'+server.address+server.base
         print('寸金 · 当前工程',job.manifest,'\n结果目录',getattr(job,'output','单板模式仅在浏览器导出'),'\n本机连接地址',url,'\n两小时后停止，按 Ctrl+C 提前结束。',flush=True)
         if not args.no_browser:

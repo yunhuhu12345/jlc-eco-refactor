@@ -1,0 +1,14 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const {report}=require('../scripts/studio_chat.js');
+const summary=JSON.parse(fs.readFileSync(0,'utf8'));
+const html=report(summary,String);
+assert.match(html,/1 种扩展料号，共 5 颗器件/);
+assert.match(html,/预计省换料费 ¥20/);
+assert.match(html,/条件可换 · 全选多省 ¥20/);
+assert.match(html,/介质 X7R/);
+assert.match(html,/C16、C23、C30/);
+assert.equal(html.match(/全选多省/g).length,1);
+assert.doesNotMatch(html,/checked|checkbox|--rail-max/);
+const dialog=fs.readFileSync(require.resolve('../scripts/budget.html'),'utf8');
+assert.match(dialog,/id="modelKey" type="password"/);
+assert.match(dialog,/id="modelStorage"><option value="memory"/);

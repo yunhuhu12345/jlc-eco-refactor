@@ -65,3 +65,21 @@ body.paired{background:#eef3f2;color:#102f35;margin:0;font:14px/1.55 'Segoe UI',
 #desk .sendRow,#desk #context,#desk .bubbleActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#desk .sendRow small{margin-left:auto}#desk #context button,#desk #safety{padding:5px 9px;font-size:12px;color:var(--teal)}#desk #pill{background:#dff2ea}#desk #stopChat{color:#a33928}
 #desk .bubbleActions{margin-top:12px}#desk .bubble select{max-width:100%;margin-top:6px}#desk .railGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:12px 0}#desk .railGrid label{font-size:12px;color:#496263}#desk .railGrid input{display:block;width:100%;padding:5px 8px}#desk .timeline{list-style:none;padding:0;margin:0}#desk .timeline li{display:flex;align-items:center;gap:10px;padding:4px;color:#728781}#desk .timeline li::before{content:'○';color:#849c98}#desk .timeline .done::before{content:'✓';color:#08695e}#desk .timeline .running::before{content:'●';color:#da9b2d}#desk .timeline .running{font-weight:700;color:var(--teal)}#desk .timeline small{margin-left:auto}#desk .ready{border-color:#9acdbc;background:#f2fcf7}#desk .bubble.error{border-color:#edb68f;background:#fffbf2}#desk .bubble.error h3{color:#9c3e21}#desk .bubble code{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:1000px){#desk .columns{grid-template-columns:1fr;padding:10px}#desk .agentPane{height:75dvh;min-height:540px}#desk .workspace{height:820px}#desk #purchase{overflow:auto}#desk .modelLabel{margin-left:0}#desk #views button{font-size:13px;padding:6px}#desk .composer{margin:0 8px 8px}#messages{padding:10px}#desk #purchase .metrics{grid-template-columns:1fr 1fr}#desk .decisions{flex:none}#desk #mapLegend{justify-content:flex-start}#desk .bubble{padding:12px}#desk .facts{gap:6px}#desk .intro{padding:14px!important}}
+
+#desk #modelDialog{width:min(510px,95vw);max-height:93dvh;overflow:auto}
+#desk #modelDialog p{font-size:13px;color:var(--mute)}#desk #modelDialog #modelError{color:#aa3823}
+#desk #modelSave{width:100%;padding:10px}#desk #modelDialog h3{border-top:1px solid var(--line);padding-top:15px;margin:18px 0 8px;font-size:14px}
+#desk #myModels>div{display:flex;align-items:center;gap:12px;padding:6px 0;font-size:13px;overflow-wrap:anywhere}
+#desk #myModels button{margin-left:auto;color:#a13423;padding:4px 10px}
+#desk .planSection{padding:10px 0;border-top:1px solid #d2e7df;font-size:13px}
+#desk .planSection>b{display:block;font-size:14px;margin-bottom:4px}
+#desk .planSection .rec{display:inline-block;padding:2px 8px;margin:3px 6px 3px 0;border-radius:5px;font-weight:bold;background:#ffedcb;color:#854c08}
+#desk .planSection .conditional{color:#075a49;background:#d7f2e7}
+#desk .planSection .advice{margin:4px 0 8px;color:#445b59}#desk .planSection strong{color:#08695e}
+@media(max-width:1180px){#boardTitle{max-width:20vw}#desk #engine{max-width:180px}}
+@media(max-width:680px){#boardTitle{max-width:45vw}#desk .modelLabel{margin:0}#desk .toolbar{gap:7px}}
+
+#desk .bubble.ready{padding:12px 16px;line-height:1.5}
+#desk .ready .planSection{padding:7px 0}
+#desk .ready .planSection .advice{margin:1px 0 5px}
+#desk .ready .planSection p{margin:3px 0}

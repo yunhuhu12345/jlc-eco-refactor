@@ -3,6 +3,7 @@
     <strong class="logo"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="26" height="26" rx="6"/><path d="M3 13H16V3M3 21H21V12H29M12 21V29"/></svg>寸金</strong>
     <span id="boardTitle"></span><span id="binding"></span><button id="upgradeBoard" class="gold">绑定所属工程</button>
     <label class="modelLabel">引擎 <select id="engine" aria-label="选择分析引擎"><option value="offline">免费本地引擎</option></select></label>
+    <button id="configureModel">配置模型 API</button>
     <label id="quantity">生产 </label><select id="buyMode" aria-label="采购模式"><option value="hand_solder">手焊散料</option><option value="jlc_smt">嘉立创 SMT</option></select>
   </div>
   <div class="columns">
@@ -41,6 +42,21 @@
     </aside>
     </section>
   </div>
+  <dialog id="modelDialog" aria-labelledby="modelHeading">
+    <div class="hline"><h2 id="modelHeading">配置模型 API</h2><button id="modelClose">关闭</button></div>
+    <p>保存时不联网。每次云端规划都需你单独确认发送与计费。</p>
+    <form id="modelForm" autocomplete="off">
+      <label>厂商预设<select id="modelVendor"></select></label>
+      <label>模型名<input id="modelName" required maxlength="128" spellcheck="false" placeholder="按服务商提供的模型 ID 填写"></label>
+      <label>接口地址<input id="modelUrl" type="url" required maxlength="4096" spellcheck="false" placeholder="https://…/v1"></label>
+      <label>API Key<input id="modelKey" type="password" autocomplete="new-password" required maxlength="4096" placeholder="粘贴密钥，保存后不再显示"></label>
+      <label>保存方式<select id="modelStorage"><option value="memory">仅本次有效（内存）</option><option value="local">保存到本机私有目录</option></select></label>
+      <small>请确认接口属于可信服务商。使用中转站时，密钥和问题将发送给该站。</small>
+      <p id="modelError" role="alert"></p><button id="modelSave" class="cta" type="submit">保存并选用</button>
+    </form>
+    <h3>我添加的模型</h3><div id="myModels"></div>
+  </dialog>
+
   <dialog id="options"><div class="hline"><h2 id="optionTitle"></h2><button id="dismiss">关闭</button></div>
     <div id="inputPrices"></div>
     <div id="definitions">* 缺口仅统计已核实库存的料号。仅按当前快照估算整批元件费，缺价时仅显示已计价小计。含起订量和采购倍数，不含运费、加工和钢网。手焊不计换料费，SMT 按扩展料号净变化计费。商城库存快照 ≠ 已核验 SMT 贴片仓可用库存。<label>每种换料费（元）<input id="rate" type="number" min="0" step="0.01" value="20"></label>原工程只读。网名只提示标称电压，不能用作已确认上界。地图为顶视投影，颜色用于筛查，实际写入须经独立审批。</div>

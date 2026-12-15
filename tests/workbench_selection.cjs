@@ -49,7 +49,10 @@ const run = new Function('document', 'assert', 'setTimeout',
       assert.equal(await selection(), start);
       show('home'); assert.equal($('save').hidden, false);
     } else assert.equal($('historyTab').hidden, true);
+    assert.match($('list').innerHTML, /条件可换 · 全选多省 ¥20/);
     toggle(byGroup.get('C16'));
+    assert.match($('modalBody').innerHTML, /条件可换 · 全选多省 ¥20/);
+    assert.match($('modalBody').innerHTML, /偏压/);
     assert.equal($('ok').disabled, true);
     $('ok').onclick();
     assert.equal(await selection(), start);

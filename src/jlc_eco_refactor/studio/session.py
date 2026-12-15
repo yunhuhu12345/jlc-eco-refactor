@@ -21,6 +21,7 @@ from ..eprj3_parser import ProjectSnapshot, resolve_eprj3_dir, parse_v3_log_stre
 from ..llm_router import LlmRouter
 from ..refactor_agent import EcoRefactorAgent, result_summary, parse_chip_swap_arg
 from ..report_export import save_receipt, export_reports, write_artifact
+from ..review_advice import review_summary
 from ..review import load_selection, make_selection
 from ..workbench import generate
 from ..workbench_history import _pcb_inventory
@@ -580,7 +581,7 @@ class Job:
         self.pending = (folder, seal, sha256(approval.read_bytes()).digest())
         return dict(mode=mode, groups=len(groups), risks=risks, plan=seal, project_sha256=self.digest,
                     plan_sha256=seal, approval_groups=groups, intercepted_risks=risks, power_compatibility=power,
-                    pending_reviews=reviews, locked_targets=plan.get('locked_targets'), selection=selection,
+                    pending_reviews=reviews, review_summary=review_summary(plan), locked_targets=plan.get('locked_targets'), selection=selection,
                     board_bom=plan['board_bom'], sku_bundles=plan['sku_bundles'],
                     approval_token=self.approval_token)
 

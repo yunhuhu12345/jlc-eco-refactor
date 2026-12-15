@@ -6,6 +6,7 @@ const cjChat = (()=>{
       cost==null?'费用未知':`参考 ¥${cost}`].join(' · ');
   }
   function reason(code){
+    if(code==='SUPPLY_BOUND_MISSING')return '请补充电压上界或核实网络连接';
     if(!/^[A-Z][A-Z0-9_]+$/.test(code))return code;
     if(/DIVIDER|FEEDBACK/.test(code))return '反馈网络未通过核验';
     if(/VOLT|DERATING|RAIL|SUPPLY|PIN_ABS/.test(code))return '供电或耐压条件不满足';
@@ -25,7 +26,24 @@ const cjChat = (()=>{
     }
     return result;
   }
-  return {estimate,reason,limits};
+  function report(summary,escape){
+    const {defaults:d,groups,protected:kept,missing,unverified}=summary;
+    const names=refs=>escape(refs.join('、')||'无');
+    const rows=groups.map(g=>{
+      const changes=[...new Set(Object.values(g.changes).filter(Boolean))];
+      return `<div><span class="rec ${g.role==='regulator_output_bulk'?'conditional':''}">${escape(g.label)}</span><b>${names(g.refs)}</b>
+        <div class="advice">${escape(changes.join('；'))}${changes.length?'。':''}${escape(g.reason)}</div></div>`;
+    }).join('');
+    return `<section class="planSection"><b>默认已选 · 审批后可写入</b>
+      ${d.skus.length} 种扩展料号，共 ${d.components} 颗器件 · <strong>${d.fee_cny<0?'预计增加换料费':'预计省换料费'} ¥${Math.abs(d.fee_cny)}</strong><br>${names(d.refs)}
+      <br><small>按嘉立创 SMT 整板净变化估算，手焊不计换料费。</small></section>
+      ${rows?`<section class="planSection"><b>需你拍板 · 尚未选入</b>${rows}<small>增量按默认方案估算，同组只计一次，仍须逐颗确认。</small></section>`:''}
+      ${kept.length||missing.length||unverified.length?`<section class="planSection"><b>护栏暂缓项</b>${kept.length?`受保护原件 · ${names(kept)}`:''}
+        ${missing.length?`<p>供电上界未确认或连接证据不足 · ${names(missing)}<br>请核对电压上界和网络连接后重新规划。</p>`:''}
+        ${unverified.length?`<p>位号或连接待核实 · ${names(unverified)}</p>`:''}</section>`:''}`;
+  }
+
+  return {estimate,reason,limits,report};
 })();
 if(typeof module!=='undefined')module.exports=cjChat;
 
@@ -90,14 +108,13 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
     bubble(`<h3>根据原板焊盘与网络</h3><p>${esc(result.explanation_zh)}</p>${evidence}<small>只读分析 · 本地完成 · ¥0</small>`,'answer');
   }
   function approve(t){
-    const p=t.plan,actions=p.approval_groups.flatMap(g=>g.actions),needs=p.pending_reviews.map(a=>a.designator);
+    const p=t.plan;
     const risks=p.risks.map(r=>`<p>${esc(r.designator)} · ${esc(cjChat.reason(r.code))}</p>${details('技术详情',r.code+' · '+r.message)}`).join('');
     const card=bubble(`<h3>${p.groups?'方案已就绪':'暂无可安全替换的器件'}</h3><small>${esc(cjChat.estimate(t))}</small><p>${esc(t.explanation_zh)}</p>
-      ${actions.length?`<p><b>拟修改 ${actions.length} 件</b> · ${esc(actions.map(a=>a.designator).join('、'))}</p>`:''}
-      ${needs.length?`<p>需单独核对 ${esc(needs.join('、'))}</p>`:''}
+      ${cjChat.report(p.review_summary,esc)}
       ${risks?`<details><summary>护栏已拦截 ${p.risks.length} 项 · 查看原因</summary>${risks}</details>`:''}
       ${p.groups?'<div class="bubbleActions"><button class="cta" data-review-plan>审阅方案并写入副本 →</button></div>':''}`,'ready');
-    if(p.groups)card.querySelector('button').onclick=()=>location.assign('review');
+    if(p.groups)card.querySelector('[data-review-plan]').onclick=()=>location.assign('review');
   }
   async function poll(t){
     current=t.id;$('stopChat').hidden=false;$('stopChat').disabled=false;$('stopChat').textContent='停止';
@@ -117,7 +134,7 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
   async function dispatch(req){
     if(working)return;
     if(!canStart())return bubble('查价仍在进行，请等本批结束后再试。');
-    working=true;busy(true);$('sendChat').disabled=$('engine').disabled=true;
+    working=true;busy(true);$('sendChat').disabled=$('engine').disabled=$('configureModel').disabled=true;
     try{
       const r=await send('agent/chat',req);
       if(r.status==='needs_rail_confirmation')railCard(req,r.rails);
@@ -129,7 +146,7 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
         onPlan(null,req.rails||{});await poll(r);
       }
     }catch(e){fail(e)}finally{
-      current='';working=false;busy(false);$('sendChat').disabled=$('engine').disabled=false;$('stopChat').hidden=true;down();
+      current='';working=false;busy(false);$('sendChat').disabled=$('engine').disabled=$('configureModel').disabled=false;$('stopChat').hidden=true;down();
     }
   }
   function ask(question,selected='',locked=null){
@@ -154,12 +171,64 @@ function conversation({bound,board,send,view,busy,onPlan,load,canStart,proof}){
   $('safety').onclick=()=>ask(bound?'查看全板保护区':'绑定所属工程');
   if(!bound)$('safety').hidden=true;
   $('engine').onchange=()=>{retire();$('engineState').textContent=$('engine').value==='offline'?'本地分析 · 免费':'云端规划 · 发送前需确认'};
-  async function start(){
-    const models=await get('models');
+  const dialog=$('modelDialog'),engine=$('engine'),vendor=$('modelVendor');
+  let presets=[],models=[];
+  function renderModels(selected){
+    engine.options.length=1;
+    $('myModels').replaceChildren();
     for(const m of models.slice(1)){
-      const option=new Option(`${m.vendor} · ${m.model}${m.available?'':'（未配置）'}`,m.id);
-      option.disabled=!m.available;$('engine').add(option);
+      const label=`${m.vendor} · ${m.model}`;
+      const option=new Option(label+(m.available?'':'（未配置）'),m.id);
+      option.disabled=!m.available;engine.add(option);
+      if(!m.removable)continue;
+      const row=document.createElement('div'),remove=document.createElement('button');
+      row.textContent=label+(m.storage==='local'?' · 本机保存':' · 本次有效');
+      remove.textContent='删除';remove.type='button';
+      remove.onclick=()=>changeModel(async()=>{
+        await send('agent/models/delete',{id:m.id});
+        models=models.filter(x=>x.id!==m.id);
+        renderModels(engine.value===m.id?'offline':engine.value);
+      });
+      row.append(remove);$('myModels').append(row);
     }
+    if(!$('myModels').children.length)$('myModels').textContent='暂未添加。';
+    engine.value=selected;engine.onchange();
+  }
+  async function changeModel(fn){
+    const controls=[...dialog.querySelectorAll('button,select,input')];
+    controls.forEach(el=>el.disabled=true);$('modelError').textContent='';
+    try{await fn()}catch(e){$('modelError').textContent=e.message}
+    finally{controls.forEach(el=>el.disabled=false)}
+  }
+  vendor.onchange=()=>{
+    const preset=presets[vendor.selectedIndex];
+    $('modelUrl').value=preset.base_url;$('modelName').value=preset.model;
+    $('modelKey').value='';$('modelError').textContent='';
+  };
+  $('configureModel').onclick=async()=>{
+    try{
+      if(!presets.length){
+        presets=await get('presets');
+        for(const p of presets)vendor.add(new Option(p.vendor==='custom'?'自定义中转站':p.vendor,p.vendor));
+      }
+      vendor.selectedIndex=0;vendor.onchange();$('modelStorage').value='memory';dialog.showModal();
+    }catch(e){fail(e)}
+  };
+  $('modelClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{$('modelKey').value='';$('modelUrl').value='';$('modelName').value=''};
+  $('modelForm').onsubmit=e=>{
+    e.preventDefault();
+    const request={vendor:vendor.value,model:$('modelName').value,base_url:$('modelUrl').value,
+      api_key:$('modelKey').value,storage:$('modelStorage').value};
+    $('modelKey').value='';
+    changeModel(async()=>{
+      const row=await send('agent/models',request);
+      models.push(row);renderModels(row.id);dialog.close();
+    });
+  };
+  async function start(){
+    models=await get('models');renderModels('offline');
+
     const info=bound?await send('agent/brief',{}):null;
     const tasks=info?.tasks||['查实时缺货与省钱方案','绑定所属工程解锁 AI 改板','查看采购清单'];
     if(bound){

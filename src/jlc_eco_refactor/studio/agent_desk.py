@@ -9,7 +9,7 @@ import time
 from .. import llm_router
 from ..cli_bridge import LcedaCliError
 from ..electrical_solver import CHIP_KNOWLEDGE
-from . import diagnostics
+from . import byok, diagnostics
 from .session import SessionError, source_digest
 
 STAGES = dict(topology='读取拓扑', rails='确认供电前提', analysis='模型 / 规则分析',
@@ -97,7 +97,7 @@ class Stopped(Exception):
 
 
 class Desk:
-    def __init__(self, lock, path=None, factory=None):
+    def __init__(self, lock, path=None, factory=None, *, user_dir=None, project=None):
         self.lock = lock
         self.guard = threading.Lock()
         self.task = dict(status='idle')
@@ -115,10 +115,59 @@ class Desk:
                        not any(t.api_key and t.api_key in s for t in configs) for s in labels):
                     self.configs[secrets.token_hex(8)] = c
 
+        self.storage = {}
+        self.store = byok.PrivateStore(user_dir, project)
+        for config in self.store.load():
+            self._add(config, 'local')
+
+    def _add(self, config, storage):
+        key = secrets.token_hex(12)
+        self.configs[key] = config
+        self.storage[key] = storage
+        return key
+
+    def _public(self, key, config):
+        row = dict(id=key, vendor=config.vendor_label, model=config.model,
+                   available=llm_router.usable_api_key(config.api_key))
+        if key in self.storage:
+            row.update(storage=self.storage[key], removable=True)
+        return row
+
     def models(self):
-        return [dict(id='offline', vendor='寸金', model=LOCAL, available=True)] + [
-            dict(id=k, vendor=c.vendor_label, model=c.model, available=llm_router.usable_api_key(c.api_key))
-            for k, c in self.configs.items()]
+        with self.guard:
+            return [dict(id='offline', vendor='寸金', model=LOCAL, available=True)] + [
+                self._public(k, c) for k, c in self.configs.items()]
+
+    def _local(self, exclude=None):
+        return [self.configs[k] for k, storage in self.storage.items() if storage == 'local' and k != exclude]
+
+    def configure(self, req, *, delete=False):
+        with self.guard:
+            if delete:
+                key = req.get('id')
+                if set(req) != {'id'} or not isinstance(key, str) or key not in self.storage:
+                    raise SessionError('NOT_REMOVABLE', '只能移除自己添加的模型。', 403)
+                if self.storage[key] == 'local':
+                    self.store.save(self._local(exclude=key))
+                del self.configs[key], self.storage[key]
+                self.ticket = None
+                return dict(removed=True)
+            storage = req.get('storage', 'memory')
+            if storage not in ('memory', 'local'):
+                raise SessionError('INVALID_STORAGE', '请选择有效的保存方式。')
+            config = byok.validate({k:v for k,v in req.items() if k != 'storage'})
+            for c in self.configs.values():
+                if (c.api_key and c.api_key in config.model) or config.api_key in c.model:
+                    raise SessionError('INVALID_MODEL', '请核对模型名称。')
+                if c.model.casefold() == config.model.casefold() and (
+                        c.vendor_label.lower() == config.vendor_label or
+                        llm_router.model_endpoint(c.base_url) == llm_router.model_endpoint(config.base_url)):
+                    raise SessionError('DUPLICATE_MODEL', '此模型已在列表中，请勿重复添加。', 409)
+            if storage == 'local':
+                self.store.save(self._local() + [config])
+            self.ticket = None
+            return self._public(self._add(config, storage), config)
+
 
     def snapshot(self):
         with self.guard:
@@ -219,7 +268,7 @@ class Desk:
                 job.pending = job.approval_token = None
                 raise SessionError('LOCK_REJECTED', '部分指定料号没有通过核验，请保留采购建议，重新选择。')
             usage = job.agent.plan_summary
-            summary = f"已生成 {plan['groups']} 组待审改动，拦截 {len(plan['risks'])} 项风险。原板未改动。"
+            summary = '原板未改动。审批后仅写入新副本。'
             if config and usage.get('explanation_zh'):
                 message = usage['explanation_zh'].replace(config.api_key, '（已隐藏）')
                 summary += '\n' + message.replace(config.base_url, '（已隐藏）')

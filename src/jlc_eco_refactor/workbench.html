@@ -160,6 +160,9 @@ dialog header{padding:17px 22px;border-bottom:1px solid var(--edge)}
 dialog article{padding:17px 22px;line-height:1.8;overflow-wrap:anywhere}
 dialog article p+p{margin-top:10px}
 dialog footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px 20px}
+.advice-note{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.6;font-size:12px;color:#526866;margin-top:5px}
+.advice-note .pill{display:table;white-space:normal;margin-bottom:4px}
+.item-main:has(.advice-note){white-space:normal}
 dialog .warning{background:#fff6e5;padding:12px 15px;color:#824e19;border-radius:9px;margin:13px 0}
 dialog code{background:#f3f6fa;border-radius:7px;padding:10px;display:block;white-space:pre-wrap}
 .review-line{display:flex;align-items:flex-start;gap:9px}
@@ -391,6 +394,12 @@ function fees(){const t=totals(),gone=t.eliminated_skus,added=t.introduced_skus;
 $('feeBlock').onclick=fees;$('breakdown').onclick=fees;
 $('help').onclick=()=>modal('工作台使用说明',`<p>本地选料只筛选已冻结候选，不调用模型。试试“只换 U1、C1”“只换基础库，保留 C1”“降本并平替芯片，保留敏感件”。保留条件仅用于这次筛选，后续手动修改仍以导出清单为准。板图采用源工程坐标，器件外观为示意。顶层和底层按钮筛选走线，始终按顶视方向查看，不含覆铜或内层细节。</p><p>点板上位号或清单行查看原因，点方框选组。在「全部」中搜索位号或料号也可定位保留原件。默认选择无逐项确认要求的可选组，电源组仍须阅读电气核验。敏感件须逐项确认，刷新后恢复默认。</p><p>导出的 selection.json 仅适用于当前审批单。连接本机助手时，可点「执行到新副本」并确认。离线快照只导出选择单，须在工程副本上用 CLI 执行。分发前注意页面内含设计和物料数据。</p><h3 class="subhead">原始任务</h3><p>${esc(data.query||'本地规则规划')}</p><small class="mono">${esc(data.plan)}</small>`);
 const value=(a,to)=>[(to?a.target_value:a.old_value)||(to?a.new_device_name:a.old_supplier_part),to?a.target_voltage:a.old_voltage].filter(Boolean).join(' · ');
+function guidance(a){
+ const row=data.advice.groups.find(g=>g.refs.includes(a.designator));
+ if(!row)return '';
+ const linked=row.refs.length>1?row.refs.join('、')+' 合计，按默认方案估算。':'';
+ return `<span class="advice-note">${pill(row.label,row.role==='regulator_output_bulk'?'green':'amber')}${esc(linked)}${esc(row.changes[a.designator]||'')}<br>${esc(row.reason)}</span>`;
+}
 function groupStatus(g){return blocked(g)?pill('已拦截','amber'):needs(g)?chosen.has(g)?pill('已复核','green'):pill('待复核','amber'):chip(g)?pill('芯片联动','blue'):pill('基础库','green')}
 function box(g){return `<button class="box" role="checkbox" aria-label="选择 ${esc(g.actions.map(a=>a.designator).join('、'))}" aria-checked="${chosen.has(g)}" data-toggle="${groups.indexOf(g)}" ${blocked(g)?'disabled':''}>${chosen.has(g)?icon('tick'):''}</button>`}
 
@@ -400,7 +409,7 @@ function toggle(g){
  if(chosen.has(g)){chosen.delete(g);render();return}
  if(!needs(g)){chosen.add(g);render();return}
  const required=g.actions.filter(a=>a.review_required);
- modal('人工复核 · '+required.map(a=>a.designator).join('、'),required.map(a=>`<h3>${esc(a.designator)}　${esc(value(a,false))} → ${esc(value(a,true))}</h3><p class="mono">${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(Object.values(a.pin_nets).join(' / '))}</p><div class="warning">${esc(a.review_evidence.review_conditions)}</div><label class="review-line"><input type="checkbox">我已核对 ${esc(a.designator)} 的器件参数与使用条件，确认可替换。</label>`).join(''),'确认并选入',()=>{if($('ok').disabled)return;chosen.add(g);$('dialog').close();render()});
+ modal('人工复核 · '+required.map(a=>a.designator).join('、'),required.map(a=>`<h3>${esc(a.designator)}　${esc(value(a,false))} → ${esc(value(a,true))}</h3><p class="mono">${esc(a.old_supplier_part)} → ${esc(a.target_lcsc_id)}</p><p>${esc(Object.values(a.pin_nets).join(' / '))}</p>${guidance(a)}<div class="warning">${esc(a.review_evidence.review_conditions)}</div><label class="review-line"><input type="checkbox">我已核对 ${esc(a.designator)} 的器件参数与使用条件，确认可替换。</label>`).join(''),'确认并选入',()=>{if($('ok').disabled)return;chosen.add(g);$('dialog').close();render()});
  const checks=[...$('modalBody').querySelectorAll('input')];$('ok').disabled=true;checks.forEach(n=>n.onchange=()=>$('ok').disabled=!checks.every(c=>c.checked));
 }
 function renderList(){
@@ -413,7 +422,7 @@ function renderList(){
   if(!arr.length)continue;
   list+=`<div class="section-title">${icon(symbol)}${name} · ${arr.reduce((n,g)=>n+g.actions.length,0)} 件${symbol==='layers'?`<button id="bundle">${arr.every(g=>chosen.has(g))?'取消全选':'全部选入'}</button>`:''}</div>`;
   for(const g of arr){const a=g.actions[0];let current=byGroup.get(focus)===g;
-   list+=`<div class="item ${current?'active':''}" data-idx="${groups.indexOf(g)}">${box(g)}<button class="item-main" data-focus="${esc(a.designator)}"><span class="row"><b>${esc(a.designator)}</b>${chip(g)?'<span class="sub">'+(g.divider?'电源芯片':'芯片平替')+'</span>':`<span class="sub">${esc(value(a,false))}</span>`}</span><small>${esc(chip(g)?value(a,false):a.old_supplier_part)} ${icon('arrow')} ${esc(chip(g)?value(a,true):a.target_lcsc_id)}</small>${g.actions.length>1?`<span class="group-note">${icon('link')}联动 ${g.actions.slice(1).map(x=>`<span>${esc(x.designator)}</span>`).join('')}</span>`:''}</button>${groupStatus(g)}</div>`;
+   list+=`<div class="item ${current?'active':''}" data-idx="${groups.indexOf(g)}">${box(g)}<button class="item-main" data-focus="${esc(a.designator)}"><span class="row"><b>${esc(a.designator)}</b>${chip(g)?'<span class="sub">'+(g.divider?'电源芯片':'芯片平替')+'</span>':`<span class="sub">${esc(value(a,false))}</span>`}</span><small>${esc(chip(g)?value(a,false):a.old_supplier_part)} ${icon('arrow')} ${esc(chip(g)?value(a,true):a.target_lcsc_id)}</small>${g.actions.length>1?`<span class="group-note">${icon('link')}联动 ${g.actions.slice(1).map(x=>`<span>${esc(x.designator)}</span>`).join('')}</span>`:''}${guidance(a)}</button>${groupStatus(g)}</div>`;
   }
  }
  // Search retained BOM entries as read-only results, never as approval groups.
@@ -461,9 +470,9 @@ $('bom').onclick=e=>{const t=e.target.closest('[data-toggle]'),link=e.target.clo
 function checks(){let html='<div class="between"><h2>电气核验</h2>'+pill('规划阶段 · 未写入','blue')+'</div>';
  for(const g of groups.filter(chip)){html+=`<h3 class="subhead">${esc(g.actions[0].designator)} · ${esc(g.actions[0].target_value)}　${pill(chosen.has(g)?'已选入':'未选入')}</h3>`;
  for(const row of g.power_compatibility?.summary||[]){const [,tag,t]=row.match(/^\S+ (\w+) · (.*)$/)||['','',row];html+=`<div class="checkrow">${tag==='PASS'?pill('通过','green'):pill(tag==='BLOCK'?'拦截':'需核验','amber')}<div>${esc(t)}</div></div>`}}
- html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
+ html+='<h3 class="subhead">位置级人工复核</h3>'+actions.filter(a=>a.review_required).map(a=>`<div class="checkrow">${chosen.has(byGroup.get(a.designator))?pill('已复核','green'):pill('待复核','amber')}<button class="text-btn" data-to="${esc(a.designator)}">${esc(a.designator)}</button><div>${guidance(a)}${esc(a.review_evidence.review_conditions)}<small>${esc(Object.values(a.pin_nets).join(' / '))}</small></div></div>`).join('');
  if(!actions.some(a=>a.review_required))html+='<span class="sub">无逐项复核要求</span>';
- html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.recommendation)}</small><details><summary>技术依据</summary><code>${esc(r.code)}</code></details></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
+ html+='<h3 class="subhead">规划拦截记录</h3>'+data.risks.map(r=>`<div class="checkrow">${pill(r.designator,'amber')}<div>${esc(r.message)}<small>${esc(r.code==='SUPPLY_BOUND_MISSING'?'请核对供电上界和焊盘连接。':r.recommendation)}</small><details><summary>技术依据</summary><code>${esc(r.code)}</code></details></div></div>`).join('');if(!data.risks.length)html+='<span class="sub">未记录拦截项</span>';$('checks').innerHTML=html;
 }
 $('checks').onclick=e=>{const b=e.target.closest('[data-to]');if(b)locate(b.dataset.to,true)};
 function show(name){page=name;

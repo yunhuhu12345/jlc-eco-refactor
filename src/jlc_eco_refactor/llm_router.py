@@ -691,7 +691,10 @@ class LlmRouter:
         return content if isinstance(content, str) else "", returned, usage
 
     def redact(self, value: str) -> str:
-        return value.replace(self.config.api_key, "[REDACTED]") if self.config.api_key else value
+        for private in (self.config.base_url, self.config.api_key):
+            if private:
+                value = value.replace(private, "[REDACTED]")
+        return value
 
     def _redact_data(self, value):
         if isinstance(value, str):

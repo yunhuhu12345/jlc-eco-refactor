@@ -38,7 +38,7 @@ from jlc_eco_refactor.electrical_solver import (
     CHIP_KNOWLEDGE,
     ChipKnowledge,
     ChipPinLimit,
-    compute_required_capacitor_voltage,
+    compute_required_capacitor_voltage, _capacitor_dielectric,
     estimate_smt_fee_savings,
     feeder_sku_summary,
     find_chip_pin_overvoltages,
@@ -1201,6 +1201,22 @@ class EcoRefactorAgent:
                     "sensitive_capacitors": sensitive, "resistor_stress": resistor_stress,
                     "net_boundaries": boundaries,
                 }
+                # Presentation evidence is separate from the exact acknowledgement and action records.
+                parts = {c.designator: c for c in model.components}
+                specs = {}
+                for action in planned:
+                    if not action.review_required:
+                        continue
+                    part = parts[action.designator]
+                    props = devices[action.new_supplier_part]['otherProperty']
+                    size = _extract_smd_size(part.footprint)
+                    target = _extract_smd_size(props.get('Supplier Footprint') or '')
+                    specs[action.designator] = dict(
+                        package=size if size == target else '',
+                        old=next(filter(None, _capacitor_dielectric(part.raw_properties)), None),
+                        new=next(filter(None, _capacitor_dielectric(props)), None))
+                if specs:
+                    approval_plan['review_specs'] = specs
                 if locked_targets is not None:
                     approval_plan["locked_targets"] = locks
                 if llm_audit.get("subgraph_pruning"):
