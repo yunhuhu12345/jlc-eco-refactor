@@ -361,21 +361,7 @@ class LlmRouter:
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """执行电路拓扑语义推理并返回 `(structured_decision, audit_record)`."""
         if use_offline_heuristic:
-            t0 = time.perf_counter()
-            decision = infer_topology_heuristically(topology_digest)
-            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-            record = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "mode": "offline_heuristic",
-                "vendor": "DeterministicFallback",
-                "model_requested": "heuristic-v1",
-                "model_returned": "heuristic-v1",
-                "latency_ms": elapsed_ms,
-                "project": topology_digest.get("project"),
-                **summarize_api_usage({"input_tokens": 0, "output_tokens": 0}, ""),
-                "estimated_cost_cny": 0.0,
-            }
-            return decision, record
+            return offline_topology(topology_digest)
 
         payload = topology_digest if request_digest is None else request_digest
         pruning = payload.get("subgraph_pruning")
@@ -777,6 +763,24 @@ def infer_net_voltage_from_name(net_name: str) -> float | None:
     if m_v:
         return float(m_v.group(1))
     return None
+
+
+def offline_topology(topology_digest):
+    t0 = time.perf_counter()
+    decision = infer_topology_heuristically(topology_digest)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    record = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "mode": "offline_heuristic",
+        "vendor": "DeterministicFallback",
+        "model_requested": "heuristic-v1",
+        "model_returned": "heuristic-v1",
+        "latency_ms": elapsed_ms,
+        "project": topology_digest.get("project"),
+        **summarize_api_usage({"input_tokens": 0, "output_tokens": 0}, ""),
+        "estimated_cost_cny": 0.0,
+    }
+    return decision, record
 
 
 def infer_topology_heuristically(topology_digest: dict[str, Any]) -> dict[str, Any]:

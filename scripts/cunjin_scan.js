@@ -23,7 +23,7 @@ try{
   if(saved!==null){$('limits').value=saved;$('conditions').open=!!saved}
 }catch{}
 $('planNow').onclick=async()=>{
-  $('planNow').disabled=true;$('message').textContent='正在复制已保存工程、核对供电与官方库，通常需要数十秒。请保持原工程打开。';$('barriers').replaceChildren();
+  $('planNow').disabled=true;$('message').textContent='正在复制已保存工程、核对供电与官方库，通常需要数十秒。请勿修改原工程。';$('barriers').replaceChildren();
   try{
     try{sessionStorage.setItem(inputKey,$('limits').value)}catch{}
     const result=await sendTask('plan',{limits:$('limits').value,swap:$('swap').value.trim()});

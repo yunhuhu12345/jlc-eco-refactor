@@ -1,0 +1,274 @@
+"""Studio integration tests use loopback, saved Rev.B files and no remote services."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT/'scripts'), str(ROOT/'src')]
+import cunjin
+from revb_protocol import PROJECT, ARCHIVE, inputs
+from jlc_eco_refactor.approval import fingerprint
+from jlc_eco_refactor.cli_bridge import DrcSnapshot
+from jlc_eco_refactor.llm_router import offline_topology
+from jlc_eco_refactor.studio import session
+from test_studio_backend import attrs, device
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.project = Path(shutil.copytree(ROOT/'examples'/PROJECT, self.root/PROJECT))
+        self.page = self.project/'pcb/PCB1.epcb2'
+        self.output = self.root/'output'
+        self.file = session.FileInventory(self.page, self.output)
+        self.digest = session.source_digest(self.project)
+        server = self.server = cunjin.panel(self.file)
+        thread = threading.Thread(target=server.serve_forever, args=(.01,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+    def post(self, route, request=None, status=200, **headers):
+        conn = HTTPConnection(self.server.address, timeout=10)
+        try:
+            head = {'Origin': 'http://'+self.server.address, 'X-Cunjin': '1', 'Content-Type': 'application/json'}
+            head.update(headers)
+            conn.request('POST', self.server.base+route, None if headers else json.dumps(request or {}), head)
+            response = conn.getresponse()
+            data = json.loads(response.read())
+            self.assertEqual(response.status, status, data.get('error'))
+            return data
+        finally:
+            conn.close()
+
+    def bind(self):
+        result = self.post('upgrade')
+        self.assertEqual(result['board_sha256'], self.file.board_sha256)
+        self.assertEqual(result['project_sha256'], self.digest)
+        self.assertEqual(result['components'], 72)
+        job = self.server.job
+        job.bridge, job.router = Mock(), Mock()
+        return job
+
+    def test_single_board_read_only_then_upgrade(self):
+        self.post('apply', status=403)
+        self.post('plan', status=403)
+        job = self.bind()
+        self.assertIsNone(job.session)
+        self.post('upgrade', status=409)
+        self.assertFalse(self.output.exists())
+
+    def test_saved_manifest_and_live_editor(self):
+        saved = session.Job.saved(next(self.project.glob('*.eprj3')), self.output)
+        bridge = Mock()
+        bridge.invoke_js.side_effect = lambda *_: deepcopy(saved.scan)
+        live = session.Job(bridge, dict(sessionId='gui', path=self.project), self.output)
+        self.assertEqual(live.digest, saved.digest)
+        saved.scan['rows'][0]['angle'] += 90
+        with self.assertRaises(session.SessionError):
+            live.fresh()
+
+    def test_no_http_paths_or_in_tree_output(self):
+        for key in ('project', 'path', 'output', 'decision_file'):
+            self.assertEqual(self.post('upgrade', {key: str(self.root)}, 403)['code'], 'UPGRADE_PATH_FORBIDDEN')
+        self.file.output = self.project/'sub'
+        self.assertEqual(self.post('upgrade', status=400)['code'], 'OUTPUT_INSIDE_PROJECT')
+        self.assertEqual(session.source_digest(self.project), self.digest)
+
+    def test_reject_other_project_uuid(self):
+        path = next(self.project.glob('*.eprj3'))
+        text = path.read_text(encoding='utf-8-sig').replace(self.file.scan['id'], 'wrong')
+        path.write_text(text, encoding='utf8')
+        self.assertEqual(self.post('upgrade', status=400)['code'], 'BOARD_MISMATCH')
+
+    def test_reject_missing_schematic(self):
+        next(self.project.rglob('*.esch2')).unlink()
+        self.assertEqual(self.post('upgrade', status=400)['code'], 'SCHEMATIC_MISMATCH')
+
+    def test_reject_mutated_board_and_disk(self):
+        for key in ('x', 'y', 'angle', 'layer', 'ref', 'sku'):
+            with patch.dict(self.file.all_rows[-1], {key: 'other'}):
+                self.assertEqual(self.post('upgrade', status=400)['code'], 'BOARD_MISMATCH')
+        self.page.write_bytes(self.page.read_bytes()+b'\n')
+        self.assertEqual(self.post('upgrade', status=400)['code'], 'BOARD_CHANGED')
+
+    def test_engineering_tree_changed_before_upgrade(self):
+        (self.project/'unrelated').touch()
+        self.assertEqual(self.post('upgrade', status=400)['code'], 'PROJECT_CHANGED')
+
+    def test_new_routes_require_local_headers(self):
+        self.assertRegex(self.server.base, r'^/[a-f0-9]{32}/$')
+        for route in ('upgrade', 'trial', 'plan', 'apply'):
+            for k, v in [('Origin', 'https://client'), ('Host', 'remote'), ('Content-Type', 'text/plain'), ('X-Cunjin', '')]:
+                self.post(route, status=403, **{k: v})
+        self.post('upgrade', status=400, **{'Content-Length': '1000001'})
+        self.assertIs(self.server.job, self.file)
+
+    def test_snapshot_fees_and_joint_stock(self):
+        quotes = {s: dict(moq=1, step=10, count=60, tiers=[dict(low=1, high=49, price=.03),dict(low=50, price=.01)])
+                  for s in ('C466768', 'C14663')}
+        for mode, fee in [('hand_solder', 0), ('jlc_smt', -18)]:
+            result = self.post('trial', dict(boards=5, mode=mode, feeder_fee=18, quotes=quotes))
+            self.assertEqual(result['targets'], dict.fromkeys(('C1','C20','C21','C22','C29'), 'C14663'))
+            self.assertEqual(result['feeder_delta_cny'], fee)
+            self.assertFalse(result['smt_stock_verified'])
+            line, = [p for p in result['after'] if p['code'] == 'C14663']
+            self.assertEqual((line['demand'], line['buy'], line['amount']), (55, 60, .6))
+            if not fee:
+                self.bind()
+        quotes['C14663']['count'] = 59
+        self.assertNotIn('C14663', self.post('trial', dict(boards=5, quotes=quotes))['targets'].values())
+
+    def test_only_explicit_true_enables_review(self):
+        job = self.bind()
+        for req in (dict(use_ai=1), dict(use_ai='true'), dict(use_ai=True, locked_targets={'C1':'C14663'}),
+                    dict(use_ai=False, decision_file='other.json'), dict(locked_targets={})):
+            self.post('plan', req, 400)
+        job.router.analyze_topology.assert_not_called()
+        job.router = None
+        self.assertEqual(self.post('plan', dict(use_ai=True), 400)['code'], 'AI_NOT_CONFIGURED')
+
+    def test_agent_lock_offline_and_router_dispatch(self):
+        job = self.bind()
+        b = job.bridge
+        b.open_project_session.return_value = ('native', True)
+        b.validate_eprj3_sources.return_value = [dict(file=p.relative_to(self.project).as_posix(), ok=True, errors=0, warnings=0)
+                                                 for p in self.project.rglob('*') if p.suffix in ('.epcb2','.esch2')]
+        b.inspect_full_project.return_value = dict(projectId='test', drc=DrcSnapshot(0,0,[],0,[]),
+            components=[dict(designator='C1', primitiveId='p1', schematicName='Schematic1', pageName='01_Power',
+                             properties=attrs('C466768', Designator='C1'))], nets={'VIN':['C1.1'], 'GND':['C1.2']})
+        b.refresh_planned_library_devices.return_value = {'C14663':device('C14663', **{'Voltage Rating':'50V'})}
+        b.search_basic_library_candidates.return_value = []
+        job.router.analyze_topology.side_effect = lambda digest, **kw: offline_topology(digest)
+        args = dict(limits={'VIN':12})
+        lock = self.post('plan',dict(args, locked_targets={'C1':'C14663'}))
+        self.assertEqual(lock['selection']['locked_targets'], {'C1':'C14663'})
+        self.assertEqual(lock['approval_groups'][0]['actions'][0]['target_lcsc_id'], 'C14663')
+        b.search_basic_library_candidates.assert_not_called()
+        folder = job.pending[0]
+        js = subprocess.run(['node', str(ROOT/'tests/workbench_selection.cjs'), str(folder/'review.html')],
+                            check=True, capture_output=True, encoding='utf8', timeout=10)
+        self.assertEqual(json.loads(js.stdout), lock['selection'])
+        job.decision_file = self.root/'unavailable.json'
+        self.assertEqual(self.post('plan', dict(args,use_ai=False))['mode'], 'offline')
+        job.router.analyze_topology.assert_not_called()
+        job.decision_file = None
+        self.assertEqual(self.post('plan', dict(args,use_ai=True))['mode'], 'ai')
+        job.router.analyze_topology.assert_called_once()
+        self.assertEqual(session.source_digest(self.project), self.digest)
+
+    def proposal(self):
+        plan = json.loads((ARCHIVE/'approval.json').read_text(encoding='utf8'))
+        with patch.object(session.EcoRefactorAgent, 'plan', return_value=plan) as agent:
+            response = self.post('plan', dict(limits=inputs('joint'), use_ai=True, swap='U1:C89358'))
+        self.assertFalse(agent.call_args.kwargs['use_offline_heuristic'])
+        self.assertTrue(agent.call_args.args[0].is_relative_to(self.output))
+        return response, dict(confirmed=True, selection=response['selection'],approval_token=response['approval_token'])
+
+    def test_power_evidence_and_sensitive_acknowledgements(self):
+        job = self.bind()
+        result, payload = self.proposal()
+        power = result['power_compatibility']['U1']
+        self.assertEqual(power['status'], 'REVIEW_REQUIRED')
+        self.assertEqual(power['checks']['nominal_vout_error']['actual_v'], 3.32)
+        self.assertTrue(result['intercepted_risks'])
+        refs = {a['designator'] for a in result['pending_reviews']}
+        self.assertIn('C16', refs)
+        plan = json.loads((job.pending[0]/'approval.json').read_text(encoding='utf8'))
+        choice, _ = session.make_selection(plan, groups=['basic-C16'], reviews=['C16'])
+        choice['acknowledged_reviews'].clear()
+        choice.pop('selection_sha256')
+        choice['selection_sha256'] = fingerprint(choice)
+        self.assertEqual(self.post('apply',dict(payload, selection=choice),400)['code'], 'INVALID_SELECTION')
+        self.assertFalse((job.pending[0]/'after').exists())
+
+    def test_invalid_token_tamper_and_stale_seal(self):
+        job = self.bind()
+        _, old = self.proposal()
+        _, payload = self.proposal()
+        self.post('apply', old, 409)
+        self.post('apply', dict(payload, approval_token='incorrect'), 403)
+        self.post('apply', dict(payload, project_sha256='another'), 400)
+        self.post('apply', dict(payload, selection_sha256='another'), 400)
+        self.post('apply', dict(payload, selection=dict(payload['selection'],selected_group_ids=[])), 400)
+        folder = job.pending[0]
+        (folder/'approval.json').write_bytes(b'{}')
+        self.post('apply', payload, 409)
+        self.assertFalse((folder/'after').exists())
+        self.assertEqual(session.source_digest(self.project), self.digest)
+
+    def test_disk_change_after_plan(self):
+        job = self.bind()
+        _, payload = self.proposal()
+        (self.project/'added').touch()
+        folder = job.pending[0]
+        self.assertEqual(self.post('apply', payload,409)['code'], 'PROJECT_CHANGED')
+        self.assertFalse((folder/'after').exists())
+        self.post('apply',payload,409)
+
+    def test_concurrent_apply_and_replay(self):
+        job = self.bind()
+        _, payload = self.proposal()
+        entered, release = threading.Event(), threading.Event()
+        def write(copy, approval, *, selection_file):
+            self.assertTrue(copy.is_relative_to(self.output))
+            self.assertEqual(session.source_digest(copy), self.digest)
+            (copy/'marker').touch()
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return Mock()
+        with patch.object(job.agent,'apply',side_effect=write) as execute, patch.object(session,'save_receipt'), \
+                patch.object(session,'export_reports'), patch.object(session,'generate'), \
+                patch.object(session,'result_summary',return_value={'status':'committed'}), ThreadPoolExecutor(1) as pool:
+            first = pool.submit(self.post,'apply',payload)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(self.post('apply',payload,409)['code'], 'BUSY')
+            finally:
+                release.set()
+            self.assertTrue(first.result()['source_unchanged'])
+            self.assertEqual(self.post('apply',payload,409)['code'], 'PLAN_EXPIRED')
+            execute.assert_called_once()
+        self.assertEqual(session.source_digest(self.project), self.digest)
+
+    def test_review_page_tamper_and_missing_token(self):
+        job = self.bind()
+        _, payload = self.proposal()
+        folder = job.pending[0]
+        conn = HTTPConnection(self.server.address, timeout=5)
+        try:
+            conn.request('GET', self.server.base+'review')
+            page = conn.getresponse().read().decode()
+            self.assertIn(payload['approval_token'], page)
+            self.assertNotIn('@@TOKEN@@', page)
+            (folder/'review.html').write_bytes(b'changed')
+            conn.request('GET', self.server.base+'review')
+            self.assertEqual(conn.getresponse().status, 409)
+        finally:
+            conn.close()
+        del payload['approval_token']
+        self.post('apply', payload, 403)
+        self.assertFalse((folder/'selection.json').exists())
+
+    def test_reparse_point_rejected_before_copy(self):
+        original = Path.lstat
+        def junction(path):
+            info = original(path)
+            if path == self.project/'sch':
+                return Mock(st_mode=info.st_mode, st_file_attributes=session.stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            return info
+        with patch.object(Path, 'lstat', junction):
+            self.assertEqual(self.post('upgrade', status=400)['code'], 'UNSAFE_LINK')
+        self.assertFalse(self.output.exists())

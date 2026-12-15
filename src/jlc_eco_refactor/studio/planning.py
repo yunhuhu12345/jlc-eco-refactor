@@ -123,6 +123,19 @@ def plan_locks(agent, session, components, eligible, decision, exclusions, sensi
     return actions, devices, locks
 
 
+def plan_targets(project, targets, *, rail_limits, by='auto', decision_file=None, agent=None):
+    """Plan against a caller-owned isolated copy, without generating a selection."""
+    if by not in ('auto', 'ref', 'sku') or not targets or not all(isinstance(k, str) and k for k in targets):
+        raise ValueError('INVALID_TARGET_MAP')
+    if any(not isinstance(v, str) for v in targets.values()):
+        raise ValueError('INVALID_TARGET_ID')
+    if any(type(v) not in (int, float) or not 0 < abs(v) < 1000 for v in (rail_limits or {}).values()):
+        raise ValueError('INVALID_RAIL_LIMIT')
+    return (agent or EcoRefactorAgent()).plan(
+        project, locked_targets=(dict(targets), by), rail_limits=rail_limits, decision_file=decision_file,
+        use_offline_heuristic=True, preserve_pours=True)
+
+
 def freeze(project, folder, targets, *, rail_limits, by='auto', decision_file=None, agent=None):
     """Create a new job folder containing the isolated project and sealed proposal.
 
@@ -134,17 +147,9 @@ def freeze(project, folder, targets, *, rail_limits, by='auto', decision_file=No
     if (folder.is_relative_to(source) or len(list(source.glob('*.eprj3'))) != 1
             or not any((source/'sch').rglob('*.esch2')) or not any((source/'pcb').rglob('*.epcb2'))):
         raise ValueError('INCOMPLETE_OR_UNSAFE_PROJECT')
-    if by not in ('auto', 'ref', 'sku') or not targets or not all(isinstance(k, str) and k for k in targets):
-        raise ValueError('INVALID_TARGET_MAP')
-    if any(not isinstance(v, str) for v in targets.values()):
-        raise ValueError('INVALID_TARGET_ID')
-    if any(type(v) not in (int, float) or not 0 < abs(v) < 1000 for v in (rail_limits or {}).values()):
-        raise ValueError('INVALID_RAIL_LIMIT')
     folder.mkdir(parents=True, exist_ok=False)
     copy = Path(shutil.copytree(source, folder/'project'/source.name))
-    plan = (agent or EcoRefactorAgent()).plan(
-        copy, locked_targets=(dict(targets), by), rail_limits=rail_limits, decision_file=decision_file,
-        use_offline_heuristic=True, preserve_pours=True)
+    plan = plan_targets(copy, targets, rail_limits=rail_limits, by=by, decision_file=decision_file, agent=agent)
     if (plan['project_manifest'] != manifest.name or
             ProjectSnapshot(source).compute_tree_digest() != plan['project_sha256']):
         raise ValueError('STALE_PROJECT_PLAN')

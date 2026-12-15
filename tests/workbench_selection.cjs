@@ -19,6 +19,7 @@ const document = {
 const run = new Function('document', 'assert', 'setTimeout',
   body.replace('(()=>{', 'return (async()=>{').replace(/\}\)\(\);\s*$/, `
     const start = await selection();
+    if (data.locked) return start;
     assert.equal(pending().length, 3);
     const count = text => totals(proposal(text).next).selected_components;
     assert.equal(count('只换基础库'), 5);

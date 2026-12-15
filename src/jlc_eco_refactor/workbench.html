@@ -478,7 +478,8 @@ async function selection(){const t=totals(),refs=chosenActions().filter(a=>a.rev
  const ack='{'+refs.map(r=>JSON.stringify(r)+':'+data.acks[r]).join(',')+'}';
  const diff='{'+Object.keys(t).sort().map(k=>JSON.stringify(k)+':'+(k==='estimated_saved_feeder_fee_cny'&&Number.isInteger(t[k])?t[k].toFixed(1):JSON.stringify(t[k]))).join(',')+'}';
  const ids=JSON.stringify([...chosen].map(g=>g.group_id).sort());
- const raw=`{"acknowledged_reviews":${ack},"estimated_bom_diff":${diff},"plan_sha256":${JSON.stringify(data.plan)},"project_sha256":${JSON.stringify(data.project)},"schema_version":"1.0","selected_group_ids":${ids},"selected_skus":[]}`;
+ const locked=data.locked?`,"locked_targets":${JSON.stringify(Object.fromEntries(chosenActions().map(a=>[a.designator,a.target_lcsc_id]).sort(([a],[b])=>a<b?-1:a>b?1:0)))}`:'';
+ const raw=`{"acknowledged_reviews":${ack},"estimated_bom_diff":${diff}${locked},"plan_sha256":${JSON.stringify(data.plan)},"project_sha256":${JSON.stringify(data.project)},"schema_version":"1.0","selected_group_ids":${ids},"selected_skus":[]}`;
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));const seal=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
  return raw.slice(0,-1)+',"selection_sha256":"'+seal+'"}\n';
 }

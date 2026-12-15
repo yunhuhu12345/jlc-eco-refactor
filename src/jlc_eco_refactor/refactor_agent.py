@@ -68,7 +68,7 @@ from jlc_eco_refactor.eprj3_parser import (
 )
 from jlc_eco_refactor.llm_router import (
     LlmRouter,
-    infer_net_voltage_from_name,
+    infer_net_voltage_from_name, offline_topology,
     normalize_topology_decision,
     summarize_api_usage,
     validate_ask_plan,
@@ -827,6 +827,8 @@ class EcoRefactorAgent:
                 elif decision_file is not None:
                     raw_dec = json.loads(Path(decision_file).read_text(encoding="utf-8"))
                     decision, llm_audit = self._host_decision(raw_dec, digest)
+                elif use_offline_heuristic:
+                    decision, llm_audit = offline_topology(digest)
                 else:
                     swap_desc = ", ".join(
                         f"{s.designator}->{s.target_lcsc_id}(vref={s.new_vref_v})" for s in (chip_swaps or [])

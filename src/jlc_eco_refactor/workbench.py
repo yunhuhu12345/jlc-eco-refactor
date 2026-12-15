@@ -129,7 +129,7 @@ def workbench_data(plan, project=None, receipt=None, after_project=None):
     diff = history(plan, receipt, model, after_project, _layout) if receipt else None
     if project and snapshot.compute_tree_digest() != plan['project_sha256']:
         raise ValueError('STALE_PROJECT_PLAN：对比期间原工程发生变化')
-    return dict(retained=retained, name=plan['project_name'], plan=plan['plan_sha256'], project=plan['project_sha256'],
+    return dict(locked='locked_targets' in plan, retained=retained, name=plan['project_name'], plan=plan['plan_sha256'], project=plan['project_sha256'],
                 query=plan.get('scope_question') or '', bom=plan['board_bom'], groups=groups, acks=acknowledgements,
                 sensitive=plan.get('sensitive_capacitors', {}), risks=plan.get('intercepted_risks', []),
                 fee=JLC_EXTENDED_FEEDER_FEE_CNY, layout=layout, diff=diff, protections=protections)

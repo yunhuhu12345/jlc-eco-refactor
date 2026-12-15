@@ -12,7 +12,7 @@ execute.onclick=()=>{
     const dialog=$('dialog');dialog.oncancel=e=>e.preventDefault();$('cancel').hidden=true;$('close').hidden=true;
     msg.textContent='正在核对原板、生成副本并重开验证。请保持 EDA 和本地助手运行。';
     try{
-      const result=await sendTask('apply',{selection:await selection(),confirmed:true});
+      const result=await sendTask('apply',{selection:await selection(),confirmed:true,approval_token:'@@TOKEN@@'});
       const success=result.status==='committed'&&result.verified;
       const status=success?`副本已保存并通过重开核验，共写入 ${result.written} 件。`:result.status==='rolled_back'?'执行未通过，已回滚。':result.status==='committed'?'副本已写入，报告或复验未完成。请勿重复执行。':'未写入任何器件。';
       msg.textContent=status+(result.source_unchanged?' 原工程指纹未变。':' 请检查原工程变化。')+(result.export_error||'')+' 结果目录 '+result.folder;

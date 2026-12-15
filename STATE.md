@@ -5,6 +5,14 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 2026-12-15 · v0.16.0 WP1-b 本地工作台会话与 HTTP 闭环（基线 3974d31）
+
+- `studio.session` 统一管理 `FileInventory` 和 `Job`。`scripts/cunjin.py` 保留本机 HTTP、启动及兼容入口。`.epcb2` 可只读启动，`POST /upgrade` 仅绑定所属工程，核对页 UUID、全部位号/料号/坐标/层/角度、原理图归属与目录树 SHA-256。拒绝越权路径、链接和工程内输出。完整工程可直接启动，支持已打开的窗口或按需无头运行。仓库 10 个样例只读绑定通过。
+- `POST /trial` 使用会话 BOM 和传入的 `quotes`、`candidates` 快照。Rev.B 合成阶梯价，5 块板合并到已有 C14663，需求 55 件、采购 60 件，目标行 ¥0.60。手焊换料费差额 ¥0，SMT 按默认费率净减 1 种、差额 −¥20。其余未报价行不推算整板总额，`smt_stock_verified=false`。
+- `POST /plan` 接受 `limits`。`locked_targets` 复用 WP1-a 精确核验，默认 `use_ai=false` 使用离线启发式，可传 `swap`。只有显式 `use_ai=true` 可使用启动时指定的 `--decision-file` 或注入的审查路由。未配置时拒绝，HTTP 不接收文件路径。Rev.B 离线 9 组，重放 `v0.13_release` 归档决策并指定 `U1:C89358` 得 10 组（含 `chip-U1`），U1 名义 3.32 V、`REVIEW_REQUIRED`，C13/C16/C23/C30 待逐项确认。只验证联动规划，未写芯片。模型路由另以 mock 验证，付费模型调用 0，费用 ¥0。
+- `POST /apply` 需 `confirmed=true`、一次性 `approval_token` 及带工程/方案/选择指纹的 `selection`。重新规划使旧选择失效。EDA Pro 4.1.128 在 D 盘 `.jlc_backups/` 的两个独立 Rev.B 副本分别通过真实 loopback HTTP 全流程。未升级时 plan/apply 均 403。锁定 `C466768 → C14663`，只在输出副本执行，保存关闭并重开后 C1/C20/C21/C22/C29 精确回读 5/5。72 器件、261 焊盘网络、2 处填充对账通过。5 个校验文件 Format Error 0、Warning 7（PCB 4、原理图 3）。基线、保存后及重开后的 ERC Error/Warning、PCB DRC、飞线均 0。原工程 6 文件目录树 SHA-256 未变。实写期间并发请求返回 409 BUSY，旧方案和已执行方案均返回 409 PLAN_EXPIRED。`receipt.json` 含 `pcb_map`，`report.html` 含 SVG、0 script，`bom_diff.csv` 与回执离线重导逐字节一致。未做实物电气验证。
+- `python -B -X utf8 -m unittest discover -s tests -v` 含 Node 共 350 项（333 + 17），全部通过，0 跳过。临时工程与日志已清理，活动 EDA 工程 0，`KEY_LEAK_HITS=0`，296 个相对链接无断链。`examples/`、历史 `benchmarks/` 和 `pyproject.toml` 无改动。维持 `0.13.0`、`dependencies = []`，未启动 WP2。
+
 ## 2026-12-15 · v0.16.0 WP1-a 后端与锁料闭环（基线 b48edc0）
 
 - `studio.catalog`、`studio.parts` 承接原实现，旧脚本转发到同一模块。离线构建 wheel 并回读 5 个 studio 包文件。版本仍为 `0.13.0`，`dependencies = []`。未接 Web 工程升级，未调整前端双栏，未发版。
