@@ -61,7 +61,7 @@ if(typeof module!=='undefined')module.exports=cjChat;
 
 function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStart,proof}){
   const stream=$('messages'),field=$('question');
-  let ref='',working=false,current='',lastRails={},activeCard;
+  let ref='',working=false,current='',lastRails={},activeCard,chipRefs=new Set();
   const down=()=>stream.scrollTop=stream.scrollHeight;
   function bubble(html,cls=''){
     const node=document.createElement('div');node.className='bubble '+cls;
@@ -76,6 +76,7 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
   };
   function context(r){
     ref=r;$('context').hidden=!ref;$('pill').textContent='@'+ref+' ×';
+    if($('swapRef'))$('swapRef').hidden=!(bound&&!demo&&chipRefs.has(r));
     if(r)field.focus({preventScroll:true});
   }
   function retire(){
@@ -83,11 +84,19 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
     activeCard=null;
   }
   function railCard(req,rows){
-    const card=activeCard=bubble(`<h3>请确认供电电压上界</h3><p>填写可能出现的最高电压（V）。网名仅供参考，不确定可留空，相关替换会受限。</p>
-      <button data-fill>按 +5% 预填参考值</button><div class="railGrid">${rows.map((r,i)=>`<label>${esc(r.net)} <small>${r.nominal_hint_v==null?'待核对':r.nominal_hint_v+' V'}</small><input type="number" step="any" data-rail="${i}" placeholder="未知" value="${lastRails[r.net]??''}"></label>`).join('')}</div>
+    const unknownCount=rows.filter(r=>r.nominal_hint_v==null).length;
+    const hintText=unknownCount?`已按网名标称值 +5% 预填参考上界（可直接修改）；另有 ${unknownCount} 条标橙「待核对」，请填最高电压或留空。`:
+      '已按网名标称值 +5% 预填参考上界，核对无误后直接点下方「确认并继续」即可（可按需修改）。';
+    const card=activeCard=bubble(`<h3>请确认供电电压上界</h3><p>${hintText}</p>
+      <div class="railActions"><button data-fill>恢复 +5% 参考值</button><button data-clear>清空全部</button></div><div class="railGrid">${rows.map((r,i)=>{
+        const initVal=lastRails[r.net]??(r.suggested_v??'');
+        const tag=r.nominal_hint_v==null?'<small class="warn">待核对</small>':`<small>${r.nominal_hint_v} V → 预填</small>`;
+        return `<label>${esc(r.net)} ${tag}<input type="number" step="any" data-rail="${i}" placeholder="未知（留空则保守保护）" value="${initVal}"></label>`;
+      }).join('')}</div>
       <small data-validation></small><div class="bubbleActions"><button data-continue class="cta">确认并继续</button><button data-abort>取消</button></div>`,'rails');
     const inputs=[...card.querySelectorAll('input')];
-    card.querySelector('[data-fill]').onclick=()=>inputs.forEach((el,i)=>{if(!el.value&&rows[i].suggested_v!=null)el.value=rows[i].suggested_v});
+    card.querySelector('[data-fill]').onclick=()=>inputs.forEach((el,i)=>{if(rows[i].suggested_v!=null)el.value=rows[i].suggested_v});
+    card.querySelector('[data-clear]').onclick=()=>inputs.forEach(el=>{el.value=''});
     card.querySelector('[data-abort]').onclick=retire;
     card.querySelector('[data-continue]').onclick=()=>{
       try{
@@ -195,6 +204,7 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
     return dispatch({question,ref:selected,model_id:locked?'offline':$('engine').value,...(locked?{locked_targets:locked}:{})});
   }
   $('pill').onclick=()=>context('');$('askRef').onclick=()=>ask('能否替换？',ref);$('whyRef').onclick=()=>ask('为什么不能改？',ref);
+  if($('swapRef'))$('swapRef').onclick=()=>ask('有没有国产平替？',ref);
   $('sendChat').onclick=()=>ask(field.value.trim(),ref);
   field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){e.preventDefault();$('sendChat').click()}};
   $('stopChat').onclick=async()=>{
@@ -272,11 +282,14 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
     const info=bound?await send('agent/brief',{}):null;
     const tasks=info?.tasks||['查实时缺货与省钱方案','绑定所属工程解锁 AI 改板','查看采购清单'];
     if(bound){
+      chipRefs=new Set((info.regulators||[]).map(c=>c.ref));
       const protectedRefs=Object.keys(info.protected);
       const opening=demo?'这是一个免 EDA 只读演示副本。你可以直接点器件、问 Agent、查看 7 颗大料与物理护栏反证；真实写板需要连接本机嘉立创 EDA 工程并经过人工审批。':'我会先找能省钱的用料，再核对电气风险。';
+      const chipBlock=info.regulators.length?`<b>${info.regulators.length} 颗芯片可评估国产平替</b><div class="chipRefs">${info.regulators.map(c=>`<button data-chip="${esc(c.ref)}" title="${esc(c.model)}">${esc(c.ref+' '+c.label)}</button>`).join('')}</div>`:
+        '<p>未识别到预设可直替电源/接口芯片，可直接做全板阻容基础库降本，或点击右图器件提问。</p>';
       bubble(`<h3>已读完这块${info.layers?' '+info.layers+' 层':''}板</h3>${opening}<div class="facts"><span><b>${info.components}</b>板上器件</span><span><b>${info.rails.length}</b>待核对电压</span><span><b>${protectedRefs.length}</b>受保护器件</span></div>
         <p>${info.candidates.length} 件扩展阻容可尝试转基础库。</p>
-        <b>${info.regulators.length} 颗芯片可评估国产平替</b><div class="chipRefs">${info.regulators.map(c=>`<button data-chip="${esc(c.ref)}" title="${esc(c.model)}">${esc(c.ref+' '+c.label)}</button>`).join('')}</div>
+        ${chipBlock}
         <details><summary>查看供电与保护清单</summary><p>${esc(info.rails.map(r=>r.net).join('、'))}</p><p>${esc(protectedRefs.join('、'))}</p></details>`,'intro').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>ask(demo?'能否替换？':'有没有国产平替？',b.dataset.chip));
     }else bubble(`<h3>已读取 ${board.rows.length} 件器件</h3><p>现在可以查价、看库存和导出采购清单。绑定所属工程后，我还能核对电路并规划改板。</p><p>审批通过后只会写入新副本。</p>`,'intro');
     stream.insertAdjacentHTML('beforeend','<small>选一项开始，或直接告诉我你的需求</small><div class="shortcuts"></div>');

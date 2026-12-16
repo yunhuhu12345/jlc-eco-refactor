@@ -16,7 +16,7 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
     text('marketStatus','仅限本地试算。点击「本地报价」补充单价与库存，或直接导出采购清单。');
   }
   let limits={};
-  let preset='saving',facet='all',tab='info',focusRef='',zoom=1,center=false,trial=null,plan=null,roles=null,experiments=null;
+  let preset='saving',facet='all',tab='info',focusRef='',zoom=1,center=false,side='all',trial=null,plan=null,roles=null,experiments=null;
   let cards=[],index=new Map(),snapshot={},candidates=[],timer,version=0,writing=false,receipt=null,actual=false;
   const chip=()=>preset==='chip',smt=()=>$('buyMode').value==='jlc_smt';
   const reviewRefs=()=>plan?.pending_reviews.map(a=>a.designator).join('、')||'无';
@@ -134,9 +134,13 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
   }
   function drawMap(){
     const plot=$('boardSvg'),result=actual&&receipt?.pcb_map?.boards?.[0];
-    const rows=(result?result.positions.map(([ref,x,y,layer])=>({ref,x,y,layer})):board.rows).filter(r=>Number.isFinite(r.x)&&Number.isFinite(r.y));
+    const allRows=(result?result.positions.map(([ref,x,y,layer])=>({ref,x,y,layer})):board.rows).filter(r=>Number.isFinite(r.x)&&Number.isFinite(r.y));
+    const hasBottom=allRows.some(r=>r.layer===2);
+    if($('sideFilter'))$('sideFilter').hidden=!hasBottom;
+    if(!hasBottom)side='all';
+    const rows=side==='top'?allRows.filter(r=>r.layer!==2):side==='bot'?allRows.filter(r=>r.layer===2):allRows;
     const xy=board.outline,poly=xy?Array.from({length:xy.length/2},(_,i)=>[xy[2*i],xy[2*i+1]]):[];
-    const points=poly.length?poly:rows.map(p=>[p.x,p.y]);
+    const points=poly.length?poly:allRows.map(p=>[p.x,p.y]);
     text('projection',xy?'真实板框 · 顶视':'器件中心投影 · 无可用闭合板框');
     if(!points.length){text('mapBadge','缺少坐标');return}
     const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
@@ -160,7 +164,8 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
         used.push([a,b]);labels.push(`<text x="${a}" y="${b-12}" font-size="12" text-anchor="middle" fill="${on?'#ffd481':'#eaf7f3'}" stroke="#103934" stroke-width="3" paint-order="stroke" pointer-events="none">${esc(p.ref)}</text>`);
       }
     }
-    plot.innerHTML=svg+labels.join('');text('mapBadge',`${actual?'实改':'原板'} / ${rows.length} 件　${zoom.toFixed(1)}×`);
+    const sideTag=side==='top'?' · 仅顶层':side==='bot'?' · 仅底层':'';
+    plot.innerHTML=svg+labels.join('');text('mapBadge',`${actual?'实改':'原板'} / ${side==='all'?rows.length:`${rows.length}/${allRows.length}`} 件${sideTag}　${zoom.toFixed(1)}×`);
   }
   function locate(ref,reverse=false){
     if(!index.has(ref))return;
@@ -207,6 +212,11 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
   $('insight').onclick=e=>{if(e.target.dataset.jump)locate(e.target.dataset.jump,true)};
   $('boardSvg').onclick=e=>{const node=e.target.closest('[data-point]');if(node)locate(node.dataset.point,true)};
   $('stepRef').onclick=()=>{const arr=index.get(focusRef).parts;locate(arr[(arr.findIndex(p=>p.ref===focusRef)+1)%arr.length].ref,true)};
+  if($('sideFilter'))$('sideFilter').onclick=()=>{
+    const order=['all','top','bot'],labels={all:'双面',top:'仅顶层',bot:'仅底层'};
+    side=order[(order.indexOf(side)+1)%order.length];
+    text('sideFilter',labels[side]);drawMap();
+  };
   $('plus').onclick=()=>{zoom=Math.min(8,zoom*1.4);drawMap()};$('minus').onclick=()=>{zoom=Math.max(.5,zoom/1.4);drawMap()};
   $('resetView').onclick=()=>{center=false;zoom=1;drawMap()};
   new ResizeObserver(drawMap).observe($('boardCanvas'));

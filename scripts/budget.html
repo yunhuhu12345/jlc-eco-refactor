@@ -4,14 +4,14 @@
     <span id="boardTitle"></span><span id="binding"></span><button id="upgradeBoard" class="gold">绑定所属工程</button>
     <label class="modelLabel">引擎 <select id="engine" aria-label="选择分析引擎"><option value="offline">免费本地引擎</option></select></label>
     <button id="configureModel">配置模型 API</button>
-    <label id="quantity">生产 </label><select id="buyMode" aria-label="采购模式"><option value="hand_solder">手焊散料</option><option value="jlc_smt">嘉立创 SMT</option></select>
+    <label id="quantity">生产 </label><select id="buyMode" aria-label="采购模式"><option value="jlc_smt">嘉立创 SMT</option><option value="hand_solder">手焊散料</option></select>
   </div>
   <div class="columns">
     <section class="panel agentPane">
       <div class="hline agentHead"><span class="spark">✦</span><h2>寸金 AI Agent</h2><small id="engineState">本地分析 · 免费</small></div>
       <div id="messages" role="log" aria-label="对话与执行记录"></div>
       <div class="composer">
-        <div id="context" hidden><button id="pill" title="移除选中器件"></button><button id="askRef">能换吗？</button><button id="whyRef">为什么要保护？</button></div>
+        <div id="context" hidden><button id="pill" title="移除选中器件"></button><button id="askRef">能换吗？</button><button id="whyRef">为什么要保护？</button><button id="swapRef" hidden>找国产平替</button></div>
         <textarea id="question" aria-label="向寸金提问" maxlength="2000" rows="2" placeholder="想怎么优化这块板？也可以点右图的器件问我。"></textarea>
         <div class="sendRow"><button id="safety">查看保护区</button><small>回车发送</small><button class="cta" id="sendChat">发送 ↑</button><button id="stopChat" hidden>停止</button></div>
       </div>
@@ -28,13 +28,13 @@
       <div class="hline"><h2>采购决策 <small id="skuTotal"></small></h2><input id="findPart" placeholder="查找位号、料号、型号" aria-label="查找器件"><select id="sortCards" aria-label="排序"><option value="priority">默认优先级</option><option value="amount">成本从高到低</option></select></div>
       <div id="facets" class="switches"></div>
       <div id="cards"></div>
-      <div class="plans"><div id="presets" class="switches"><button data-preset="rescue">现货止血</button><button data-preset="saving">散料极省</button><button data-preset="chip" disabled>含芯片平替</button></div>
+      <div class="plans"><div id="presets" class="switches"><button data-preset="rescue">现货止血</button><button data-preset="saving">SMT 极省</button><button data-preset="chip" disabled>含芯片平替</button></div>
         <div id="hint" role="status"></div><div class="hline"><button id="csvOut">导出采购 CSV</button><button class="cta" id="freeze" disabled>冻结并审批写入副本 →</button></div>
       </div>
     </div>
       </div>
       <aside class="panel instruments">
-      <div class="hline"><h2>PCB 分布 <small id="projection"></small></h2><button id="mapResult" hidden>查看实改</button><button id="stepRef">下一位号</button><button id="minus" aria-label="缩小">−</button><button id="resetView">重置</button><button id="plus" aria-label="放大">＋</button></div>
+      <div class="hline"><h2>PCB 分布 <small id="projection"></small></h2><button id="mapResult" hidden>查看实改</button><button id="sideFilter" title="切换显示顶层或底层器件">双面</button><button id="stepRef">下一位号</button><button id="minus" aria-label="缩小">−</button><button id="resetView">重置</button><button id="plus" aria-label="放大">＋</button></div>
       <div id="boardCanvas"><svg id="boardSvg" role="img" aria-label="PCB 真实器件位置"></svg><span id="mapBadge"></span><span id="sideKey">● 顶层　◇ 底层</span></div>
       <div id="mapLegend"><span>缺料 / 拦截</span><span>不足 / 复核 / 高成本</span><span>芯片联动</span><span>基础库 / 可替</span><span>未改</span></div>
       <div id="tabs" class="switches"><button data-tab="info">器件与拓扑</button><button data-tab="proof">物理反证卡</button><button data-tab="power">电源兼容风险</button></div>

@@ -27,7 +27,7 @@ priceBar.innerHTML=`<strong style="color:#08695e">元件单价与综合成本</s
     <option value="jlc_smt">嘉立创 SMT（计换料费）</option>
     <option value="hand_solder">手焊散料（免换料费）</option>
   </select>
-  <button class="secondary" id="fetchReviewPrices" style="padding:6px 12px;font-size:13px">联网查这 ${skuSet.length} 种变动料号单价</button>
+  <button class="primary" id="fetchReviewPrices" style="padding:6px 12px;font-size:13px">联网查这 ${skuSet.length} 种变动料号单价</button>
   <span id="priceTotal" style="margin-left:auto;font-weight:600"></span>`;
 $('intent').before(priceBar);
 $('revMode').value=revMode;
@@ -47,9 +47,35 @@ function calcNet(){
 }
 function paintPricing(){
   const c=calcNet(),box=$('priceTotal');
+  const feeEl=$('fee');
+  if(feeEl){
+    if(revMode==='hand_solder'){
+      feeEl.textContent='免换料费';
+      feeEl.style.color='#526b68';
+    }else{
+      const saved=c.feeder;
+      feeEl.textContent=saved<0?`-¥${Math.abs(saved)}`:`¥${saved}`;
+      feeEl.style.color=saved<0?'#b72e30':'';
+    }
+  }
+  const chosenOldSkus=new Set(chosenActions().map(a=>a.old_supplier_part).filter(Boolean));
+  const blockedSameSku=groups.filter(g=>!chosen.has(g.group_id)&&g.actions.some(a=>chosenOldSkus.has(a.old_supplier_part)))
+    .flatMap(g=>g.actions.map(a=>a.designator));
   if(!priceQueried){
-    box.style.color='#526b68';
-    box.textContent='点左侧按钮查立创公开单价，自动核对是否会因单价变贵而倒亏';
+    if(revMode==='hand_solder'){
+      box.style.color='#526b68';
+      box.textContent='手焊散料免换料费 — 点左侧按钮查立创单价，直接对比元件本身省了多少';
+    }else if(!c.total){
+      box.style.color='#526b68';
+      box.textContent='当前未勾选替换项 — 点左侧按钮可查变动料号单价';
+    }else if(c.feeder===0){
+      const hint=blockedSameSku.length?`（如待复核的 ${blockedSameSku.slice(0,3).join('、')}，勾齐同料号才省 ¥20）`:'（板上仍有受保护的同料号实例，无法整类消除）';
+      box.style.color='#9c5a08';
+      box.textContent=`当前换料费省 ¥0${hint} · 点左侧按钮查元件单价`;
+    }else{
+      box.style.color='#08695e';
+      box.textContent=`已预计${c.feeder>=0?'省':'增'}换料费 ${fmtY(c.feeder)} · 建议点左侧按钮查单价，防止元件变贵倒亏`;
+    }
   }else if(!c.total){
     box.style.color='#526b68';box.textContent='当前未勾选任何替换项';
   }else if(!c.priced){
@@ -106,6 +132,7 @@ $('fetchReviewPrices').onclick=async()=>{
     const res=await sendTask('review/prices',{confirmed:true});
     for(const item of res.items||[])unitQuotes.set(item.code,item);
     priceQueried=true;paintPricing();
+    $('fetchReviewPrices').className='secondary';
     $('fetchReviewPrices').textContent=res.limited?'部分限流 · 重新查单价':'刷新单价';
   }catch(e){
     $('priceTotal').style.color='#b72e30';$('priceTotal').textContent='单价查询失败：'+e.message;
@@ -120,7 +147,8 @@ execute.onclick=()=>{
   const oosRefs=priceQueried?chosenActions().filter(a=>unitQuotes.get(a.target_lcsc_id)?.count===0).map(a=>a.designator):[];
   const oosWarning=oosRefs.length?`<div class="warning" style="background:#ffeae8;color:#a52325;border-color:#f2b6b7">⚠️ 警告：所选目标料号在立创商城查询时显示库存为 0（涉及 ${oosRefs.map(esc).join('、')}），请确认备货渠道。</div>`:'';
   const costWarning=priceQueried&&c.priced&&c.net<0?`<div class="warning" style="background:#ffeae8;color:#a52325;border-color:#f2b6b7">⚠️ 警告：按当前 ${revBoards} 块板公开单价测算，本次替换综合多花 <b>${fmtY(c.net)}</b>（元件变贵超过了省下的换料费），请确认是否仍要执行。</div>`:'';
-  modal('确认在新副本上执行',`<p>${esc(data.name)}　·　${esc(data.project.slice(0,12))}</p><p>本次选择 <b>${refs.length} 件</b>，预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b>${priceQueried&&c.priced?`，${revBoards} 块综合${c.net>=0?'净省':'多花'} <b>${fmtY(c.net)}</b>`:''}。</p><p>${refs.map(esc).join('、')}</p>${costWarning}${oosWarning}<p>程序会重新核对工程和选择单，再在独立副本同步原理图与 PCB，保存重开并检查。</p>${[...chosen].some(chip)?'<div class="warning">含芯片联动改版，须另行验证上电、纹波与稳定性。</div>':''}<p id="outcome" role="status"></p>`,'确认执行',async()=>{
+  const feeLine=revMode==='jlc_smt'?`预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b>`:'手焊散料（免换料费）';
+  modal('确认在新副本上执行',`<p>${esc(data.name)}　·　${esc(data.project.slice(0,12))}</p><p>本次选择 <b>${refs.length} 件</b>，${feeLine}${priceQueried&&c.priced?`，${revBoards} 块综合${c.net>=0?'净省':'多花'} <b>${fmtY(c.net)}</b>`:''}。</p><p>${refs.map(esc).join('、')}</p>${costWarning}${oosWarning}<p>程序会重新核对工程和选择单，再在独立副本同步原理图与 PCB，保存重开并检查。</p>${[...chosen].some(chip)?'<div class="warning">含芯片联动改版，须另行验证上电、纹波与稳定性。</div>':''}<p id="outcome" role="status"></p>`,'确认执行',async()=>{
     const ok=$('ok'),msg=$('outcome');ok.disabled=true;execute.disabled=true;back.disabled=true;
     const dialog=$('dialog');dialog.oncancel=e=>e.preventDefault();$('cancel').hidden=true;$('close').hidden=true;
     msg.textContent='正在核对原板、生成副本并重开验证。请保持 EDA 和本地助手运行。';
