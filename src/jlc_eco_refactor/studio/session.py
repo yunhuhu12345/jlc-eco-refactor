@@ -612,6 +612,39 @@ class Job:
             raise SessionError('REVIEW_CHANGED', '审批页面已变化。', 409)
         return content.decode('utf8'), self.approval_token
 
+    def review_prices(self, request):
+        if not self.pending:
+            raise SessionError('PLAN_EXPIRED', '方案已失效或已消费。', 409)
+        if set(request) != {'confirmed'} or request.get('confirmed') is not True:
+            raise SessionError('CONFIRMATION_REQUIRED', '请先确认查询变动料号的立创商城公开单价。')
+        folder, _, approval_digest = self.pending
+        approval = checked_path(folder/'approval.json')
+        raw = approval.read_bytes()
+        if sha256(raw).digest() != approval_digest:
+            self.pending = self.approval_token = None
+            raise SessionError('APPROVAL_CHANGED', '审批单已变化，请重新规划。', 409)
+        plan = json.loads(raw.decode('utf-8'))
+        codes = sorted({
+            str(code).strip().upper()
+            for g in plan.get('approval_groups', [])
+            for a in g.get('actions', [])
+            for code in (a.get('old_supplier_part'), a.get('target_lcsc_id'))
+            if code and re.fullmatch(r'C[1-9][0-9]{0,11}', str(code).strip(), re.I)
+        })
+        if not codes:
+            return dict(items=[], limited=False)
+        from .catalog import CatalogLimited
+        items, limited = [], False
+        for code in codes:
+            try:
+                res = self.catalog.fetch([code])
+                items.extend(res.get('items', []))
+            except CatalogLimited:
+                limited = True
+                items.append(dict(code=code, issue='商城限流，请稍后重试'))
+                break
+        return dict(items=items, limited=limited)
+
     def _authorize(self, payload, data):
         token = payload.get('approval_token')
         if not isinstance(token, str) or not token.isascii() or not secrets.compare_digest(token, self.approval_token):

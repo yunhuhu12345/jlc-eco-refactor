@@ -270,3 +270,51 @@ class Chat(unittest.TestCase):
         self.assertIn(('U9','PINOUT_INCOMPATIBLE'),[(r['designator'],r['code']) for r in plan['risks']])
         self.assertEqual(self.post('agent/chat',req)['status'],'needs_cloud_confirmation')
         factory.return_value.plan_ask.assert_called_once()
+
+    def test_joint_basic_flag_and_review_prices_route(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from jlc_eco_refactor.studio.catalog import CatalogLimited
+        # Unbound single-board mode rejects review/prices with 403
+        self.post('review/prices', {'confirmed': True}, 403)
+        self.post('upgrade', {})
+        job = self.server.job
+        # Reject non-boolean include_basic
+        self.post('agent/chat', dict(question='评估 U1 平替', swap='U1:C89358', include_basic='yes', rails={'VIN_12V':12.6}), 400)
+        # include_basic=True prepends board-wide basic costdown scope to single-chip request
+        captured = {}
+        def fake_plan(rails, swap='', **kw):
+            captured['question'] = kw.get('question')
+            return dict(groups=0, risks=[], approval_groups=[], pending_reviews=[], review_summary={},
+                        selection=None, board_bom=[], sku_bundles=[])
+        job.plan = fake_plan
+        job.agent = Mock(plan_summary={})
+        self.post('agent/chat', dict(question='评估 U1 芯片国产平替', swap='U1:C89358', include_basic=True, rails={'VIN_12V':12.6}))
+        task = self.finish_task()
+        self.assertEqual(task['status'], 'blocked')
+        self.assertIn('全板基础库降本', captured['question'])
+        self.assertIn('U1 平替为 C89358', captured['question'])
+        # review/prices requires pending approval and explicit confirmation
+        self.post('review/prices', {'confirmed': True}, 409)
+        raw = (fixtures.ROOT/'benchmarks'/'v0.13_release'/'approval.json').read_bytes()
+        with TemporaryDirectory(dir=self.root) as folder:
+            approval = Path(folder)/'approval.json'
+            approval.write_bytes(raw)
+            job.pending = (Path(folder), 'seal', sha256(raw).digest())
+            self.post('review/prices', {'confirmed': False}, 400)
+            self.post('review/prices', {'confirmed': True, 'extra': 1}, 400)
+            seen = []
+            def fake_fetch(codes):
+                seen.extend(codes)
+                if len(seen) == 2:
+                    raise CatalogLimited('rate limit')
+                return {'items': [dict(code=codes[0], reference=0.42, count=100)]}
+            job.catalog = Mock(fetch=fake_fetch)
+            res = self.post('review/prices', {'confirmed': True})
+            self.assertTrue(res['limited'])
+            self.assertEqual(len(res['items']), 2)
+            self.assertEqual(res['items'][0]['reference'], 0.42)
+            # Tampering with approval.json invalidates review/prices with 409
+            approval.write_bytes(raw + b' ')
+            self.post('review/prices', {'confirmed': True}, 409)

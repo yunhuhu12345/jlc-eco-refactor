@@ -5,6 +5,12 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 2026-12-16 · 联合降本默认入口与审批页防倒亏单价核对（接 938a301）
+
+- Agent 快捷按钮升级为「全板联合降本（含 U1 平替）」，芯片平替卡片默认勾选「同时把全板扩展阻容转为基础库」（可随时取消），由后端校验 `include_basic` 布尔标志并自然拼接全板基础库降本范围，免除手工输入复合指令。
+- 新增 `POST /review/prices` 只读查价路由（须 `confirmed=true`、校验冻结 `approval.json` 摘要、严格仅查询当前冻结动作的新旧立创 C 编号，演示模式返回 `403 DEMO_READ_ONLY`，限流时安全返回 `limited=true`）。
+- 墨绿审批页（`scripts/cunjin_review.js`）增加「元件单价与综合成本」条：支持实时调整板数与手焊/SMT 模式、按需查询变动料号公开单价与库存，逐组展示单价变化及商城无货警告；当元件变贵超过省下的换料费时，在总账、分组卡与执行确认弹窗同步亮红提示综合倒亏，不修改离线 `workbench.html` 与 `selection.json` 指纹计算。
+
 ## 2026-12-15 · 软件发布候选封冻（基线 44f38c8）
 
 - 在完整仓库根目录双击 `CunJin-Demo.cmd`，或运行 `python -B scripts/cunjin.py --demo`。仅需 Python 3.10+，直接读取随包 Case 9 Rev.B 的原理图和 PCB，不连接 EDA，不创建输出副本。普通入口仍为 `scripts/CunJin.cmd`。已在临时中文路径用替身脚本检查参数转发、Python 回退和未安装提示。浏览器返回失败或抛异常时保留可复制的本机地址。

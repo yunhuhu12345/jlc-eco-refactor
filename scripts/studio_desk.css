@@ -89,6 +89,8 @@ body.paired{background:#eef3f2;color:#102f35;margin:0;font:14px/1.55 'Segoe UI',
 #desk .chipRefs button:hover{border-color:#08695e}
 #desk .chipPicker label:not([hidden]){display:block;margin:10px 0 0;color:#476565;font-size:13px}
 #desk .chipPicker :is(input,select){display:block;width:100%;margin-top:4px}
+#desk .chipPicker label.check{display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--ink)}
+#desk .chipPicker input[type=checkbox]{width:auto;margin:0;accent-color:var(--teal)}
 #desk .chipPicker [role=alert]{color:#a03923}
 #desk.demo .bubble.intro{padding:16px 20px;line-height:1.5;margin-bottom:10px}
 #desk.demo .facts{margin:10px 0;padding:8px 0}

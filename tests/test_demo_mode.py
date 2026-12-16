@@ -78,7 +78,7 @@ class DemoTests(unittest.TestCase):
         self.get('models', 403, **{'X-Cunjin': '0'})
         with self.server.lock:
             self.post('trial', status=409)
-        for route in ['plan', 'apply', 'upgrade', 'catalog', 'quote', 'agent/cancel']:
+        for route in ['plan', 'apply', 'upgrade', 'catalog', 'quote', 'agent/cancel', 'review/prices']:
             result = self.post(route, status=403)
             self.assertEqual(result['code'], 'DEMO_READ_ONLY')
             self.assertIn('scripts/CunJin.cmd', result['error'])

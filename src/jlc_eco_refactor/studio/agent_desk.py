@@ -92,7 +92,7 @@ def brief(job):
             continue
         rails.append(dict(net=net, nominal_hint_v=hint, suggested_v=round(hint*1.05, 6) if hint else None))
     chip = next((c['ref'] for c in chips if c['options']), chips[0]['ref'] if chips else None)
-    tasks = ['全板稳妥降本', f'评估 {chip} 芯片国产平替' if chip else '查看全板保护区', '演练防幻觉物理护栏']
+    tasks = ['全板稳妥降本', f'全板联合降本（含 {chip} 平替）' if chip else '查看全板保护区', '演练防幻觉物理护栏']
     if isinstance(job, DemoJob):
         tasks = ['@C13 为什么不能改？', '演练物理反证', '查看采购清单']
     return dict(layers=job.layers, components=len(parts), protected=protected, candidates=candidates,
@@ -271,8 +271,13 @@ class Desk:
                 proposals = {c['ref'] for c in available}
             else:
                 return dict(status='needs_chip', regulators=available)
+        include_basic = req.get('include_basic', False)
+        if type(include_basic) is not bool:
+            raise SessionError('MODE', '全板联合降本选项无效。')
         if swap:
             chip, sku = swap.split(':')
+            if include_basic and not re.search('全板|整板', q):
+                q = '全板基础库降本，' + q
             q += f'。{chip} 平替为 {sku}。'
             linked = next(c['linked'] for c in info['regulators'] if c['ref']==chip)
             if linked and req.get('linked') == linked:

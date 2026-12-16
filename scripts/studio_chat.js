@@ -102,6 +102,7 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
       <label>板上芯片<select data-source>${chips.map(c=>`<option>${esc(c.ref+' · '+c.label+' · '+c.model)}</option>`).join('')}</select></label>
       <label>官方库候选<select data-target></select></label>
       <label>或输入任意嘉立创 C 编号实时核验<input data-custom maxlength="13" placeholder="自填料号优先" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" data-basic checked> 同时把全板扩展阻容转为基础库（合并省更多换料费）</label>
       <p data-note></p><small data-validation role="alert"></small>
       <div class="bubbleActions"><button class="cta" data-verify>继续核验</button></div>`,'chipPicker');
     const source=card.querySelector('[data-source]'),target=card.querySelector('[data-target]'),custom=card.querySelector('[data-custom]');
@@ -121,7 +122,8 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
     card.querySelector('[data-verify]').onclick=()=>{
       try{
         const choice=cjChat.chipTarget(currentChip(),target.value,custom.value);
-        retire();dispatch({...req,...choice});
+        const include_basic=card.querySelector('[data-basic]').checked;
+        retire();dispatch({...req,...choice,include_basic});
       }catch(e){warning.textContent=e.message}
     };
   }

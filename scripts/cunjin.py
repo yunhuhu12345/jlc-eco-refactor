@@ -183,7 +183,7 @@ class LocalPanel(BaseHTTPRequestHandler):
         configuring = route in ('agent/models','agent/models/delete')
         native = route=='catalog' and origin=='https://client'
         if (any(len(self.headers.get_all(k, [])) != 1 for k in ('Host', 'Origin', 'Content-Type', 'X-Cunjin'))
-                or (not configuring and route not in ('agent/chat','agent/cancel','agent/brief','snapshot','diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog')) or (not native and origin!='http://'+self.server.address)
+                or (not configuring and route not in ('agent/chat','agent/cancel','agent/brief','snapshot','diagnose','counterexample','upgrade','trial','plan','apply','quote','catalog','review/prices')) or (not native and origin!='http://'+self.server.address)
                 or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-Cunjin')!='1'):
             return self.reply({},status=403)
         file_only = isinstance(self.server.job, FileInventory)
@@ -231,6 +231,8 @@ class LocalPanel(BaseHTTPRequestHandler):
                 if set(request) - {'limits','swap','use_ai','locked_targets','by'}:
                     raise ValueError('请核对规划选项。')
                 result=job.plan(request.pop('limits',''),request.pop('swap',''),**request)
+            elif route=='review/prices':
+                result=job.review_prices(request)
             else:
                 result=job.apply(request)
         except SessionError as exc:
