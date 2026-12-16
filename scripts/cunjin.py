@@ -131,6 +131,19 @@ class LocalPanel(BaseHTTPRequestHandler):
                 except (OSError, ValueError):
                     return self.reply({}, status=409)
                 return self.reply(paired_page(text,self.server.review.replace('@@TOKEN@@',token)),'text/html')
+        if route=='review' and not pending:
+            page = (
+                '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>寸金 · 暂无待审批方案</title>'
+                '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#eef3f2;color:#102f35;'
+                'font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}.box{background:#fff;border:1px solid #d2dfdc;'
+                'border-radius:14px;padding:28px 32px;max-width:460px;box-shadow:0 8px 28px #10353210}'
+                'h1{margin:0 0 8px;font-size:20px}p{margin:0 0 18px;color:#526b68}'
+                'a{display:inline-block;background:#08695e;color:#fff;text-decoration:none;padding:9px 18px;border-radius:8px;font-weight:600}</style></head>'
+                '<body><div class="box"><h1>暂无待审批方案</h1>'
+                '<p>当前工程还没有冻结可审批的改版方案，或方案已失效。请先返回工作台生成方案后再进入审批页。</p>'
+                '<a href="./">← 返回寸金工作台</a></div></body></html>'
+            )
+            return self.reply(page, 'text/html', status=404)
         result = job.result
         if route=='verified' and result and result.get('verified'):
             return self.reply((Path(result['folder'])/'verified.html').read_bytes(),'text/html')
@@ -275,7 +288,7 @@ def bind(server, job):
         return
     script=(HERE/'cunjin_scan.js').read_text(encoding='utf8')
     board = dict(job.scan,**vars(job).get('geometry',{}),passives=vars(job).get('passives', []))
-    info=json.dumps(dict(demo=server.demo,marketReady=server.market_ready,archive=bool(vars(job).get('decision_file')),name=Path(job.manifest).stem,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
+    info=json.dumps(dict(demo=server.demo,marketReady=server.market_ready,edaReady=bool(vars(job).get('eda_ready',True)),archive=bool(vars(job).get('decision_file')),name=Path(job.manifest).stem,sources=list(vars(job).get('sources',{})),board=board,digest=job.digest,project=str(job.manifest)),ensure_ascii=False).replace('<',r'\u003c')
     server.home=paired_page(scan_html(),common+script.replace('@@SESSION@@',info))
     server.review=common+(HERE/'cunjin_review.js').read_text(encoding='utf8')
     server.job=job
@@ -306,10 +319,17 @@ def main():
             sessions=[s for s in sessions if Path(s['path']).resolve() in (target,target.parent)]
         if args.project and not sessions:
             job=Job.saved(args.project,args.out,bridge=bridge,decision_file=args.decision_file)
+            try:
+                bridge.doctor()
+                bridge.ensure_half_offline_mode()
+                job.eda_ready = True
+            except agent_desk.LcedaCliError:
+                job.eda_ready = False
         elif len(sessions)!=1:
             parser.error('请先在 EDA 打开已保存的 PCB，多个窗口时请将目标 .eprj3 文件拖到启动脚本上。')
         else:
             job=Job(bridge,sessions[0],args.out,decision_file=args.decision_file)
+            job.eda_ready = True
     options = {}
     if not args.demo:
         local = os.environ.get('LOCALAPPDATA')

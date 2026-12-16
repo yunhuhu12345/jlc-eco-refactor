@@ -68,6 +68,19 @@ class DemoTests(unittest.TestCase):
             answer = self.post('agent/chat', dict(question=f'@{ref} 为什么不能改？'))
             self.assertIn(ref, answer['explanation_zh'])
             self.assertEqual((answer['status'], answer['model_calls']), ('answer', 0))
+        cost = self.post('agent/chat', dict(question='这块板最贵的是什么？怎么省钱？'))
+        self.assertEqual((cost['status'], cost['model_calls']), ('answer', 0))
+        self.assertIn('扩展库阻容', cost['explanation_zh'])
+        prot = self.post('agent/chat', dict(question='查看全板保护区'))
+        self.assertEqual((prot['status'], prot['cards']), ('answer', []))
+        proof = self.post('agent/chat', dict(question='演练物理反证'))
+        self.assertTrue(proof['cards'])
+        conn2 = HTTPConnection(self.server.address, timeout=5)
+        self.addCleanup(conn2.close)
+        conn2.request('GET', self.server.base + 'review')
+        r404 = conn2.getresponse()
+        self.assertEqual(r404.status, 404)
+        self.assertIn('暂无待审批方案', r404.read().decode())
         for mode in ['hand_solder', 'jlc_smt']:
             result = self.post('trial', dict(mode=mode, boards=3))
             self.assertEqual(result['mode'], mode)
@@ -82,7 +95,7 @@ class DemoTests(unittest.TestCase):
             result = self.post(route, status=403)
             self.assertEqual(result['code'], 'DEMO_READ_ONLY')
             self.assertIn('scripts/CunJin.cmd', result['error'])
-        for q in ['全板降本', '请写板', '评估 U2 平替']:
+        for q in ['全板降本', '请写板', '评估 U2 平替', '帮我把阻容都换成基础库']:
             self.post('agent/chat', dict(question=q, confirmed_rails=True), 403)
         for action in [self.server.job.plan, self.server.job.apply, self.server.job.duplicate]:
             with self.assertRaises(session.SessionError):

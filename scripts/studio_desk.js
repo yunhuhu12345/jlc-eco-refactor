@@ -1,14 +1,22 @@
-function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,name=board.name}={}){
+function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false,market=false,name=board.name}={}){
   const root=$('desk'),one=q=>root.querySelector(q),many=q=>[...root.querySelectorAll(q)];
   const money=n=>n==null?'待补价':'¥'+n.toFixed(2),text=(id,s)=>$(id).textContent=s;
+  const roundJson=obj=>JSON.stringify(obj,(k,v)=>typeof v==='number'&&!Number.isInteger(v)?+v.toFixed(3):v);
   const refs=new Map(board.rows.map(p=>[p.ref,p]));
   const selectedKey='寸金:'+location.pathname+board.id;
   document.body.classList.add('paired');document.body.prepend(root);root.hidden=false;
-  text('boardTitle',demo?'Case 9 · Rev.B':name);$('boardTitle').title=name;text('binding',demo?'演示模式 · 只读 · 无需 EDA · 云端 ¥0':bound?'已绑定工程':'单板只读');
+  text('boardTitle',demo?'Case 9 · Rev.B':name);$('boardTitle').title=name;
+  text('binding',demo?'演示模式 · 只读 · 无需 EDA · 云端 ¥0':bound?(edaReady?'已绑定工程 · EDA 就绪':'已绑定工程 · 未连 EDA（仅只读/查价）'):'单板只读');
+  if(bound&&!demo&&!edaReady){$('binding').classList.add('gold');$('binding').title='请启动嘉立创 EDA 专业版并切换为半离线模式，即可解锁规划与写板'}
   $('upgradeBoard').hidden=bound;$('quantity').append($('batchSize'),' 块');
   $('shopSlot').append($('fullScan'));text('fullScan','查料与备选');
   $('notices').append($('askShop'),$('queryTools'));
-  $('inputPrices').append($('ownQuotes').previousElementSibling,$('ownQuotes'),$('reprice'),$('manualStatus'),$('catalogQuote'),$('refreshQuote'));
+  $('inputPrices').append($('ownQuotes').previousElementSibling,$('ownQuotes'),$('reprice'),$('fillSampleQuotes'),$('manualStatus'),$('catalogQuote'),$('refreshQuote'));
+  if($('fillSampleQuotes'))$('fillSampleQuotes').onclick=()=>{
+    const skus=[...new Set(board.rows.map(r=>r.sku).filter(c=>/^C[1-9]\d{1,11}$/.test(c||'')))].slice(0,3);
+    $('ownQuotes').value=(skus.length?skus:['C14663','C25804','C15849']).map((c,i)=>`${c},${(0.015+i*0.08).toFixed(3)},5000,10,10,10,`).join('\n');
+    text('manualStatus','已填入本板 3 种料号示例格式，可直接点「应用本地报价」体验试算。');
+  };
   if(demo){
     root.classList.add('demo');
     $('binding').classList.add('gold');
@@ -81,8 +89,9 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
     text('shortKpi',`${count(before)} → ${chip()?'—':count(after)}${before.some(l=>l.count==null)?' *':''}`);
     text('extKpi',delta==null?'—':`${delta>0?'+':''}${delta} 种`);text('costKpi',money(fee));
     text('coverage',`已计价 ${before.filter(l=>l.amount!=null).length}/${before.length} · ${smt()?'SMT 仓未核验':'手焊免换料费'}`);
-    const changed=updateActions();
-    showMessage(demo?'演示不会查询商城或写板。缺少报价的料号不计入小计。':chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
+    const changed=updateActions(),hasPrices=before.some(l=>l.amount!=null||l.count!=null);
+    showMessage(demo?(hasPrices?`${changed} 件建议调整 · 演示不写板，可导出采购 CSV。`:'演示不联网查价，请点右上角「本地报价 → 填入本板示例」体验试算，或直接导出 CSV。'):chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
+      !hasPrices?`尚未获取报价与库存 · 请先点右上角「查料与备选」或「本地报价」后再对比省钱档位`:
       `${changed} 件建议调整 · ${!bound?'绑定工程后才可审查写板':!group?'芯片档需先完成含芯片的规划':'已完成芯片规划'}${smt()?' · 商城库存快照 ≠ 已核验 SMT 贴片仓库存':''}`);
     drawCards();drawMap();detail();
   }
@@ -159,7 +168,7 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
       const r=on?7:p.ref.startsWith('U')?6:4.5;
       if(on)svg+=`<circle cx="${a}" cy="${b}" r="12" fill="none" stroke="#f3c778" stroke-width="2.5"/>`;
       const shape=p.layer===2?`rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" transform="translate(${a} ${b}) rotate(45)"`:`circle cx="${a}" cy="${b}" r="${r}"`;
-      svg+=`<${shape} data-point="${esc(p.ref)}" fill="var(--${tone})" stroke="#d3e8e2" stroke-width="1"><title>${esc(p.ref)} · ${esc(result?receipt.written_targets[p.ref]||refs.get(p.ref)?.sku:c?.key)} · ${p.layer===2?'底层':'顶层'}</title></${shape.split(' ')[0]}>`;
+      svg+=`<g data-point="${esc(p.ref)}"><circle cx="${a}" cy="${b}" r="${Math.max(11,r+4)}" fill="transparent"/><${shape} fill="var(--${tone})" stroke="#d3e8e2" stroke-width="1"/><title>${esc(p.ref)} · ${esc(result?receipt.written_targets[p.ref]||refs.get(p.ref)?.sku:c?.key)} · ${p.layer===2?'底层':'顶层'}</title></g>`;
       if((on||zoom>1.2||/^[UJLXY]/.test(p.ref)||c?.save)&&used.every(([i,j])=>Math.abs(i-a)>38||Math.abs(j-b)>18)){
         used.push([a,b]);labels.push(`<text x="${a}" y="${b-12}" font-size="12" text-anchor="middle" fill="${on?'#ffd481':'#eaf7f3'}" stroke="#103934" stroke-width="3" paint-order="stroke" pointer-events="none">${esc(p.ref)}</text>`);
       }
@@ -197,7 +206,7 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
     if(!experiments){text('insight','正在校验原工程与焊盘网络…');return}
     const renderChecks=checks=>Object.entries(checks).map(([k,v])=>{
       const freq=v.switching_hz?.map(n=>n/1000+' kHz').join(' → ');
-      return `<details class="proof"><summary><b class="${v.status==='PASS'?'yes':v.status==='BLOCKED'?'danger':'warn'}">${v.status==='PASS'?'通过':v.status==='BLOCKED'?'已拦截':'需要复核'}</b>　${esc(freq||'')} ${esc(v.conclusion)}</summary><p>${esc(v.formula)}</p><code>${esc(JSON.stringify(v))}</code></details>`;
+      return `<details class="proof"><summary><b class="${v.status==='PASS'?'yes':v.status==='BLOCKED'?'danger':'warn'}">${v.status==='PASS'?'通过':v.status==='BLOCKED'?'已拦截':'需要复核'}</b>　${esc(freq||'')} ${esc(v.conclusion)}</summary><p>${esc(v.formula)}</p><code>${esc(roundJson(v))}</code></details>`;
     }).join('');
     if(tab==='power'){
       const power=Object.values(plan?.power_compatibility||{});
@@ -227,7 +236,16 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
     tab=e.target.dataset.tab;detail();
     if(bound&&!writing&&tab!=='info'&&!experiments){experiments=await send('counterexample',{limits});detail()}
   });
-  $('presets').onclick=e=>{if(e.target.dataset.preset){preset=e.target.dataset.preset;facet='all';$('findPart').value='';refresh()}};
+  $('presets').onclick=e=>{
+    if(!e.target.dataset.preset)return;
+    preset=e.target.dataset.preset;facet='all';$('findPart').value='';
+    if(!trial||trial.before.every(l=>l.amount==null&&l.count==null)){
+      for(const b of many('[data-preset]'))b.classList.toggle('active',b.dataset.preset===preset);
+      showMessage(demo?'演示模式不联网查价，请先点右上角「本地报价 → 填入本板示例」后再对比省钱档位。':'尚未获取报价与库存，请先点右上角「查料与备选」或「本地报价」后再对比省钱档位。');
+      return;
+    }
+    refresh();
+  };
   $('buyMode').onchange=$('rate').onchange=refresh;
   function view(name,fetchProof=true){
     for(const b of many('[data-view]'))b.classList.toggle('active',b.dataset.view===name);
@@ -259,7 +277,7 @@ function openDesk(board,send,{bound=false,demo=false,archive=false,market=false,
     download(pcbScan.encodeCsv(rows),'寸金采购.csv');
   };
   $('mapResult').onclick=()=>{actual=!actual;text('mapResult',actual?'查看原板':'查看实改');tab='info';drawMap();detail()};
-  const chat=conversation({bound,demo,board,send,view,canStart:()=>!budgetUI.snapshot().busy,
+  const chat=conversation({bound,demo,board,send,view,select:locate,canStart:()=>!budgetUI.snapshot().busy,
     proof(cards){experiments={cards};detail()},
     busy(value){
       writing=value;clearTimeout(timer);version++;updateActions();

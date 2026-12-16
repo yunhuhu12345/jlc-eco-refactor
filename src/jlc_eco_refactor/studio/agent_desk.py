@@ -20,11 +20,11 @@ LOCAL = '本地规则与护栏引擎（免费）'
 def failure(exc):
     raw = str(exc)[:700]
     if '当前会话未加载任何工程' in raw or re.search('超时|timed? ?out', raw, re.I):
-        message = '工程加载或连接超时。请等编辑器和元件库加载完成，再重试。'
+        message = '工程加载或连接超时。请等嘉立创 EDA 编辑器和元件库加载完成，再重试。'
     elif 'ONLINE' in raw or '全在线' in raw:
-        message = '请在嘉立创 EDA 专业版设置里切换到半离线模式，再重新打开工程。'
-    elif isinstance(exc, LcedaCliError) or re.search('未启动|ECONNREFUSED|客户端|找不到.*EDA', raw, re.I):
-        message = '请启动嘉立创 EDA 专业版，等待客户端就绪后重试。'
+        message = '当前嘉立创 EDA 处于「全在线模式」，无法读写本地工程。请在客户端「设置 → 系统设置 → 文件存储」切换为「半离线模式」后重试。'
+    elif isinstance(exc, LcedaCliError) or re.search('未启动|connected=false|ECONNREFUSED|客户端|找不到.*EDA', raw, re.I):
+        message = '未连接到嘉立创 EDA 专业版。请先启动嘉立创 EDA 专业版并确认为「半离线模式」，然后直接重试。'
     else:
         message = '操作未完成，请核对工程、位号和供电条件后重试。'
     return dict(error=message, detail=raw, code='INVALID_REQUEST')
@@ -99,7 +99,7 @@ def brief(job):
                 regulators=chips, rails=rails, tasks=tasks)
 
 
-def answer(job, ref, rails):
+def answer(job, ref, rails, *, scope='all'):
     data = saved(job, True, rails)
     parts = data['components']
     if ref:
@@ -113,14 +113,43 @@ def answer(job, ref, rails):
         chip = next((c for c in data['regulators'] if c['ref'] == ref), None)
         if chip:
             text += f"\n{chip['model']} 的反馈基准为 {chip['vref_v']} V。平替需联动检查分压与引脚耐压。"
-    else:
-        groups = {}
-        for r, p in parts.items():
-            for role in p['protection']:
-                groups.setdefault(role, []).append(r)
-        text = '\n'.join(f"{k} · {'、'.join(v)}" for k, v in groups.items()) or '未识别到自动保护组，仍须核对额定值。'
-    cards = [c for c in data['cards'] if not ref or ref in c['refs']]
+        cards = [c for c in data['cards'] if ref in c['refs']]
+        return dict(status='answer', explanation_zh=text, cards=cards, model_calls=0)
+    if scope == 'proof':
+        cards = data['cards']
+        text = f"基于本板真实焊盘与网络连接，已完成 {len(cards)} 项只读物理反证实验（零改板、零费用）："
+        return dict(status='answer', explanation_zh=text, cards=cards, model_calls=0)
+    groups = {}
+    for r, p in parts.items():
+        for role in p['protection']:
+            groups.setdefault(role, []).append(r)
+    text = '\n'.join(f"{k}（{len(v)} 件）· {'、'.join(v)}" for k, v in groups.items()) or '未识别到自动保护组，仍须核对额定值。'
+    cards = [] if scope == 'protected' else data['cards']
     return dict(status='answer', explanation_zh=text, cards=cards, model_calls=0)
+
+
+def cost_overview(job, *, demo=False):
+    info = brief(job)
+    by_sku = {}
+    for ref in info['candidates']:
+        sku = job.properties.get(ref, {}).get('Supplier Part') or '未知料号'
+        by_sku.setdefault(sku, []).append(ref)
+    sku_lines = [f"{sku} ×{len(refs)}（{'、'.join(refs[:5])}{' 等' if len(refs) > 5 else ''}）"
+                 for sku, refs in sorted(by_sku.items(), key=lambda kv: (-len(kv[1]), kv[0]))]
+    chips = [f"{c['ref']} {c['label']}（{c['model']}）" for c in info['regulators']]
+    lines = [
+        f"本板共 {info['components']} 件器件，其中 {len(info['candidates'])} 件扩展库阻容（{len(by_sku)} 种料号）可优先评估转基础库：",
+        *([f"· {line}" for line in sku_lines[:6]] or ['· 暂未发现可直转基础库的普通扩展阻容。']),
+    ]
+    if by_sku:
+        lines.append(f"若上述扩展料号经官方库核验全部替换，按嘉立创 SMT ¥20/种 估算，换料费最高可省约 ¥{len(by_sku) * 20}（实际需核对耐压、精度与单价）。")
+    if chips:
+        lines.append(f"大料方面，识别到 {len(chips)} 颗可评估国产平替的芯片：{'、'.join(chips[:5])}{' 等' if len(chips) > 5 else ''}。")
+    if demo:
+        lines.append("注：单价排行（哪颗料最贵）需联网查立创商城。当前为免 EDA 只读演示模式，可切右侧「省钱与采购 → 本地报价」填入示例试算；完整模式请用 scripts/CunJin.cmd 启动后点「查料与备选」。")
+    else:
+        lines.append("如需查看「哪颗料最贵」与实时库存，请切到右侧「省钱与采购」点击「查料与备选」；如需自动生成基础库降本方案，直接点上方「全板稳妥降本」。")
+    return dict(status='answer', explanation_zh='\n'.join(lines), cards=[], model_calls=0)
 
 
 class Stopped(Exception):
@@ -236,14 +265,19 @@ class Desk:
         if ref and ptp.category(job.properties[ref]) == ptp.MCU and re.search('平替|替换|换料', q):
             return dict(status='answer', explanation_zh=f'{ref} 是主控，需要迁移固件、时钟和外设，不支持自动换料。',
                         cards=[], code='MCU_FIRMWARE_COUPLED')
+        if not req.get('swap') and not req.get('locked_targets') and not ref and (
+                re.search('最贵|多少钱|成本|BOM|清单|概览|怎么省|如何省|能省多少|哪些.*省|哪些.*基础库', q)
+                and not re.search('写板|改板|写入|执行方案|生成方案|全板降本|评估.*平替', q)):
+            return cost_overview(job, demo=self.demo)
         if not req.get('swap') and not req.get('locked_targets') and '平替' not in q and (
                 re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗', q)
-                or not re.search('平替|降本|省钱|替换|换料|优化|更换', q)):
+                or not re.search('平替|降本|省钱|替换|换料|优化|更换|换成', q)):
             if not ref:
                 match = re.search(r'\b([A-Z]+\d+[A-Z]?)\b', q, re.I | re.ASCII)
                 if match:
                     ref = match[1].upper()
-            return answer(job, ref, rails)
+            scope = 'proof' if re.search('反证|护栏演练|防幻觉', q) else ('protected' if '保护区' in q else 'all')
+            return answer(job, ref, rails, scope=scope)
         if self.demo:
             DemoJob.reject()
         info = brief(job)
@@ -290,6 +324,12 @@ class Desk:
             raise SessionError('MODEL', '此模型尚不可用，请切换免费本地引擎。')
         if req.get('locked_targets') is not None and (swap or config):
             raise SessionError('MODE', '指定料号请使用本地核验。')
+        if type(getattr(job, 'bridge', None)).__name__ == 'LcedaCliBridge':
+            try:
+                job.bridge.doctor()
+                job.bridge.ensure_half_offline_mode()
+            except LcedaCliError as exc:
+                raise SessionError('EDA_NOT_READY', failure(exc)['error'] + '（启动并切换为半离线模式后直接重试即可，右侧只读问答与查价仍可用。）', 409) from exc
         if info['rails'] and not rails and req.get('confirmed_rails') is not True:
             return dict(status='needs_rail_confirmation', rails=info['rails'])
         if rails.keys() - {r['net'] for r in info['rails']}:

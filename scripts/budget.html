@@ -22,7 +22,7 @@
         <div class="hline shopHead"><h2>备料试算</h2><button id="quoteSheet">本地报价</button><span id="shopSlot"></span></div>
         <div id="notices"></div>
         <div class="metrics"><div>原板估算 → 方案估算<strong id="est"></strong></div><div>库存缺口 · 料号<strong id="shortKpi"></strong></div><div>扩展料号净变化<strong id="extKpi"></strong></div><div>换料费差额<strong id="costKpi"></strong></div>
-    <div class="fine"><span id="coverage"></span><button id="rulesBtn">口径说明 ▾</button></div>
+    <div class="fine"><span id="coverage"></span><button id="rulesBtn">口径与换料费设置</button></div>
   </div>
         <div class="decisions panel">
       <div class="hline"><h2>采购决策 <small id="skuTotal"></small></h2><input id="findPart" placeholder="查找位号、料号、型号" aria-label="查找器件"><select id="sortCards" aria-label="排序"><option value="priority">默认优先级</option><option value="amount">成本从高到低</option></select></div>
@@ -115,7 +115,7 @@
  <details><summary style="cursor:pointer">粘贴本地报价或库存（支持从表格复制）</summary>
  <p>每行依次为立创编号、单价、库存数、起订、购买倍数、价格起量、价格上限。用逗号或制表符隔开，空列保留分隔符。手填优先。未填价格范围时，单价适用所有数量。</p>
  <textarea rows="4" id="ownQuotes" placeholder="立创编号,单价,库存数,起订,购买倍数,价格起量,价格上限" style="width:100%;padding:10px;border:1px solid #cad5e5;border-radius:8px"></textarea>
- <button id="reprice">应用本地报价</button> <span id="manualStatus" role="status"></span></details>
+ <button id="reprice">应用本地报价</button> <button id="fillSampleQuotes" type="button">填入本板示例</button> <span id="manualStatus" role="status"></span></details>
  <div class="row" style="margin:10px 0"><input id="findPrice" placeholder="搜索料号、位号或型号"><select id="priceSort" aria-label="明细排序"><option value="cost">金额从高到低</option><option value="bom">原板顺序</option></select><span class="sub" id="priceCount"></span><button id="clearPrices">清除筛选</button></div>
  <div class="row" id="linkCheck" hidden style="margin:10px 0">
   <label>补查商城商品 <select id="linkSku" aria-label="缺链接的料号"></select></label>
