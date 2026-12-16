@@ -176,13 +176,52 @@ const pcbScan = (() => {
     const fallback=outline_reason=>({outline:null,outline_reason});
     if(paths.length!==1)return fallback(paths.length?'MULTIPLE_OUTLINES':'NO_OUTLINE');
     const p=paths[0].value.path;
-    if(!p||p.length<9||p.length%2!==1||p[2]!=='L')return fallback('UNSUPPORTED_PATH');
-    const xy=p.slice(0,2).concat(p.slice(3));
-    if(!xy.every(Number.isFinite))return fallback('UNSUPPORTED_PATH');
+    if(!Array.isArray(p)||!p.length)return fallback('UNSUPPORTED_PATH');
+    const num=v=>typeof v==='number'&&Number.isFinite(v);
+    let pts=null;
+    if(p[0]==='R'&&p.length===7&&p.slice(1).every(num)){
+      const [,x,y,w,h,rot,radius]=p;
+      if(w>0&&h>0&&radius>=0){
+        const r=Math.min(radius,w/2,h/2),loc=[];
+        if(r<=1e-6)loc.push([0,0],[w,0],[w,-h],[0,-h],[0,0]);
+        else{
+          for(const [cx,cy,a0,a1] of [[w-r,-r,90,0],[w-r,-h+r,0,-90],[r,-h+r,-90,-180],[r,-r,180,90]])
+            for(let k=0;k<=6;k++){const a=(a0+(a1-a0)*k/6)*Math.PI/180;loc.push([cx+r*Math.cos(a),cy+r*Math.sin(a)])}
+          loc.push(loc[0]);
+        }
+        const rad=rot*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
+        pts=loc.map(([px,py])=>[x+px*c-py*s,y+px*s+py*c]);
+      }
+    }else if(p.length>=5&&num(p[0])&&num(p[1])){
+      pts=[[p[0],p[1]]];
+      for(let i=2;i<p.length;){
+        const cmd=p[i];
+        if(cmd==='L'){
+          i++;if(i+1>=p.length||!num(p[i])||!num(p[i+1])){pts=null;break}
+          while(i+1<p.length&&num(p[i])&&num(p[i+1])){pts.push([p[i],p[i+1]]);i+=2}
+        }else if(cmd==='ARC'&&i+3<p.length&&num(p[i+1])&&num(p[i+2])&&num(p[i+3])){
+          const deg=p[i+1],x2=p[i+2],y2=p[i+3],[x1,y1]=pts.at(-1),dx=x2-x1,dy=y2-y1,chord=Math.hypot(dx,dy);
+          if(!(Math.abs(deg)>0&&Math.abs(deg)<360)){pts=null;break}
+          if(chord<1e-9)pts.push([x2,y2]);
+          else{
+            const rad=deg*Math.PI/180,t=Math.tan(rad/2);
+            if(Math.abs(t)<1e-9){pts=null;break}
+            const h=(chord/2)/t,cx=(x1+x2)/2-dy/chord*h,cy=(y1+y2)/2+dx/chord*h,r=Math.hypot(x1-cx,y1-cy),a0=Math.atan2(y1-cy,x1-cx);
+            const steps=Math.max(4,Math.min(24,Math.ceil(Math.abs(deg)/15)));
+            for(let k=1;k<steps;k++){const a=a0+rad*k/steps;pts.push([cx+r*Math.cos(a),cy+r*Math.sin(a)])}
+            pts.push([x2,y2]);
+          }
+          i+=4;
+        }else{pts=null;break}
+      }
+    }
+    if(!pts||pts.length<4)return fallback('UNSUPPORTED_PATH');
+    if(Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])>0.1)return fallback('OPEN_OR_DEGENERATE');
+    pts[pts.length-1]=pts[0];
     let area=0;
-    for(let i=2;i<xy.length;i+=2)area+=xy[i-2]*xy[i+1]-xy[i-1]*xy[i];
-    if(!area||xy[0]!==xy.at(-2)||xy[1]!==xy.at(-1))return fallback('OPEN_OR_DEGENERATE');
-    return {outline:xy,outline_reason:null};
+    for(let i=1;i<pts.length;i++)area+=pts[i-1][0]*pts[i][1]-pts[i-1][1]*pts[i][0];
+    if(Math.abs(area)<1e-6)return fallback('OPEN_OR_DEGENERATE');
+    return {outline:pts.flatMap(([x,y])=>[+x.toFixed(4),+y.toFixed(4)]),outline_reason:null};
   }
   function inventory(docs,name) {
     const pcbs = docs.filter(d => d.kind === 'PCB');

@@ -49,8 +49,8 @@ def rail_limits(text):
     return result
 
 
-def check_board(root, live):
-    pages = list((root / 'pcb').rglob('*.epcb2'))
+def check_board(root, live, page=None):
+    pages = [page] if page is not None else list((root / 'pcb').rglob('*.epcb2'))
     if len(pages) != 1 or not list((root / 'sch').rglob('*.esch2')):
         raise ValueError('当前联动模式需要一个 PCB 文档及其原理图。多板工程可使用独立盘点。')
     positions = Board.capture(pages, []).placement
@@ -181,7 +181,8 @@ def project_index(root, manifest, pcb):
     profile = json.loads(manifest.read_text(encoding='utf-8-sig')).get('profile', {})
     boards = profile.get('pcbs', {})
     board = boards.get(pcb, {}).get('board')
-    if set(boards) != {pcb} or boards[pcb].get('uuid') != pcb or not board:
+    same_board = [k for k, v in boards.items() if isinstance(v, dict) and v.get('board') == board]
+    if pcb not in boards or boards[pcb].get('uuid') != pcb or not board or same_board != [pcb]:
         raise SessionError('BOARD_MISMATCH', '工程索引与 PCB 页 UUID 不符。')
     schemas = {key for key, sch in profile.get('schematics', {}).items()
                if sch.get('board') == board and sch.get('uuid') == key}
@@ -191,8 +192,9 @@ def project_index(root, manifest, pcb):
     for path in (root/'sch').rglob('*.esch2'):
         docs = parse_v3_log_stream(path.read_text(encoding='utf-8-sig'))
         pages.extend(doc for doc in docs if doc.doc_type == 'SCH_PAGE')
-    if (not sheets or len(pages) != len(sheets) or {p.doc_uuid for p in pages} != sheets
-            or not any(k == 'COMPONENT' for p in pages for k, _ in p.records)):
+    matched = [p for p in pages if p.doc_uuid in sheets]
+    if (not sheets or len(matched) != len(sheets) or {p.doc_uuid for p in matched} != sheets
+            or not any(k == 'COMPONENT' for p in matched for k, _ in p.records)):
         raise SessionError('SCHEMATIC_MISMATCH', '缺少有效原理图或原理图与工程不匹配。')
     return profile.get('uuid') or manifest.stem
 
@@ -301,6 +303,54 @@ def outline_layers(pcb):
             if k == 'LAYER' and v.get('layerType') == 'OUTLINE' and v.get('layerId') is not None} or {11}
 
 
+def _arc_points(x1, y1, x2, y2, deg):
+    if not (math.isfinite(deg) and 0 < abs(deg) < 360):
+        return None
+    dx, dy = x2 - x1, y2 - y1
+    chord = math.hypot(dx, dy)
+    if chord < 1e-9:
+        return [(x2, y2)]
+    rad = math.radians(deg)
+    tan_half = math.tan(rad / 2)
+    if abs(tan_half) < 1e-9:
+        return None
+    d = chord / 2
+    h = d / tan_half
+    mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+    cx, cy = mx - dy / chord * h, my + dx / chord * h
+    r = math.hypot(x1 - cx, y1 - cy)
+    a0 = math.atan2(y1 - cy, x1 - cx)
+    steps = max(4, min(24, math.ceil(abs(deg) / 15)))
+    pts = [(cx + r * math.cos(a0 + rad * k / steps), cy + r * math.sin(a0 + rad * k / steps))
+           for k in range(1, steps)]
+    pts.append((x2, y2))
+    return pts
+
+
+def _rect_points(x, y, w, h, rot_deg, radius):
+    if w <= 0 or h <= 0 or radius < 0:
+        return None
+    r = min(radius, w / 2, h / 2)
+    pts = []
+    if r <= 1e-6:
+        pts = [(0.0, 0.0), (w, 0.0), (w, -h), (0.0, -h), (0.0, 0.0)]
+    else:
+        corners = [
+            (w - r, -r, 90, 0),
+            (w - r, -h + r, 0, -90),
+            (r, -h + r, -90, -180),
+            (r, -r, 180, 90),
+        ]
+        for cx, cy, start, end in corners:
+            for k in range(7):
+                ang = math.radians(start + (end - start) * k / 6)
+                pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        pts.append(pts[0])
+    rad = math.radians(rot_deg)
+    c, s = math.cos(rad), math.sin(rad)
+    return [(x + px * c - py * s, y + px * s + py * c) for px, py in pts]
+
+
 def geometry(pcb):
     layers = outline_layers(pcb)
     paths = [v.get('path') for (k, _), (_, v) in pcb.records.items()
@@ -308,14 +358,43 @@ def geometry(pcb):
     if len(paths) != 1:
         return dict(outline=None, outline_reason='MULTIPLE_OUTLINES' if paths else 'NO_OUTLINE')
     path = paths[0]
-    if not isinstance(path, list) or len(path) < 9 or path[2] != 'L' or len(path) % 2 != 1:
+    if not isinstance(path, list) or not path:
         return dict(outline=None, outline_reason='UNSUPPORTED_PATH')
-    xy = path[:2] + path[3:]
-    if not all(type(v) in (int, float) and math.isfinite(v) for v in xy):
+    num = lambda v: type(v) in (int, float) and math.isfinite(v)
+    points = None
+    if path[0] == 'R' and len(path) == 7 and all(num(v) for v in path[1:]):
+        points = _rect_points(*path[1:])
+    elif len(path) >= 5 and num(path[0]) and num(path[1]):
+        points = [(float(path[0]), float(path[1]))]
+        i = 2
+        while i < len(path):
+            cmd = path[i]
+            if cmd == 'L':
+                i += 1
+                if i + 1 >= len(path) or not (num(path[i]) and num(path[i + 1])):
+                    points = None
+                    break
+                while i + 1 < len(path) and num(path[i]) and num(path[i + 1]):
+                    points.append((float(path[i]), float(path[i + 1])))
+                    i += 2
+            elif cmd == 'ARC' and i + 3 < len(path) and all(num(v) for v in path[i + 1:i + 4]):
+                seg = _arc_points(points[-1][0], points[-1][1], float(path[i + 2]), float(path[i + 3]), float(path[i + 1]))
+                if not seg:
+                    points = None
+                    break
+                points.extend(seg)
+                i += 4
+            else:
+                points = None
+                break
+    if not points or len(points) < 4:
         return dict(outline=None, outline_reason='UNSUPPORTED_PATH')
-    points = list(zip(xy[::2], xy[1::2]))
-    if points[0] != points[-1] or not sum(x*b-y*a for (x,y),(a,b) in zip(points, points[1:])):
+    if math.hypot(points[0][0] - points[-1][0], points[0][1] - points[-1][1]) > 0.1:
         return dict(outline=None, outline_reason='OPEN_OR_DEGENERATE')
+    points[-1] = points[0]
+    if abs(sum(x * b - y * a for (x, y), (a, b) in zip(points, points[1:]))) < 1e-6:
+        return dict(outline=None, outline_reason='OPEN_OR_DEGENERATE')
+    xy = [round(v, 4) for pt in points for v in pt]
     return dict(outline=xy, outline_reason=None)
 
 
@@ -446,7 +525,7 @@ class FileInventory:
         if not self.owner or owner_of(self.manifest) != self.owner:
             raise SessionError('PROJECT_NOT_FOUND', '未找到板页所属的唯一 .eprj3 工程。')
         job = Job.saved(self.owner, self.output or self.owner.parent/'.jlc_backups'/'cunjin',
-                        bridge=bridge, decision_file=self.decision_file)
+                        bridge=bridge, decision_file=self.decision_file, page=self.manifest)
         if job.board_sha256 != self.board_sha256 or job.page != self.manifest:
             raise SessionError('BOARD_MISMATCH', '工程与当前板页不匹配。')
         if job.digest != self.owner_digest:
@@ -464,7 +543,7 @@ class Job:
     def saved(cls, project, output, **options):
         return cls(options.pop('bridge', None), {'path': project}, output, **options)
 
-    def __init__(self, bridge, session, output, *, decision_file=None, router=None):
+    def __init__(self, bridge, session, output, *, decision_file=None, router=None, page=None):
         self.session = self.editor = session.get('sessionId')
         self.root, self.manifest = resolve_eprj3_dir(checked_path(session['path']))
         self.output = None if self.demo else checked_path(output).resolve()
@@ -474,9 +553,27 @@ class Job:
             raise SessionError('AMBIGUOUS_PROJECT', '请选择只含一个工程的目录。')
         self.digest = source_digest(self.root)
         pages = list((self.root/'pcb').rglob('*.epcb2'))
-        if len(pages) != 1:
-            raise SessionError('BOARD_MISMATCH', '当前工程须有唯一 PCB。')
-        self.page, = pages
+        if page is not None:
+            target = checked_path(page).resolve(strict=True)
+            if not target.is_relative_to((self.root/'pcb').resolve()) or target not in [p.resolve() for p in pages]:
+                raise SessionError('BOARD_MISMATCH', '所选板页不属于当前工程。')
+            self.page = target
+        elif len(pages) == 1:
+            self.page, = pages
+        else:
+            profile = json.loads(self.manifest.read_text(encoding='utf-8-sig')).get('profile', {})
+            bound_uuids = {k for k, v in profile.get('pcbs', {}).items() if isinstance(v, dict) and v.get('board')}
+            matched = []
+            for p in pages:
+                try:
+                    inv = FileInventory(p, _bind=False)
+                except ValueError:
+                    continue
+                if inv.scan['id'] in bound_uuids and inv.all_rows:
+                    matched.append(p)
+            if len(matched) != 1:
+                raise SessionError('BOARD_MISMATCH', '当前工程包含多个 PCB，请拖入目标 .epcb2 板页后绑定。')
+            self.page, = matched
         disk = FileInventory(self.page, _bind=False)
         if disk.ambiguous:
             raise SessionError('AMBIGUOUS_BOARD', '板页存在冲突的器件属性。')
@@ -486,7 +583,7 @@ class Job:
         self.scan = (self.read() if self.session else
                      dict(id=disk.scan['id'], name=self.page.stem, projectId=project, rows=self.all_rows))
         try:
-            check_board(self.root, self.scan)
+            check_board(self.root, self.scan, page=self.page)
         except (ValueError, KeyError, TypeError) as exc:
             raise SessionError('BOARD_MISMATCH', '板页位号、料号或放置数据与工程不符。') from exc
         self.layers = disk.layers

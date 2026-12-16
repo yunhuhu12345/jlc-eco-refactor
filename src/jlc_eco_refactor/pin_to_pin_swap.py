@@ -31,7 +31,7 @@ class Rejected(ValueError):
 def category(props, names=()):
     text = ' '.join(str(props.get(k, '')) for k in ('Description', 'LCSC Part Name', 'Manufacturer Part')).upper()
     pins = {str(p).strip().upper() for p in names}
-    if re.search(r'STM32|GD32|CH32|微控制器|单片机|CPU内核|\bMCU\b|CORTEX-', text) or {'SWCLK','SWDIO'} <= pins:
+    if re.search(r'STM32|GD32|CH32|ESP32|ESP8266|RP2040|NRF52|微控制器|单片机|CPU内核|\bMCU\b|CORTEX-|RISC-V', text) or {'SWCLK','SWDIO'} <= pins:
         return MCU
     if re.search(r'RS[- ]?485|THVD14|MAX3485|SIT3485', text) or {'A','B','DE'} <= pins:
         return RS
@@ -39,7 +39,7 @@ def category(props, names=()):
         return CAN
     if re.search(r'ADUM12|NSI812|数字隔离|DIGITAL ISOLATOR', text) or {'VDD1','VDD2','GND1','GND2','VIA','VOA'} <= pins:
         return ISO
-    if re.search(r'ADS1115|MCP3204|SGM58031|\b(?:ADC|DAC)\d*\b|模数转换|数模转换|传感器|SENSOR', text):
+    if re.search(r'ADS1115|MCP3204|SGM58031|\b(?:ADC|DAC)\d*\b|模数转换|数模转换|传感器|SENSOR|W25Q\d+|GD25Q\d+|串行闪存|NOR\s*FLASH', text):
         return ADC
     if re.search(r'运算放大|运放|比较器|放大器数|OP[ -]?AMP|OPERATIONAL AMPLIFIER|COMPARATOR|TLV9001|LM358', text):
         return AMP

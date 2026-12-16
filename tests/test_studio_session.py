@@ -353,3 +353,29 @@ class SessionTests(unittest.TestCase):
         self.post('snapshot', status=403, Origin='https://client')
         with self.server.lock:
             self.post('snapshot', status=409)
+
+    def test_rounded_rect_arc_outlines_and_unbound_auxiliary_pcb(self):
+        # 1. Rounded rect 'R' and closed 'ARC' outlines produce valid polygons
+        for path in (['R', 0, 100, 200, 100, 0, 10],
+                     [100, 0, 'L', 100, 80, 'ARC', 90, 80, 100, 'L', 0, 100, 'L', 0, 0, 'L', 100, 0]):
+            rows = [('DOCHEAD', dict(docType='PCB', uuid='p')), ('LAYER', dict(layerId=11, layerType='OUTLINE')),
+                    ('POLY', dict(layerId=11, path=path)), ('COMPONENT', dict(attrs={'Designator': 'U1'}, x=50, y=50, angle=0, layerId=1))]
+            page = self.root / 'arc_test.epcb2'
+            page.write_text(''.join(json.dumps(dict(type=k, id=str(i))) + '||' + json.dumps(v) + '|\n'
+                                    for i, (k, v) in enumerate(rows)), encoding='utf8')
+            inv = session.FileInventory(page)
+            self.assertIsNone(inv.scan['outline_reason'])
+            self.assertGreaterEqual(len(inv.scan['outline']), 16)
+        # 2. Multi-PCB project with an unbound auxiliary PCB (board == '') binds the sole primary PCB
+        aux_proj = self.root / 'aux_proj'
+        shutil.copytree(self.project, aux_proj)
+        manifest = next(aux_proj.glob('*.eprj3'))
+        data = json.loads(manifest.read_text(encoding='utf-8-sig'))
+        data['profile']['pcbs']['aux_empty_uuid'] = dict(title='PCB_AUX', board='', uuid='aux_empty_uuid')
+        manifest.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        (aux_proj / 'pcb' / 'PCB_AUX.epcb2').write_text(
+            '{"type":"DOCHEAD","id":"1"}||{"docType":"PCB","uuid":"aux_empty_uuid"}|\n', encoding='utf-8')
+        job = session.Job.saved(aux_proj, self.root / 'aux_out')
+        self.assertEqual(job.page.name, 'PCB1.epcb2')
+        upgraded = session.FileInventory(aux_proj / 'pcb' / 'PCB1.epcb2').upgrade({'pcb': job.scan['id']})
+        self.assertEqual(upgraded.page, job.page)
