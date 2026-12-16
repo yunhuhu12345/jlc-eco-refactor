@@ -23,68 +23,80 @@ def _canonical(value):
 
 
 def _layout(model):
-    """Only draw supported saved top-side geometry. Never synthesize missing footprints."""
-    if len(model.pcb_files) != 1:
+    """Draw saved PCB geometry (top/bottom sides, rounded/arc outlines). Never synthesize footprints."""
+    from .studio.session import geometry as pcb_geometry
+    candidates = []
+    for pcb_file in model.pcb_files:
+        docs = parse_v3_log_stream(pcb_file.read_text(encoding='utf-8-sig'))
+        boards = [d for d in docs if d.doc_type == 'PCB']
+        if len(boards) != 1:
+            continue
+        if any(k == 'COMPONENT' for k, _ in boards[0].records):
+            candidates.append((docs, boards[0]))
+    if len(candidates) != 1:
         return None
-    docs = parse_v3_log_stream(model.pcb_files[0].read_text(encoding='utf-8'))
-    boards = [d for d in docs if d.doc_type == 'PCB']
-    if len(boards) != 1:
+    docs, board = candidates[0]
+    geom = pcb_geometry(board)
+    if not geom['outline']:
         return None
+    outline_xy = geom['outline']
     footprints = {d.doc_uuid: d.records for d in docs if d.doc_type == 'FOOTPRINT'}
-    rows = boards[0].records
+    rows = board.records
     attrs = defaultdict(dict)
-    traces, vias, labels, parts, outline = [], [], [], [], []
+    traces, vias, labels, parts = [], [], [], []
     layers = 0
     for (kind, _), (_, r) in rows.items():
-        if kind == 'LAYER' and r.get('use') and r['layerType'] in ('TOP','BOTTOM','SIGNAL','PLANE'):
+        if kind == 'LAYER' and r.get('use', True) and r.get('layerType') in ('TOP','BOTTOM','SIGNAL','PLANE'):
             layers += 1
         elif kind == 'ATTR':
             attrs[r['parentId']][r['key']] = r.get('value')
-        elif kind == 'POLY' and r['layerId'] == 11:
-            path = r['path']
-            if len(path) > 6 and path[2] == 'L' and path[:2] == path[-2:]:
-                coords = path[:2] + path[3:]
-                if len(coords) % 2 == 0 and all(isinstance(x, (int,float)) for x in coords):
-                    outline.append(coords)
-        elif kind == 'LINE' and r['layerId'] in (1,2):
-            traces.append([r['layerId'], r['startX'], r['startY'], r['endX'], r['endY'], r['width']])
+        elif kind == 'LINE' and r.get('layerId') in (1,2):
+            row = [r['layerId'], r.get('startX'), r.get('startY'), r.get('endX'), r.get('endY'), r.get('width')]
+            if all(type(v) in (float, int) and math.isfinite(v) for v in row):
+                traces.append(row)
         elif kind == 'VIA':
-            vias.append([r['centerX'], r['centerY'], r['viaDiameter'], r['holeDiameter']])
-        elif kind == 'STRING' and r['layerId'] == 3:
-            labels.append([r['x'], r['y'], r['text'], r['angle'], r['fontSize']])
-    if len(outline) != 1:
-        return None
+            row = [r.get('centerX'), r.get('centerY'), r.get('viaDiameter'), r.get('holeDiameter')]
+            if all(type(v) in (float, int) and math.isfinite(v) for v in row):
+                vias.append(row)
+        elif kind == 'STRING' and r.get('layerId') == 3 and r.get('text'):
+            vals = (r.get('x'), r.get('y'), r.get('angle', 0), r.get('fontSize', 40))
+            if all(type(v) in (float, int) and math.isfinite(v) for v in vals):
+                labels.append([vals[0], vals[1], str(r['text']), vals[2], vals[3]])
     seen = set()
+    bottom_refs = []
     for (kind, uid), (_, comp) in rows.items():
         if kind != 'COMPONENT':
             continue
-        ref = attrs[uid].get('Designator')
-        if not ref or ref in seen or comp['layerId'] != 1:
+        ref = attrs[uid].get('Designator') or (comp.get('attrs') or {}).get('Designator')
+        side = comp.get('layerId')
+        if not ref or ref in seen or side not in (1, 2):
             return None
         seen.add(ref)
+        if side == 2:
+            bottom_refs.append(ref)
         pads = []
-        for (primitive, _), (_, pad) in footprints.get(attrs[uid].get('Footprint'), {}).items():
+        fp_id = attrs[uid].get('Footprint') or (comp.get('attrs') or {}).get('Footprint')
+        for (primitive, _), (_, pad) in footprints.get(fp_id, {}).items():
             if primitive != 'PAD':
                 continue
-            shape = pad['defaultPad']
-            if shape['padType'] not in ('RECT','OVAL','ELLIPSE'):
+            shape = pad.get('defaultPad') or {}
+            if shape.get('padType') not in ('RECT','OVAL','ELLIPSE'):
                 continue
-            pads.append([pad['centerX'], pad['centerY'], shape['width'], shape['height'], pad['padAngle'],
-                         shape['padType'], (pad.get('hole') or {}).get('width', 0)])
-        parts.append([ref, comp['x'], comp['y'], comp['angle'], pads])
+            row = [pad.get('centerX'), pad.get('centerY'), shape.get('width'), shape.get('height'),
+                   pad.get('padAngle', 0), shape['padType'], (pad.get('hole') or {}).get('width', 0)]
+            if all(type(v) in (float, int) and math.isfinite(v) for v in row[:5] + row[6:]):
+                pads.append(row)
+        pos = (comp.get('x'), comp.get('y'), comp.get('angle', 0))
+        if not all(type(v) in (float, int) and math.isfinite(v) for v in pos):
+            return None
+        parts.append([ref, pos[0], pos[1], pos[2], pads])
     # Geometry enters SVG attributes. Reject non-numeric source values before templating.
-    numbers = [*outline[0]]
-    for row in traces + vias:
-        numbers.extend(row)
-    for x, y, _, angle, size in labels:
-        numbers.extend((x, y, angle, size))
-    for _, x, y, angle, pads in parts:
-        numbers.extend((x, y, angle))
-        for pad in pads:
-            numbers.extend(pad[:5] + pad[6:])
-    if not all(type(v) in (float, int) and math.isfinite(v) for v in numbers):
+    if not all(type(v) in (float, int) and math.isfinite(v) for v in outline_xy):
         return None
-    return dict(outline=outline[0], traces=traces, vias=vias, labels=labels, parts=parts, layers=layers)
+    result = dict(outline=outline_xy, traces=traces, vias=vias, labels=labels, parts=parts, layers=layers)
+    if bottom_refs:
+        result['bottom_refs'] = sorted(bottom_refs)
+    return result
 
 
 def workbench_data(plan, project=None, receipt=None, after_project=None):

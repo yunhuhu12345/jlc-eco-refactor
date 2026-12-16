@@ -334,7 +334,9 @@ function draw(target=art,versionParts=null){
  }
  content+=vias.map(([a,b,v,hole])=>`<circle cx="${a}" cy="${-b}" r="${v/2}" fill="#99cbb2"/><circle cx="${a}" cy="${-b}" r="${hole/2}" fill="#0a2026"/>`).join('')+'</g>';
  content+='<g id="silk" fill="#d1f3db" font-family="Consolas,monospace" text-anchor="middle" dominant-baseline="central">'+labels.map(([a,b,t,r,size])=>`<text transform="translate(${a} ${-b}) rotate(${-r})" font-size="${size*.78}">${esc(t)}</text>`).join('')+'</g>';
+ const bottomRefs=new Set((versionParts||layout).bottom_refs||[]);
  for(const [ref,a,b,r,pads] of parts){
+  const side=bottomRefs.has(ref)?2:1;
   let sx=21,sy=21, metal='';
   for(const [u,v,p,q,angle,type,hole] of pads){
    const swap=angle%180!==0;sx=Math.max(sx,Math.abs(u)+(swap?q:p)/2);sy=Math.max(sy,Math.abs(v)+(swap?p:q)/2);
@@ -343,7 +345,8 @@ function draw(target=art,versionParts=null){
   const ic=ref.startsWith('U'), through=pads.some(p=>p[6]);
   const bw=sx*(pads.length>12?.68:ic?.65:sx>sy?.53:.87),bh=sy*(pads.length>12?.68:ic?.65:sy>sx?.53:.87);
   const body=through||!pads.length?'':`<rect x="${-bw}" y="${-bh}" width="${bw*2}" height="${bh*2}" rx="5" fill="${ref.startsWith('C')?'#b99c76':'url(#body)'}" stroke="#142e30" stroke-width="3"/>`+(ic?`<circle cx="${-bw*.7}" cy="${-bh*.7}" r="${Math.min(9,bw*.11)}" fill="#adbac4"/>`:'')+(pads.length>=32?`<text text-anchor="middle" dominant-baseline="middle" fill="#c6d2d6" font-size="42" font-family="Consolas,monospace" transform="rotate(${r})">${esc(ref)}</text>`:'');
-  content+=`<g data-ref="${esc(ref)}" transform="translate(${a} ${-b})"><title>${esc(ref)}</title><g transform="rotate(${-r})"><rect fill="transparent" x="${-sx-5}" y="${-sy-5}" width="${2*sx+10}" height="${2*sy+10}" rx="9" stroke="#b8ead6" stroke-opacity=".55" stroke-width="2.4"/>${metal}<g class="package">${body}</g></g></g>`;
+  const flip=side===2?' scale(-1 1)':'';
+  content+=`<g data-ref="${esc(ref)}" data-side="${side}" opacity="${side===2?.52:1}" transform="translate(${a} ${-b})"><title>${esc(ref)}${side===2?' · 底层':''}</title><g transform="rotate(${-r})${flip}"><rect fill="transparent" x="${-sx-5}" y="${-sy-5}" width="${2*sx+10}" height="${2*sy+10}" rx="9" stroke="${side===2?'#8bcce8':'#b8ead6'}" stroke-opacity=".55" stroke-width="2.4"/>${metal}<g class="package">${body}</g></g></g>`;
  }
  if(target!==art){
   const highlights=parts.filter(([ref])=>historyRefs.has(ref)).map(([ref,x,y])=>{
@@ -385,7 +388,7 @@ function markers(){if(!layout)return;
  $('pins').innerHTML=html;
 }
 $('layers').onclick=e=>{const b=e.target.closest('button');if(!b||!layout)return;layer=b.dataset.layer;document.querySelectorAll('[data-layer]').forEach(n=>n.classList.toggle('on',n===b));switchLayer()};
-function switchLayer(){if(!layout)return;art.querySelectorAll('[data-side]').forEach(n=>{n.style.opacity=layer==='all'?(n.dataset.side==='2'?.52:1):n.dataset.side===layer?1:0});document.querySelectorAll('#drawing>g[data-ref],#silk').forEach(n=>n.style.opacity=layer==='2'?.18:1)}
+function switchLayer(){if(!layout)return;art.querySelectorAll('[data-side]').forEach(n=>{n.style.opacity=layer==='all'?(n.dataset.side==='2'?.52:1):n.dataset.side===layer?1:0});document.querySelectorAll('#silk').forEach(n=>n.style.opacity=layer==='2'?.18:1)}
 function modal(title,body,ok,fn){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalFoot').innerHTML=ok?`<button class="secondary" id="cancel">取消</button><button class="primary" id="ok">${esc(ok)}</button>`:'<button class="primary" id="cancel">知道了</button>';$('cancel').onclick=()=>$('dialog').close();if(ok)$('ok').onclick=fn;$('dialog').showModal()}
 $('close').onclick=()=>$('dialog').close();let timer;function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function fees(){const t=totals(),gone=t.eliminated_skus,added=t.introduced_skus;
