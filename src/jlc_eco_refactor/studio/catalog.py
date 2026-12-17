@@ -235,7 +235,7 @@ class Catalog:
 
     def _page(self, host, path):
         import time
-        time.sleep(max(0, self.last + 1 - time.monotonic()))
+        time.sleep(max(0, self.last + 0.35 - time.monotonic()))
         self.last = time.monotonic()
         conn = http.client.HTTPSConnection(host, timeout=9)
         try:
@@ -286,4 +286,11 @@ class Catalog:
                 extra = self.resolve(missing)
             except (RuntimeError, ValueError, OSError):
                 pass  # Still query the parts with known links.
-        return {'items':[self.fetch_one(code,self.ids.get(code) or extra.get(code)) for code in codes]}
+        items = []
+        for code in codes:
+            item = self.fetch_one(code, self.ids.get(code) or extra.get(code))
+            m = re.fullmatch(r'https://item\.szlcsc\.com/([1-9][0-9]{0,11})\.html', str(item.get('url') or ''))
+            if m and not item.get('issue'):
+                self.ids[code] = m[1]
+            items.append(item)
+        return {'items': items}

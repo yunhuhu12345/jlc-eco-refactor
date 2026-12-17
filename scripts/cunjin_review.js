@@ -81,7 +81,13 @@ function paintPricing(){
   }else if(!c.priced){
     box.style.color='#9c5a08';box.textContent='暂未取到所选器件的公开单价，仅显示换料费变化';
   }else{
-    const partial=c.missing?`（已核对 ${c.priced}/${c.total} 件）`:'';
+    const missingSkus=[...new Set(chosenActions().flatMap(a=>{
+      const m=[];
+      if(unitQuotes.get(a.old_supplier_part)?.reference==null)m.push(a.old_supplier_part);
+      if(unitQuotes.get(a.target_lcsc_id)?.reference==null)m.push(a.target_lcsc_id);
+      return m;
+    }).filter(Boolean))];
+    const partial=c.missing?`（已对比 ${c.priced}/${c.total} 件，${missingSkus.slice(0,2).join('、')} 无公开目录价）`:'';
     const matTxt=c.matSave>=0?`物料省 ${fmtY(c.matSave)}`:`物料多花 ${fmtY(c.matSave)}`;
     const feeTxt=revMode==='jlc_smt'?`换料费 ${c.feeder>=0?'省':'增'} ${fmtY(c.feeder)}`:'手焊免换料费';
     if(c.net<0){
@@ -95,27 +101,37 @@ function paintPricing(){
   for(const row of document.querySelectorAll('#list .item[data-idx]')){
     row.querySelector('.unit-tag')?.remove();
     const g=groups[+row.dataset.idx];if(!g||!priceQueried)continue;
-    let go=0,gn=0,ok=true;
+    let go=0,gn=0,okOld=true,okNew=true;
     for(const a of g.actions){
       const qo=unitQuotes.get(a.old_supplier_part),qn=unitQuotes.get(a.target_lcsc_id);
-      if(qo?.reference!=null&&qn?.reference!=null){go+=qo.reference;gn+=qn.reference}else ok=false;
+      if(qo?.reference!=null)go+=qo.reference;else okOld=false;
+      if(qn?.reference!=null)gn+=qn.reference;else okNew=false;
     }
     const tag=document.createElement('div');
     tag.className='unit-tag';
     tag.style.cssText='font-size:12px;margin-top:3px;font-family:Consolas,"Microsoft YaHei",sans-serif';
-    if(!ok){
-      tag.style.color='#64738a';tag.textContent='单价待查（商城未返回全部参考价）';
+    const oos=g.actions.some(a=>unitQuotes.get(a.target_lcsc_id)?.count===0);
+    const inStock=g.actions.every(a=>(unitQuotes.get(a.target_lcsc_id)?.count||0)>0);
+    const stockNote=oos?' · ⚠️ 新料商城无货（库存 0）':inStock?' · 新料有货':'';
+    if(!okOld&&!okNew){
+      tag.style.color='#64738a';tag.textContent='原件与新料均暂未查到公开参考价';
+    }else if(!okOld&&okNew){
+      const miss=[...new Set(g.actions.filter(a=>unitQuotes.get(a.old_supplier_part)?.reference==null).map(a=>a.old_supplier_part))];
+      tag.style.color=oos?'#b72e30':'#08695e';
+      tag.textContent=`新料单价：${fmtY(gn)} / 套（${revBoards} 块共 ${fmtY(gn*revBoards)}）${stockNote} · 原件 ${miss.join('、')} 无公开目录价`;
+    }else if(okOld&&!okNew){
+      const miss=[...new Set(g.actions.filter(a=>unitQuotes.get(a.target_lcsc_id)?.reference==null).map(a=>a.target_lcsc_id))];
+      tag.style.color='#9c5a08';
+      tag.textContent=`原件单价：${fmtY(go)} / 套 · 新料 ${miss.join('、')} 暂未查到公开价${stockNote}`;
     }else{
       const delta=(gn-go)*revBoards;
-      const oos=g.actions.some(a=>unitQuotes.get(a.target_lcsc_id)?.count===0);
-      const stockNote=oos?' · ⚠️ 新料商城无货（库存 0）':'';
       if(delta>0.0005||oos){
         tag.style.color='#b72e30';tag.style.fontWeight='600';
         tag.textContent=(delta>0.0005?`⚠️ 单价更贵：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块多花 ${fmtY(delta)}）`:
           `单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`)+stockNote;
       }else{
         tag.style.color='#08695e';
-        tag.textContent=`单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`;
+        tag.textContent=`单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`+stockNote;
       }
     }
     row.querySelector('.item-main')?.append(tag);
@@ -127,7 +143,7 @@ $('revBoards').oninput=()=>{const n=Math.floor(+$('revBoards').value);if(n>=1&&n
 $('revMode').onchange=()=>{revMode=$('revMode').value;paintPricing()};
 $('fetchReviewPrices').onclick=async()=>{
   if(priceLoading||!skuSet.length)return;
-  priceLoading=true;$('fetchReviewPrices').disabled=true;$('fetchReviewPrices').textContent='正在查询立创公开价…';
+  priceLoading=true;$('fetchReviewPrices').disabled=true;$('fetchReviewPrices').textContent=`正在查 ${skuSet.length} 种变动料号公开价…`;
   try{
     const res=await sendTask('review/prices',{confirmed:true});
     for(const item of res.items||[])unitQuotes.set(item.code,item);
