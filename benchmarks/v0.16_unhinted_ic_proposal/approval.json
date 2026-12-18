@@ -1,0 +1,1730 @@
+{
+  "scope_question": "推荐 U2 和 U9 国产平替",
+  "explicit_output_targets": {},
+  "declared_limits": {
+    "SYS_3V3": 3.5,
+    "AUX_1V8": 1.89,
+    "VDDA": 3.5,
+    "VIN_12V": 12.6,
+    "VIN_FUSED": 12.6,
+    "VIN_RAW": 12.6,
+    "USB_VBUS": 5.25,
+    "USB_3V3": 3.465,
+    "ADC_IN": 3.5
+  },
+  "schema_version": "1.0",
+  "project_name": "case9_revb_4layer_stm32_dual_bus_node",
+  "project_manifest": "case9_revb_4layer_stm32_dual_bus_node.eprj3",
+  "project_sha256": "1e7acbb14cadee6ea188679d174c2a00462f8421e0adecea5b222adcc1e044ac",
+  "preserve_pours": false,
+  "resistor_stress_revision": 1,
+  "sensitive_capacitor_revision": 1,
+  "approval_groups": [],
+  "board_bom": [
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "J1"
+      ],
+      [
+        "C124375",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "F1"
+      ],
+      [
+        "C2760268",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "D1"
+      ],
+      [
+        "C8598",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "U1"
+      ],
+      [
+        "C49375221",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "L1"
+      ],
+      [
+        "C207840",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "R1"
+      ],
+      [
+        "C25967",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "R2"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "R4"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "R3"
+      ],
+      [
+        "C22967",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C1"
+      ],
+      [
+        "C466768",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C2"
+      ],
+      [
+        "C13585",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C6"
+      ],
+      [
+        "C13585",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C7"
+      ],
+      [
+        "C13585",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C8"
+      ],
+      [
+        "C13585",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C4"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C9"
+      ],
+      [
+        "C87996",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C10"
+      ],
+      [
+        "C11376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C13"
+      ],
+      [
+        "C91701",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "U2"
+      ],
+      [
+        "C176944",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C11"
+      ],
+      [
+        "C50254",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C12"
+      ],
+      [
+        "C50254",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C14"
+      ],
+      [
+        "C50254",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "L2"
+      ],
+      [
+        "C14709",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "01_Power",
+        "C16"
+      ],
+      [
+        "C3015156",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "U3"
+      ],
+      [
+        "C8734",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "Y1"
+      ],
+      [
+        "C2875274",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C17"
+      ],
+      [
+        "C1647",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C18"
+      ],
+      [
+        "C1647",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C19"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C24"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C25"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C28"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "R7"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "R8"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "R9"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "J3"
+      ],
+      [
+        "C124378",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "J4"
+      ],
+      [
+        "C124376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "J8"
+      ],
+      [
+        "C124375",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C20"
+      ],
+      [
+        "C466768",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C21"
+      ],
+      [
+        "C466768",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C22"
+      ],
+      [
+        "C466768",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C23"
+      ],
+      [
+        "C3015156",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "U4"
+      ],
+      [
+        "C84681",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "U5"
+      ],
+      [
+        "C579376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "U6"
+      ],
+      [
+        "C51118",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "J2"
+      ],
+      [
+        "C165948",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "D2"
+      ],
+      [
+        "C7519",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "R5"
+      ],
+      [
+        "C23186",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "R6"
+      ],
+      [
+        "C23186",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C26"
+      ],
+      [
+        "C50254",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C27"
+      ],
+      [
+        "C50254",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C33"
+      ],
+      [
+        "C15195",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "02_MCU_USB",
+        "C34"
+      ],
+      [
+        "C52923",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "U7"
+      ],
+      [
+        "C2671345",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "J5"
+      ],
+      [
+        "C124376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "J6"
+      ],
+      [
+        "C124376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "J7"
+      ],
+      [
+        "C124376",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R11"
+      ],
+      [
+        "C17437",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R14"
+      ],
+      [
+        "C17437",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R12"
+      ],
+      [
+        "C23138",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R13"
+      ],
+      [
+        "C23138",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R17"
+      ],
+      [
+        "C25804",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "C29"
+      ],
+      [
+        "C466768",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "U8"
+      ],
+      [
+        "C73651",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "C30"
+      ],
+      [
+        "C3015156",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "U9"
+      ],
+      [
+        "C398363",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R15"
+      ],
+      [
+        "C2073738",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R16"
+      ],
+      [
+        "C2073738",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "R19"
+      ],
+      [
+        "C21190",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "C3"
+      ],
+      [
+        "C22399613",
+        "Extended Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "C31"
+      ],
+      [
+        "C14663",
+        "Basic Part"
+      ]
+    ],
+    [
+      [
+        "Schematic1",
+        "03_Bus_Analog",
+        "C32"
+      ],
+      [
+        "C106218",
+        "Extended Part"
+      ]
+    ]
+  ],
+  "sku_bundles": {
+    "C106218": {
+      "old_lcsc_id": "C106218",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "C32",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C11376": {
+      "old_lcsc_id": "C11376",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "C10",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C2073738": {
+      "old_lcsc_id": "C2073738",
+      "total_instances": 2,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "R15",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "R16",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C22399613": {
+      "old_lcsc_id": "C22399613",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "C3",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C25967": {
+      "old_lcsc_id": "C25967",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "R1",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C3015156": {
+      "old_lcsc_id": "C3015156",
+      "total_instances": 3,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "C16",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "02_MCU_USB",
+          "designator": "C23",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "C30",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C466768": {
+      "old_lcsc_id": "C466768",
+      "total_instances": 5,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "C1",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "02_MCU_USB",
+          "designator": "C20",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "02_MCU_USB",
+          "designator": "C21",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "02_MCU_USB",
+          "designator": "C22",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        },
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "03_Bus_Analog",
+          "designator": "C29",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C87996": {
+      "old_lcsc_id": "C87996",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "C9",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    },
+    "C91701": {
+      "old_lcsc_id": "C91701",
+      "total_instances": 1,
+      "eligible_count": 0,
+      "safe_count": 0,
+      "protected": [
+        {
+          "schematic_name": "Schematic1",
+          "page_name": "01_Power",
+          "designator": "C13",
+          "reasons": [
+            "无独立、合规的基础库替换动作"
+          ]
+        }
+      ],
+      "reviews": [],
+      "group_ids": [],
+      "bundle_ready": false,
+      "estimated_bom_diff": {
+        "replaced_component_instances": 0,
+        "eliminated_extended_sku_types": 0,
+        "introduced_extended_sku_types": 0,
+        "net_eliminated_extended_sku_types": 0,
+        "estimated_saved_feeder_fee_cny": 0.0,
+        "eliminated_skus": [],
+        "introduced_skus": []
+      }
+    }
+  },
+  "protected_and_skipped": {
+    "已写入": [],
+    "已保护": [
+      "01_Power / D1 · 已是基础库，保留",
+      "01_Power / R2 · 已是基础库，保留",
+      "01_Power / R3 · 已是基础库，保留",
+      "01_Power / R4 · 已是基础库，保留",
+      "01_Power / C2 · 已是基础库，保留",
+      "01_Power / C4 · 已是基础库，保留",
+      "01_Power / C6 · 已是基础库，保留",
+      "01_Power / C7 · 已是基础库，保留",
+      "01_Power / C8 · 已是基础库，保留",
+      "01_Power / C11 · 已是基础库，保留",
+      "01_Power / C12 · 已是基础库，保留",
+      "01_Power / L2 · 已是基础库，保留",
+      "01_Power / C14 · 已是基础库，保留",
+      "02_MCU_USB / C17 · 已是基础库，保留",
+      "02_MCU_USB / C18 · 已是基础库，保留",
+      "02_MCU_USB / C19 · 已是基础库，保留",
+      "02_MCU_USB / R7 · 已是基础库，保留",
+      "02_MCU_USB / R8 · 已是基础库，保留",
+      "02_MCU_USB / R9 · 已是基础库，保留",
+      "02_MCU_USB / R5 · 已是基础库，保留",
+      "02_MCU_USB / R6 · 已是基础库，保留",
+      "02_MCU_USB / C24 · 已是基础库，保留",
+      "02_MCU_USB / C25 · 已是基础库，保留",
+      "02_MCU_USB / C26 · 已是基础库，保留",
+      "02_MCU_USB / C27 · 已是基础库，保留",
+      "02_MCU_USB / C28 · 已是基础库，保留",
+      "02_MCU_USB / C33 · 已是基础库，保留",
+      "02_MCU_USB / C34 · 已是基础库，保留",
+      "03_Bus_Analog / R11 · 已是基础库，保留",
+      "03_Bus_Analog / R12 · 已是基础库，保留",
+      "03_Bus_Analog / R13 · 已是基础库，保留",
+      "03_Bus_Analog / R17 · 已是基础库，保留",
+      "03_Bus_Analog / R14 · 已是基础库，保留",
+      "03_Bus_Analog / R19 · 已是基础库，保留",
+      "03_Bus_Analog / C31 · 已是基础库，保留"
+    ],
+    "资料不足 / 条件缺失": [
+      "01_Power / SHEET1 · 位号跨器件重复，无法唯一归属网络及 PCB。",
+      "01_Power / R1 · 预演、作用域限制或缺少合规候选",
+      "01_Power / C1 · 预演、作用域限制或缺少合规候选",
+      "01_Power / C9 · 预演、作用域限制或缺少合规候选",
+      "01_Power / C10 · 预演、作用域限制或缺少合规候选",
+      "01_Power / C13 · 预演、作用域限制或缺少合规候选",
+      "01_Power / C16 · 预演、作用域限制或缺少合规候选",
+      "02_MCU_USB / SHEET1 · 位号跨器件重复，无法唯一归属网络及 PCB。",
+      "02_MCU_USB / C20 · 预演、作用域限制或缺少合规候选",
+      "02_MCU_USB / C21 · 预演、作用域限制或缺少合规候选",
+      "02_MCU_USB / C22 · 预演、作用域限制或缺少合规候选",
+      "02_MCU_USB / C23 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / SHEET1 · 位号跨器件重复，无法唯一归属网络及 PCB。",
+      "03_Bus_Analog / C29 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / C30 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / R15 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / R16 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / C3 · 预演、作用域限制或缺少合规候选",
+      "03_Bus_Analog / C32 · 预演、作用域限制或缺少合规候选"
+    ],
+    "类型未覆盖": [
+      "01_Power / J1 · 未参与本次自动替换",
+      "01_Power / F1 · 未参与本次自动替换",
+      "01_Power / U1 · 未参与本次自动替换",
+      "01_Power / L1 · 未参与本次自动替换",
+      "01_Power / U2 · 未参与本次自动替换",
+      "02_MCU_USB / U3 · 未参与本次自动替换",
+      "02_MCU_USB / Y1 · 未参与本次自动替换",
+      "02_MCU_USB / J3 · 未参与本次自动替换",
+      "02_MCU_USB / J4 · 未参与本次自动替换",
+      "02_MCU_USB / J8 · 未参与本次自动替换",
+      "02_MCU_USB / U4 · 未参与本次自动替换",
+      "02_MCU_USB / U5 · 未参与本次自动替换",
+      "02_MCU_USB / U6 · 未参与本次自动替换",
+      "02_MCU_USB / J2 · 未参与本次自动替换",
+      "02_MCU_USB / D2 · 未参与本次自动替换",
+      "03_Bus_Analog / U7 · 未参与本次自动替换",
+      "03_Bus_Analog / J5 · 未参与本次自动替换",
+      "03_Bus_Analog / U8 · 未参与本次自动替换",
+      "03_Bus_Analog / J6 · 未参与本次自动替换",
+      "03_Bus_Analog / J7 · 未参与本次自动替换",
+      "03_Bus_Analog / U9 · 未参与本次自动替换"
+    ]
+  },
+  "estimated_bom_diff": {
+    "replaced_component_instances": 0,
+    "eliminated_extended_sku_types": 0,
+    "introduced_extended_sku_types": 0,
+    "net_eliminated_extended_sku_types": 0,
+    "estimated_saved_feeder_fee_cny": 0.0,
+    "eliminated_skus": [],
+    "introduced_skus": []
+  },
+  "intercepted_risks": [
+    {
+      "designator": "SHEET1",
+      "code": "DESIGNATOR_UNVERIFIED",
+      "severity": "HIGH",
+      "message": "位号跨器件重复，无法唯一归属网络及 PCB。",
+      "recommendation": "重编位号后再试。"
+    }
+  ],
+  "rail_voltages": {
+    "GND": 0.0,
+    "VIN_12V": 12.6,
+    "SYS_3V3": 3.5,
+    "AUX_1V8": 1.89,
+    "USB_3V3": 3.465,
+    "EN_3V3": 3.3,
+    "VIN_RAW": 12.6,
+    "VIN_FUSED": 12.6,
+    "VDDA": 3.5,
+    "USB_VBUS": 5.25,
+    "ADC_IN": 3.5
+  },
+  "rail_evidence": {
+    "VIN_RAW": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": 12.6,
+      "confirmed_lower_v": null,
+      "inferred_v": 12.0,
+      "regulator": null
+    },
+    "VIN_FUSED": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": 12.6,
+      "confirmed_lower_v": null,
+      "inferred_v": 12.0,
+      "regulator": null
+    },
+    "GND": {
+      "source": "ground_reference",
+      "nominal_hint_v": 0.0,
+      "confirmed_upper_v": 0.0,
+      "confirmed_lower_v": 0.0,
+      "inferred_v": 0.0,
+      "regulator": null
+    },
+    "VIN_12V": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": 12.0,
+      "confirmed_upper_v": 12.6,
+      "confirmed_lower_v": null,
+      "inferred_v": 12.0,
+      "regulator": null
+    },
+    "SYS_3V3": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": 3.3,
+      "confirmed_upper_v": 3.5,
+      "confirmed_lower_v": null,
+      "inferred_v": 3.3,
+      "regulator": null
+    },
+    "AUX_1V8": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": 1.8,
+      "confirmed_upper_v": 1.89,
+      "confirmed_lower_v": null,
+      "inferred_v": 1.8,
+      "regulator": null
+    },
+    "VDDA": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": 3.5,
+      "confirmed_lower_v": null,
+      "inferred_v": 3.3,
+      "regulator": null
+    },
+    "OSC_IN": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "OSC_OUT": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "NRST": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USB_3V3": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": 3.3,
+      "confirmed_upper_v": 3.465,
+      "confirmed_lower_v": null,
+      "inferred_v": 3.3,
+      "regulator": null
+    },
+    "USB_VBUS": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": 5.25,
+      "confirmed_lower_v": null,
+      "inferred_v": 5.0,
+      "regulator": null
+    },
+    "ADC_DIV": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "ADC_PA0": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USB_DP": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USB_DM": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USB_CC1": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USB_CC2": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "SWDIO": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "SWCLK": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "BOOT0": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "RS485_A": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "RS485_B": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CANL": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CANH": {
+      "source": "unverified_external",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "ADC_IN": {
+      "source": "declared_rail_limit",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": 3.5,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "RS485_DE": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "DCDC_FB": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "EN_3V3": {
+      "source": "model_inferred",
+      "nominal_hint_v": 3.3,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": 3.3,
+      "regulator": null
+    },
+    "BOOT1_PB2": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "SW_BST": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "DCDC_SW": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "RS485_TX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "RS485_RX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USART1_TX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "USART1_RX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CAN_RX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CAN_TX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CH340_TX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "CH340_RX": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    },
+    "ADC_BUF": {
+      "source": "unverified",
+      "nominal_hint_v": null,
+      "confirmed_upper_v": null,
+      "confirmed_lower_v": null,
+      "inferred_v": null,
+      "regulator": null
+    }
+  },
+  "sensitive_capacitors": {
+    "C9": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "01_Power",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    },
+    "C10": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "01_Power",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    },
+    "C13": {
+      "review_required": true,
+      "sensitive_role": "feedback_feedforward",
+      "anchors": [
+        "U1.3 (FB)",
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "核对原厂前馈容值、公差、介质与闭环补偿要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "01_Power",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "DCDC_FB"
+      }
+    },
+    "C11": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "01_Power",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    },
+    "C16": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "01_Power",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    },
+    "C17": {
+      "review_required": true,
+      "sensitive_role": "crystal_load",
+      "anchors": [
+        "Y1.1"
+      ],
+      "review_conditions": "核对晶体负载容值、公差和板级寄生参数。",
+      "schematic_name": "Schematic1",
+      "page_name": "02_MCU_USB",
+      "pin_nets": {
+        "1": "OSC_IN",
+        "2": "GND"
+      }
+    },
+    "C18": {
+      "review_required": true,
+      "sensitive_role": "crystal_load",
+      "anchors": [
+        "Y1.3"
+      ],
+      "review_conditions": "核对晶体负载容值、公差和板级寄生参数。",
+      "schematic_name": "Schematic1",
+      "page_name": "02_MCU_USB",
+      "pin_nets": {
+        "1": "OSC_OUT",
+        "2": "GND"
+      }
+    },
+    "C19": {
+      "review_required": true,
+      "sensitive_role": "startup_reset_rc",
+      "anchors": [
+        "U3.7 (NRST)"
+      ],
+      "review_conditions": "核对启动和复位时序、容差及实际充放电时间。",
+      "schematic_name": "Schematic1",
+      "page_name": "02_MCU_USB",
+      "pin_nets": {
+        "1": "NRST",
+        "2": "GND"
+      }
+    },
+    "C23": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "02_MCU_USB",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    },
+    "C30": {
+      "review_required": true,
+      "sensitive_role": "regulator_output_bulk",
+      "anchors": [
+        "U1.6 (SW) → L1"
+      ],
+      "review_conditions": "按两颗具体料号复核工作偏压下的有效容值、纹波、ESR 和稳压器稳定性要求。",
+      "schematic_name": "Schematic1",
+      "page_name": "03_Bus_Analog",
+      "pin_nets": {
+        "1": "SYS_3V3",
+        "2": "GND"
+      }
+    }
+  },
+  "resistor_stress": {},
+  "net_boundaries": {},
+  "subgraph_pruning": {
+    "full_component_count": 75,
+    "pruned_component_count": 69,
+    "full_net_count": 41,
+    "pruned_net_count": 29,
+    "full_digest_bytes": 16868,
+    "pruned_digest_bytes": 13369,
+    "digest_reduction_pct": 20.74,
+    "omitted_basic_passive_count": 2,
+    "omitted_signal_net_count": 12,
+    "omitted_pin_count": 24
+  },
+  "plan_sha256": "4acb3dc32d155f6354a876322bfb2f3109fd63daf881cf7282133f69776de1ea"
+}

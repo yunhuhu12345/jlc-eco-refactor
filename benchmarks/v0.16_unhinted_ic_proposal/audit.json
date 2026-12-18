@@ -1,0 +1,476 @@
+{
+  "timestamp": "2026-12-18T02:30:15.609009+00:00",
+  "mode": "llm_api_ask",
+  "status": "ok",
+  "vendor": "DeepSeek",
+  "model_requested": "deepseek-v4.1-flash",
+  "model_returned": "deepseek-v4.1-flash",
+  "latency_ms": 87996.61,
+  "project": "case9_revb_4layer_stm32_dual_bus_node",
+  "usage": {
+    "prompt_tokens": 7220,
+    "completion_tokens": 12912,
+    "total_tokens": 20132,
+    "finish_reason": "stop"
+  },
+  "prompt_tokens": 7220,
+  "completion_tokens": 12912,
+  "total_tokens": 20132,
+  "estimated_cost_cny": 0.127155,
+  "reference_usd_to_cny": 7.2,
+  "attempts": [
+    {
+      "model": "deepseek-v4.1-flash",
+      "prompt_tokens": 7220,
+      "completion_tokens": 12912,
+      "total_tokens": 20132,
+      "estimated_cost_cny": 0.127155,
+      "finish_reason": "stop",
+      "truncated": false
+    }
+  ],
+  "validation_errors": [],
+  "truncated_attempts": 0,
+  "correction_requests": 0,
+  "subgraph_pruning": {
+    "full_component_count": 75,
+    "pruned_component_count": 69,
+    "full_net_count": 41,
+    "pruned_net_count": 29,
+    "full_digest_bytes": 16868,
+    "pruned_digest_bytes": 13369,
+    "digest_reduction_pct": 20.74,
+    "omitted_basic_passive_count": 2,
+    "omitted_signal_net_count": 12,
+    "omitted_pin_count": 24
+  },
+  "request_input_bytes": 14472,
+  "model_fields": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_RAW": 12.0,
+      "VIN_FUSED": 12.0,
+      "VIN_12V": 12.0,
+      "SYS_3V3": 3.3,
+      "AUX_1V8": 1.8,
+      "VDDA": 3.3,
+      "USB_VBUS": 5.0,
+      "USB_3V3": 3.3
+    },
+    "unknown_supply_nets": [],
+    "component_roles": {
+      "C1": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "VIN_12V 输入滤波，按声明上界 12.6V 审查"
+      },
+      "C3": {
+        "role": "signal_coupling",
+        "max_voltage_v": 1.75,
+        "reason": "ADC_DIV 节点滤波，R15/R16 等分后最高约 1.75V"
+      },
+      "C4": {
+        "role": "general_passive",
+        "max_voltage_v": 12.6,
+        "reason": "U1 自举电容，属于 DCDC 关键功率支路"
+      },
+      "C9": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 输出大容量储能"
+      },
+      "C10": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 输出大容量储能"
+      },
+      "C11": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "U2 输入侧 SYS_3V3 去耦"
+      },
+      "C12": {
+        "role": "bulk_output_cap",
+        "max_voltage_v": 1.89,
+        "reason": "U2 的 AUX_1V8 输出电容"
+      },
+      "C13": {
+        "role": "signal_coupling",
+        "max_voltage_v": 3.5,
+        "reason": "跨接 R1 的反馈前馈电容"
+      },
+      "C14": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "U9 供电 VDDA 去耦"
+      },
+      "C16": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C20": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C21": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C22": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C23": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C29": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C30": {
+        "role": "decoupling",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 扩展料去耦"
+      },
+      "C32": {
+        "role": "signal_coupling",
+        "max_voltage_v": 3.5,
+        "reason": "ADC_PA0 输入滤波"
+      },
+      "D1": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.6,
+        "reason": "输入防反接/隔离二极管，按 VIN 声明上界审查"
+      },
+      "L1": {
+        "role": "general_passive",
+        "max_voltage_v": 12.6,
+        "reason": "U1 降压功率电感，连接 DCDC_SW 与 SYS_3V3"
+      },
+      "L2": {
+        "role": "general_passive",
+        "max_voltage_v": 3.5,
+        "reason": "SYS_3V3 到 VDDA 的磁珠滤波"
+      },
+      "R1": {
+        "role": "feedback_divider",
+        "max_voltage_v": 3.5,
+        "reason": "U1 反馈上分压电阻，接 SYS_3V3 与 DCDC_FB"
+      },
+      "R2": {
+        "role": "feedback_divider",
+        "max_voltage_v": 0.85,
+        "reason": "U1 反馈下分压电阻，接 DCDC_FB 与 GND"
+      },
+      "R3": {
+        "role": "pull_up_down",
+        "max_voltage_v": 12.6,
+        "reason": "U1 EN 上拉分压电阻，接 VIN_12V 与 EN_3V3"
+      },
+      "R4": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.5,
+        "reason": "U1 EN 下分压电阻，接 EN_3V3 与 GND"
+      },
+      "R15": {
+        "role": "general_passive",
+        "max_voltage_v": 1.75,
+        "reason": "ADC 分压上臂，ADC_IN 到 ADC_DIV"
+      },
+      "R16": {
+        "role": "general_passive",
+        "max_voltage_v": 1.75,
+        "reason": "ADC 分压下臂，ADC_DIV 到 GND"
+      },
+      "R19": {
+        "role": "general_passive",
+        "max_voltage_v": 3.5,
+        "reason": "U9 输出到 ADC_PA0 的串联限流/隔离电阻"
+      }
+    },
+    "feedback_dividers": [
+      {
+        "regulator_designator": "U1",
+        "vout_net": "SYS_3V3",
+        "fb_net": "DCDC_FB",
+        "target_vout_v": 3.3,
+        "r_top_designator": "R1",
+        "r_bot_designator": "R2"
+      }
+    ],
+    "run_basic_costdown": false,
+    "chip_swaps": [],
+    "explanation_zh": "已按网表核实：U2 为 AP2112K-1.8TRG1，SOT-25 固定 1.8V LDO，输入 SYS_3V3、输出 AUX_1V8，替换需满足 1.8V 固定输出、SOT-23-5/SOT-25 引脚兼容、EN 接法、压差与 2.2uF 输出电容稳定性。U9 为 TLV9001IDBVR，SOT-23-5 单运放，当前作 ADC_BUF 单位增益缓冲，供电 VDDA=3.3V，替换需核验 OUT/V-/IN+/IN-/V+ 引脚、RRIO、GBW、失调、输出摆幅及驱动 C3/R15/R16/R19 网络的稳定性。由于输入未提供可核验的国产候选 LCSC 编号，不能可靠确定 target_lcsc_id，故 chip_swaps 留空，不写入任何替换。可人工评估圣邦微 SGM2019-1.8/SGM2212-1.8 类 1.8V LDO，以及 SGM8541、GS8551、TP1561 类 SOT-23-5 单运放，但必须核对立创料号、引脚、封装、参数并人工批准。未调整电压，未执行阻容降本；U1 反馈分压 R1/R2 仅作为审查信息列出。"
+  },
+  "rule_adjustments": {
+    "rail_voltages": {
+      "EN_3V3": 3.3
+    },
+    "component_roles": {
+      "C17": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['OSC_IN', 'GND']"
+      },
+      "C18": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['OSC_OUT', 'GND']"
+      },
+      "C19": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['NRST', 'GND']"
+      },
+      "C2": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.0,
+        "reason": "Connected to nets ['VIN_12V', 'GND']"
+      },
+      "C24": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['USB_3V3', 'GND']"
+      },
+      "C25": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'GND']"
+      },
+      "C26": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['USB_VBUS', 'GND']"
+      },
+      "C27": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['USB_3V3', 'GND']"
+      },
+      "C28": {
+        "role": "decoupling",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['USB_3V3', 'GND']"
+      },
+      "C31": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['VDDA', 'GND']"
+      },
+      "C33": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['VDDA', 'GND']"
+      },
+      "C34": {
+        "role": "decoupling",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['VDDA', 'GND']"
+      },
+      "C6": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.0,
+        "reason": "Connected to nets ['VIN_12V', 'GND']"
+      },
+      "C7": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.0,
+        "reason": "Connected to nets ['VIN_12V', 'GND']"
+      },
+      "C8": {
+        "role": "hv_input_filter",
+        "max_voltage_v": 12.0,
+        "reason": "Connected to nets ['VIN_12V', 'GND']"
+      },
+      "D2": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['USB_DP', 'GND', 'USB_DM', 'USB_DM', 'USB_VBUS', 'USB_DP']"
+      },
+      "F1": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['VIN_RAW', 'VIN_FUSED']"
+      },
+      "J1": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['VIN_RAW', 'GND']"
+      },
+      "J2": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'USB_VBUS', 'USB_CC1', 'USB_DM', 'USB_DP', 'USB_DM', 'USB_DP', 'USB_CC2', 'USB_VBUS', 'GND', 'GND', 'GND', 'GND', 'GND']"
+      },
+      "J3": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'SWDIO', 'SWCLK', 'GND']"
+      },
+      "J4": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'BOOT0', 'GND']"
+      },
+      "J5": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['RS485_A', 'RS485_B', 'GND']"
+      },
+      "J6": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['CANL', 'CANH', 'GND']"
+      },
+      "J7": {
+        "role": "active_ic",
+        "max_voltage_v": 1.8,
+        "reason": "Connected to nets ['ADC_IN', 'GND', 'AUX_1V8']"
+      },
+      "J8": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['NRST', 'GND']"
+      },
+      "R11": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['RS485_B', 'RS485_A']"
+      },
+      "R12": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['RS485_A', 'SYS_3V3']"
+      },
+      "R13": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'RS485_B']"
+      },
+      "R14": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['CANH', 'CANL']"
+      },
+      "R17": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'RS485_DE']"
+      },
+      "R5": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'USB_CC1']"
+      },
+      "R6": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'USB_CC2']"
+      },
+      "R7": {
+        "role": "pull_up_down",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['NRST', 'SYS_3V3']"
+      },
+      "R8": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'BOOT0']"
+      },
+      "R9": {
+        "role": "pull_up_down",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['GND', 'BOOT1_PB2']"
+      },
+      "SHEET1": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets []"
+      },
+      "U1": {
+        "role": "active_ic",
+        "max_voltage_v": 12.0,
+        "reason": "Connected to nets ['SW_BST', 'GND', 'DCDC_FB', 'EN_3V3', 'VIN_12V', 'DCDC_SW']"
+      },
+      "U2": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['AUX_1V8', 'SYS_3V3', 'GND', 'SYS_3V3']"
+      },
+      "U3": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['SYS_3V3', 'OSC_IN', 'OSC_OUT', 'NRST', 'GND', 'VDDA', 'ADC_PA0', 'RS485_TX', 'RS485_RX', 'RS485_DE', 'BOOT1_PB2', 'GND', 'SYS_3V3', 'USART1_TX', 'USART1_RX', 'CAN_RX', 'CAN_TX', 'SWDIO', 'GND', 'SYS_3V3', 'SWCLK', 'BOOT0', 'GND', 'SYS_3V3']"
+      },
+      "U4": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['GND', 'CH340_TX', 'CH340_RX', 'USB_3V3', 'USB_DP', 'USB_DM', 'GND', 'USB_3V3']"
+      },
+      "U5": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['USB_3V3', 'CH340_RX', 'CH340_TX', 'GND', 'GND', 'USART1_RX', 'USART1_TX', 'SYS_3V3']"
+      },
+      "U6": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['USB_VBUS', 'GND', 'USB_VBUS', 'USB_3V3']"
+      },
+      "U7": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['RS485_RX', 'RS485_DE', 'RS485_DE', 'RS485_TX', 'GND', 'RS485_A', 'RS485_B', 'SYS_3V3']"
+      },
+      "U8": {
+        "role": "active_ic",
+        "max_voltage_v": 3.3,
+        "reason": "Connected to nets ['CAN_TX', 'GND', 'SYS_3V3', 'CAN_RX', 'CANL', 'CANH']"
+      },
+      "U9": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['ADC_BUF', 'GND', 'ADC_DIV', 'ADC_BUF', 'VDDA']"
+      },
+      "Y1": {
+        "role": "active_ic",
+        "max_voltage_v": 0.0,
+        "reason": "Connected to nets ['OSC_IN', 'OSC_OUT', 'GND', 'GND']"
+      }
+    }
+  },
+  "decision_summary": {
+    "rail_voltages": {
+      "GND": 0.0,
+      "VIN_12V": 12.0,
+      "SYS_3V3": 3.3,
+      "AUX_1V8": 1.8,
+      "USB_3V3": 3.3,
+      "EN_3V3": 3.3,
+      "VIN_RAW": 12.0,
+      "VIN_FUSED": 12.0,
+      "VDDA": 3.3,
+      "USB_VBUS": 5.0
+    },
+    "feedback_dividers": [
+      {
+        "regulator_designator": "U1",
+        "vout_net": "SYS_3V3",
+        "fb_net": "DCDC_FB",
+        "target_vout_v": 3.3,
+        "r_top_designator": "R1",
+        "r_bot_designator": "R2"
+      }
+    ],
+    "component_count": 73,
+    "run_basic_costdown": false,
+    "chip_swaps": []
+  }
+}

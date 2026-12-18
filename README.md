@@ -28,7 +28,7 @@ Windows 需要 **Python 3.10+**，无需安装第三方包。解压完整仓库�
 | --- | --- | --- |
 | 阻容基础库降本与碎片归并 | 真实 EDA 写板实测，见 [Rev.B 执行报告](./benchmarks/v0.13_release/report.html)；支持手焊/SMT 双口径与同板已有基础库归并 | SMT 换料费按整板扩展料号净变化估算，实际以订单为准。敏感件须单独复核。 |
 | Buck 跨 Vref 联动 | 真实 EDA 写板实测，[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 与 Rev.B 同组替换 U1、R1、R2 | 3.320 V 为名义分压结果。启动、纹波、瞬态和温升待实物验证。 |
-| 7 类 Pin-to-Pin 核验 | 数字隔离器、RS485、CAN、运放/比较器、固定 LDO、独立 ADC/DAC/传感器、MCU/Flash 保护。[Rev.B 实测记录](./STATE.md) 中 U2 固定 LDO 写入成功，另有 6 组真实反例 | MCU 禁止自动换料。其他类别按证据逐件评估。独立 ADC/Flash 须另确认寄存器与固件驱动兼容。 |
+| 7 类 Pin-to-Pin 核验 | 数字隔离器、RS485、CAN、运放/比较器、固定 LDO、独立 ADC/DAC/传感器、MCU/Flash 保护。[Rev.B 实测记录](./STATE.md) 中 U2 固定 LDO 写入成功，另有 6 组真实反例；另含[无 C 编号提示 DeepSeek 自主评估实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md)（¥0.13 首答准确分析拓扑并拒绝编造假 C 编号） | MCU 禁止自动换料。其他类别按证据逐件评估。独立 ADC/Flash 须另确认寄存器与固件驱动兼容。 |
 | 审批单价防倒亏与多板兼容 | 已在 Case 9 Rev.B 及两块真实 6 层双面开源板（`pix-esp32-p4` 134 件、`ESP32-S3-PIE` 63 件）实测绑定、双面预览与单价核对 | 免费公开价取自立创公开商品页，不含 SMT 专属仓实时库存；纯国内老料缺公开目录页时保留新料单价并明示原件缺价。 |
 | BYOK 10 厂商自配 | 离线与模拟验证覆盖 10 家厂商预设、自定义接口、Windows DPAPI 加密保存与逐次计费确认。另有 [v0.4 云端历史归档](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) | 默认仅存内存。历史云端归档不代表本版已重跑十厂商云端实测。 |
 | 写板回读与自动回滚 | 真实 EDA 隔离副本实测。保存重开核对全板器件、全部焊盘网络、焊盘偏移/重叠/线端余量与 ERC/DRC/飞线 `0→0`，原工程 SHA-256 零变动 | 6 组大料反例中，3 组脚位冲突、2 组线端余量不足写前拦截，U7 保存后新增 1 项间距违规并自动回滚。 |
