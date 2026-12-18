@@ -6,8 +6,12 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from jlc_eco_refactor import pin_to_pin_swap as ptp
+from jlc_eco_refactor.electrical_guard import protection_groups
+from jlc_eco_refactor.eprj3_parser import ComponentNode
 from jlc_eco_refactor.llm_router import infer_net_voltage_from_name
+from jlc_eco_refactor.refactor_agent import identify_sensitive_capacitors
 from jlc_eco_refactor.studio.parts import keyword_for
+from jlc_eco_refactor.studio.planning import check_lock
 from jlc_eco_refactor.studio.procurement import normalize_smd_pkg, _voltage
 
 
@@ -67,3 +71,27 @@ class WildCompatibilityTests(unittest.TestCase):
         self.assertEqual(infer_net_voltage_from_name('DGND1'), 0.0)
         self.assertIsNone(infer_net_voltage_from_name('JP1'))
         self.assertIsNone(infer_net_voltage_from_name('SPI3_P1'))
+
+    def test_wild_buck_feedforward_comp_chip_pu_and_esp32_protection(self):
+        parts = [
+            ComponentNode('U1', 'U1', 'S', 'P', manufacturer_part='ESP32-P4NRW32X', raw_properties={'Manufacturer Part': 'ESP32-P4NRW32X'}),
+            ComponentNode('R114', 'R114', 'S', 'P', value='196kΩ', tolerance='±1%', pin_nets={'1': '+3V3', '2': 'BUCK_FB'}),
+            ComponentNode('R115', 'R115', 'S', 'P', value='62kΩ', tolerance='±1%', pin_nets={'1': 'BUCK_FB', '2': 'GND'}),
+            ComponentNode('C121', 'C121', 'S', 'P', value='100pF', pin_nets={'1': '+3V3', '2': 'BUCK_FB'}),
+            ComponentNode('C120', 'C120', 'S', 'P', value='220nF', pin_nets={'1': 'BL_COMP', '2': 'GND'}),
+            ComponentNode('C9', 'C9', 'S', 'P', value='1uF', pin_nets={'1': 'CHIP_PU', '2': 'GND'}),
+            ComponentNode('R17', 'R17', 'S', 'P', value='5.1MΩ', tolerance='±1%', pin_nets={'1': 'XTAL_32K_P', '2': 'XTAL_32K_N'}),
+        ]
+        sensitive = identify_sensitive_capacitors(parts)
+        self.assertEqual(sensitive['C121']['sensitive_role'], 'feedback_feedforward')
+        self.assertEqual(sensitive['C120']['sensitive_role'], 'compensation')
+        self.assertEqual(sensitive['C9']['sensitive_role'], 'startup_reset_rc')
+        groups = protection_groups(parts, sensitive)
+        self.assertIn('U1', groups['主控'])
+        self.assertIn('C121', groups['反馈前馈'])
+        self.assertIn('C120', groups['环路补偿电容'])
+        self.assertIn('R114', groups['反馈分压电阻'])
+        self.assertIn('R115', groups['反馈分压电阻'])
+        self.assertIn('R17', groups['晶振偏置电阻'])
+        self.assertEqual(check_lock(parts[1], {}, None, groups, parts, {}), 'SENSITIVE_RESISTOR_PROTECTED')
+        self.assertEqual(check_lock(parts[6], {}, None, groups, parts, {}), 'SENSITIVE_RESISTOR_PROTECTED')

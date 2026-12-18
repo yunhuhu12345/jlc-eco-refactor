@@ -30,26 +30,38 @@ def protection_groups(components, sensitive):
     def add(name, ref):
         groups.setdefault(name, set()).add(ref.upper())
     roles = {'crystal_load': '晶振负载', 'feedback_feedforward': '反馈前馈',
-             'startup_reset_rc': '复位电容', 'regulator_output_bulk': '稳压输出电容'}
+             'compensation': '环路补偿电容', 'startup_reset_rc': '复位电容',
+             'regulator_output_bulk': '稳压输出电容'}
     for ref, info in sensitive.items():
         if info['sensitive_role'] in roles:
             add(roles[info['sensitive_role']], ref)
         add('有待人工复核的敏感件', ref)
+    from . import pin_to_pin_swap as ptp
+    fb_net = re.compile(r'(?:^|_)(?:FB|VFB|FEEDBACK)(?:_|\d|$)', re.I)
+    xtal_net = re.compile(r'(?:^|_)(?:XTAL|OSC_IN|OSC_OUT|XIN|XOUT)(?:_|\d|$)', re.I)
     for c in components:
         ref = c.designator.upper()
         if re.fullmatch(r'R\d+[A-Z]?', ref):
             tol = parse_tolerance_pct(c.tolerance)
             if tol is None or tol < 1:
                 add('精密电阻', ref)
+            r_nets = [str(n) for n in c.pin_nets.values() if n]
+            if any(fb_net.search(n) for n in r_nets):
+                add('反馈分压电阻', ref)
+            if len(r_nets) == 2 and all(xtal_net.search(n) for n in r_nets):
+                add('晶振偏置电阻', ref)
         if ref.startswith('C') and polarized_capacitor(c.raw_properties, c.footprint):
             add('钽电容', ref)  # conservatively include all polarized capacitors
         if re.fullmatch(r'(U|IC)\d+[A-Z]?', ref):
-            desc = ' '.join(str(c.raw_properties.get(k,'')) for k in ('Description','LCSC Part Name')).upper()
-            if re.search('CPU内核|MCU|微控制器', desc):
+            props = {**c.raw_properties, 'Manufacturer Part': c.manufacturer_part or c.raw_properties.get('Manufacturer Part', '')}
+            cat = ptp.category(props, c.pin_names.values())
+            desc = ' '.join(str(props.get(k,'')) for k in ('Description','LCSC Part Name','Manufacturer Part')).upper()
+            if cat == ptp.MCU or re.search('CPU内核|MCU|微控制器', desc):
                 add('主控', ref)
-            for bus in ('CAN', 'RS485'):
-                if bus in desc.replace('-', '') and '收发器' in desc:
-                    add(bus+'收发器', ref)
+            if cat == ptp.CAN or ('CAN' in desc.replace('-', '') and '收发器' in desc):
+                add('CAN收发器', ref)
+            if cat == ptp.RS or ('RS485' in desc.replace('-', '') and '收发器' in desc):
+                add('RS485收发器', ref)
     return groups
 
 

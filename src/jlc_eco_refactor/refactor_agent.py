@@ -382,6 +382,15 @@ def identify_sensitive_capacitors(components):
                 resets[net] = pin_id
     resistors = {frozenset(c.pin_nets.values()) for c in components
                  if re.fullmatch(r"R\d+[A-Z]?", c.designator, re.I)}
+    def _is_gnd(n: str) -> bool:
+        u = n.upper()
+        return u in {"GND", "AGND", "PGND", "VSS", "DGND", "0", "0V", "GNDA", "GNDD", "SGND", "CGND"} or bool(
+            re.fullmatch(r"(?:[ADPSCE]?GND|VSS)(?:[_-]?(?:ISO|REF|SYS|PWR|USB|CAN|485|\d+))?", u)
+        )
+    fb_net_re = re.compile(r"(?:^|_)(?:FB|VFB|FEEDBACK)(?:_|\d|$)", re.I)
+    comp_net_re = re.compile(r"(?:^|_)(?:COMP)(?:_|\d|$)", re.I)
+    xtal_net_re = re.compile(r"(?:^|_)(?:XTAL|OSC_IN|OSC_OUT|XIN|XOUT)(?:_|\d|$)", re.I)
+    rst_net_re = re.compile(r"(?:^|_)(?:CHIP_PU|NRST|NRESET|RST_N|RESET_N)(?:_|\d|$)", re.I)
     roles = {}
     for cap in components:
         if not re.fullmatch(r"C\d+[A-Z]?", cap.designator, re.I) or len(cap.pin_nets) != 2:
@@ -396,13 +405,25 @@ def identify_sensitive_capacitors(components):
                 roles[cap.designator] = ("feedback_feedforward", [feedback[net][1], outputs[other][1]],
                                         "核对原厂前馈容值、公差、介质与闭环补偿要求。")
                 break
-        if cap.designator not in roles and any(net.upper() in {"GND", "AGND", "PGND", "VSS", "DGND", "0", "0V"} for net in nets):
+        if cap.designator not in roles and frozenset(nets) in resistors and not any(_is_gnd(n) for n in nets):
+            fb_hits = [n for n in sorted(nets) if fb_net_re.search(n)]
+            if len(fb_hits) == 1:
+                other = next(iter(nets - {fb_hits[0]}))
+                roles[cap.designator] = ("feedback_feedforward", [f"net:{fb_hits[0]}", f"net:{other}"],
+                                        "与反馈分压上臂并联的前馈电容，核对原厂前馈容值、公差、介质与闭环补偿要求。")
+        if cap.designator not in roles and any(comp_net_re.search(n) for n in nets):
+            comp_hits = [n for n in sorted(nets) if comp_net_re.search(n)]
+            roles[cap.designator] = ("compensation", [f"net:{comp_hits[0]}"],
+                                    "开关电源环路补偿网络电容，禁止随意替换容值与介质。")
+        if cap.designator not in roles and any(_is_gnd(net) for net in nets):
             for net in sorted(nets):
-                if net in oscillators:
-                    roles[cap.designator] = ("crystal_load", [oscillators[net]], "核对晶体负载容值、公差和板级寄生参数。")
+                if _is_gnd(net):
+                    continue
+                if net in oscillators or xtal_net_re.search(net):
+                    roles[cap.designator] = ("crystal_load", [oscillators.get(net, f"net:{net}")], "核对晶体负载容值、公差和板级寄生参数。")
                     break
-                if net in resets and net not in power_inputs:
-                    roles[cap.designator] = ("startup_reset_rc", [resets[net]], "核对启动和复位时序、容差及实际充放电时间。")
+                if (net in resets or rst_net_re.search(net)) and net not in power_inputs:
+                    roles[cap.designator] = ("startup_reset_rc", [resets.get(net, f"net:{net}")], "核对启动和复位时序、容差及实际充放电时间。")
                     break
                 if net in outputs and (parse_capacitance_farads(cap.value) or 0) >= 0.999e-6:
                     roles[cap.designator] = ("regulator_output_bulk", [outputs[net][1]],

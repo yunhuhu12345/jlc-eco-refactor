@@ -61,6 +61,8 @@ def check_lock(c, device, role, exclusions, components, evidence):
         return 'POLARIZED_CAP_PROTECTED'
     if ref in exclusions.get('精密电阻', ()):
         return 'PRECISION_RESISTOR_PROTECTED'
+    if ref in exclusions.get('反馈分压电阻', ()) or ref in exclusions.get('晶振偏置电阻', ()):
+        return 'SENSITIVE_RESISTOR_PROTECTED'
     if ref in exclusions.get('有待人工复核的敏感件', ()):
         return 'SENSITIVE_CAP_PROTECTED'
     if issue := protection(ref[0], c.raw_properties, role):

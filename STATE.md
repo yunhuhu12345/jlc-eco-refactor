@@ -5,6 +5,13 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 2026-12-18 · 野生六层板 P0 电气护栏漏洞修复（接 6006277）
+
+- 在官方 6 层板 `pix-esp32-p4`（134 件）与第三方 6 层板 `ESP32-S3-PIE`（63 件）深度安全巡检中，揪出并根治 3 项野生工程 P0 防护漏网之鱼：
+  1. **`electrical_guard.protection_groups()` 漏保护野生主控**：原先仅查 `Description/LCSC Part Name` 中的 `CPU内核|MCU|微控制器`，导致两块六层板上的 `ESP32-P4NRW32X`、`ESP32-S3` 均未进入 `主控` 保护组；现统一复用 `pin_to_pin_swap.category()`，全线保护 30+ 主流国产/国际主控与 CAN/RS485 收发器；
+  2. **`identify_sensitive_capacitors()` 漏拦截未建档 Buck 芯片的前馈/环路补偿/复位电容**：当开关电源芯片（如 `TLV62569`、`AP63201`、`SY8089`、`TPS61165`）不在 `CHIP_KNOWLEDGE` 且无引脚名时，原先漏放了 `pix-esp32-p4` 的 `C121/C3`（反馈前馈）与 `C120`（`BL_COMP` 环路补偿）以及 `ESP32-S3-PIE` 的 `C15`（反馈前馈）；现补齐基于电阻并联与 `FB/COMP/XTAL/CHIP_PU` 网络的保守拓扑识别；
+  3. **保护野生反馈分压电阻与晶振偏置电阻**：`protection_groups()` 与 `check_lock()` 新增 `反馈分压电阻`（如 `R1/R2/R114/R115/R10/R12`）与 `晶振偏置电阻`（如 `R17`）拦截，防止普通基础库降本误改电源分压或晶振偏置。
+
 ## 2026-12-18 · 野生工程适配性全面扩容（接 f92110c）
 
 - 面向全网开源板与国产常用器件大幅扩展适配面，并在 11 块真实工程（`Case 1–9 Rev.B` + 官方 6 层 `pix-esp32-p4` + 第三方 6 层 `ESP32-S3-PIE`）完成全量回归：
