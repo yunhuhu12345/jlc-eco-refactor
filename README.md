@@ -27,9 +27,9 @@ Windows 需要 **Python 3.10+**，无需安装第三方包。解压完整仓库�
 | 能力 | 证据类型与结果 | 适用边界 |
 | --- | --- | --- |
 | 阻容基础库降本与碎片归并 | 真实 EDA 写板实测，见 [Rev.B 执行报告](./benchmarks/v0.13_release/report.html)；支持手焊/SMT 双口径与同板已有基础库归并 | SMT 换料费按整板扩展料号净变化估算，实际以订单为准。敏感件须单独复核。 |
-| Buck 跨 Vref 联动 | 真实 EDA 写板实测，[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 与 Rev.B 同组替换 U1、R1、R2 | 3.320 V 为名义分压结果。启动、纹波、瞬态和温升待实物验证。 |
-| 7 类 Pin-to-Pin 核验 | 数字隔离器、RS485、CAN、运放/比较器、固定 LDO、独立 ADC/DAC/传感器、MCU/Flash 保护。[Rev.B 实测记录](./STATE.md) 中 U2 固定 LDO 写入成功，另有 6 组真实反例；另含[无 C 编号提示 DeepSeek 自主评估实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md)（¥0.13 首答准确分析拓扑并拒绝编造假 C 编号） | MCU 禁止自动换料。其他类别按证据逐件评估。独立 ADC/Flash 须另确认寄存器与固件驱动兼容。 |
-| 审批单价防倒亏与多板兼容 | 已在 Case 9 Rev.B 及两块真实 6 层双面开源板（`pix-esp32-p4` 134 件、`ESP32-S3-PIE` 63 件）实测绑定、双面预览与单价核对 | 免费公开价取自立创公开商品页，不含 SMT 专属仓实时库存；纯国内老料缺公开目录页时保留新料单价并明示原件缺价。 |
+| Buck 跨/同 $V_{\text{ref}}$ 联动（14 款已验证） | 真实 EDA 写板实测，[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 与 Rev.B 同组替换 U1、R1、R2；已覆盖 4 类主流 SOT-23-5/6 与 SOIC-8 脚位家族（`MT2492 / MSEUP3458 / MP2359 / JW5026 / TPMP1470 / TPS563201 / MSTPS563201 / AP63201 / TLV62569 / SY8089 / SY8088 / MT3410L / MT3410LB / MP1584`） | 分压输出为名义直流计算结果，已附带 3D 封装尺寸对比（ΔL/ΔW/ΔH）；未建档 Buck 保护反馈分压与前馈电容不乱动；启动、纹波、瞬态和温升待实物验证。 |
+| 8 类 Pin-to-Pin 核验与专用 IC 保护 | 数字隔离器、RS485、CAN、运放/比较器、固定 LDO、高侧/负载开关（含 EN 极性核验，如 `SY6280 ↔ MT9700 / TPS2553 / TPS22919`）、独立 ADC/DAC/传感器/Flash，以及 MCU/USB 转串口/专用协议与 PMIC 保护。[Rev.B 实测记录](./STATE.md) 中 U2 固定 LDO 写入成功，另有 6 组真实反例；另含[无 C 编号提示 DeepSeek 自主评估实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md)（¥0.13 首答准确分析拓扑并拒绝编造假 C 编号） | MCU（30+ 家族）、USB 转串口（CH340/CP2102/FT232）与专用协议/PMIC（TUSB320/LM66200/CH224K 等）禁止自动换料。独立 ADC/Flash 须另确认寄存器与固件驱动兼容。 |
+| 审批单价防倒亏与多板兼容 | 已在 Case 9 Rev.B 及两块真实 6 层双面开源板（`pix-esp32-p4` 134 件 11/11 IC 全识别、`ESP32-S3-PIE` 63 件 4/4 IC 全识别）实测绑定、双面预览与单价核对 | 免费公开价取自立创公开商品页，不含 SMT 专属仓实时库存；纯国内老料缺公开目录页时保留新料单价，并在 `/review` 提供「手动补原价」与「查商城 ↗」入口实时重算整板净省。 |
 | BYOK 10 厂商自配 | 离线与模拟验证覆盖 10 家厂商预设、自定义接口、Windows DPAPI 加密保存与逐次计费确认。另有 [v0.4 云端历史归档](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) | 默认仅存内存。历史云端归档不代表本版已重跑十厂商云端实测。 |
 | 写板回读与自动回滚 | 真实 EDA 隔离副本实测。保存重开核对全板器件、全部焊盘网络、焊盘偏移/重叠/线端余量与 ERC/DRC/飞线 `0→0`，原工程 SHA-256 零变动 | 6 组大料反例中，3 组脚位冲突、2 组线端余量不足写前拦截，U7 保存后新增 1 项间距违规并自动回滚。 |
 

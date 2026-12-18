@@ -64,17 +64,35 @@ def card(title, code, refs, basis, *, status='BLOCKED', **values):
     return dict(title=title, code=code, refs=refs, basis=basis, values=values, status=status)
 
 
+def _pick_buck_experiment_target(sku, spec):
+    """Select a verified pin-compatible Buck target for read-only physical guard experiments."""
+    preferred = solver.CHIP_KNOWLEDGE.get('C89358')
+    if (preferred and sku != 'C89358' and spec.pin_functions == preferred.pin_functions
+            and spec.vref_v != preferred.vref_v):
+        return 'C89358', preferred
+    for cand_sku, cand in solver.CHIP_KNOWLEDGE.items():
+        if (cand_sku != sku and cand.vref_v and cand.pin_functions == spec.pin_functions
+                and cand.vref_v != spec.vref_v and cand.pin_limits):
+            return cand_sku, cand
+    for cand_sku, cand in solver.CHIP_KNOWLEDGE.items():
+        if cand_sku != sku and cand.vref_v and cand.pin_functions == spec.pin_functions and cand.pin_limits:
+            return cand_sku, cand
+    return None, None
+
+
 def regulator(ic, spec, pins, parts, rails):
-    # This experiment is only meaningful on the supported, pin-compatible buck topology.
-    target = solver.CHIP_KNOWLEDGE['C89358']
-    if spec.pin_functions != target.pin_functions or spec.vref_v == target.vref_v:
+    # This experiment is only meaningful on a supported, pin-compatible buck topology.
+    target_sku, target = _pick_buck_experiment_target(ic.supplier_part, spec)
+    if not target:
         return
     ref, fb, en = ic.designator, pins.get('FB'), pins.get('EN')
     if en:
-        for violation in solver.find_chip_pin_overvoltages(target, ic.pin_nets, {en: 18.0}):
+        en_limit = next((p.absolute_max_v for p in target.pin_limits if p.name == 'EN' and p.absolute_max_v), None)
+        probe_v = 18.0 if en_limit == 17.0 else (round(en_limit + 1.0, 1) if en_limit else 18.0)
+        for violation in solver.find_chip_pin_overvoltages(target, ic.pin_nets, {en: probe_v}):
             if violation.pin.name == 'EN' and violation.absolute_limit:
-                yield card(f'{target.model} · EN 假设接入 18 V', 'PIN_ABS_MAX_EXCEEDED', [ref],
-                           '逐物理脚比较绝对最大额定值', net=en, applied_v=18,
+                yield card(f'{target.model} · EN 假设接入 {probe_v:g} V', 'PIN_ABS_MAX_EXCEEDED', [ref],
+                           '逐物理脚比较绝对最大额定值', net=en, applied_v=probe_v,
                            absolute_max_v={pin.name: pin.absolute_max_v for pin in target.pin_limits})
     if not fb:
         return
@@ -121,7 +139,8 @@ def regulator(ic, spec, pins, parts, rails):
                            vref_v=target.vref_v, actual_v=wrong, target_v=solution.v_actual,
                            deviation_pct=(wrong/solution.v_actual-1)*100)
         # Hypothetical 1% pair, never an approved library identity or a write plan.
-        devices = {'C89358': {'Supplier Footprint': 'SOT-23-6'},
+        pkg_label = ic.footprint or ('SOT-23-5' if len(target.pin_functions) == 5 else 'SOT-23-6')
+        devices = {target_sku: {'Supplier Footprint': pkg_label},
                    'upper': {'Value': solution.r_top_label, 'Tolerance': '±1%'},
                    'lower': {'Value': solution.r_bot_label, 'Tolerance': '±1%'}}
         refs = [ref, top.designator, bottom.designator]
@@ -129,6 +148,7 @@ def regulator(ic, spec, pins, parts, rails):
         result = power.evaluate(parts, actions, {k: {'otherProperty': a} for k, a in devices.items()}, rails,
                                 dict(regulator=ref, r_top_designator=refs[1], r_bot_designator=refs[2],
                                      target_vout_v=nominal))
-        yield card(f'{target.model} · 跨 Vref 动态风险', 'POWER_COMPATIBILITY', refs,
+        kind_label = '跨 Vref 动态风险' if spec.vref_v != target.vref_v else '同 Vref 平替动态风险'
+        yield card(f'{target.model} · {kind_label}', 'POWER_COMPATIBILITY', refs,
                    '假设新分压电阻 ±1%，仅作物理估算，须台架核验', status=result['status'], checks=result['checks'], sources=result['sources'])
         return

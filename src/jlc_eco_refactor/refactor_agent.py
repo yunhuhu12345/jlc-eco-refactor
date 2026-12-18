@@ -2324,6 +2324,10 @@ def _extract_smd_size(footprint_str: str) -> str:
 
 def _normalize_ic_package(raw_pkg: str) -> str:
     u = raw_pkg.strip().upper().replace("_", "-")
+    if re.search(r"SOT-?23-?(?:THIN-?)?6|TSOT-?23-?6|SOT-?26\b", u):
+        return "SOT-23-6"
+    if re.search(r"SOT-?23-?(?:THIN-?)?5|TSOT-?23-?5|SOT-?25\b|SC-?74A", u):
+        return "SOT-23-5"
     for std in (
         "SOT-23-6",
         "SOT-23-5",

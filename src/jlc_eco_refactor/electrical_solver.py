@@ -114,6 +114,7 @@ class ChipKnowledge:
 
 
 CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
+    # --- SOT-23-6 家族 A: (BST, GND, FB, EN, VIN, SW) ---
     # C89358 WJ202107 / Aerosemi MT2492 V2.1 pp. 2–3: VIN operation 16 V, abs max 17 V.
     "C89358": ChipKnowledge(
         "MT2492",
@@ -122,6 +123,94 @@ CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
         vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=600_000,
         source="Aerosemi MT2492 Rev1.0/V2.1 C89358 WJ202107 pp.2–3, TA=25°C, VIN 4.5–16 V (operating)",
     ),
+    "C49375221": ChipKnowledge(
+        "MSEUP3458VIR1",
+        ("BST", "GND", "FB", "EN", "VIN", "SW"),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 36.0), ChipPinLimit("5", "VIN", 36.0, 30.0)),
+        vref_v=0.8, vref_25c_v=(0.791, 0.807, 0.823), switching_hz=1_400_000,
+        source="MSKSEMI MSEUP3458VIR1 C49375221 PDF pp.3–4, TA=25°C, VIN 4–18 V (feedback test)",
+    ),
+    "C14259": ChipKnowledge(
+        "MP2359DJ-LF-Z",
+        ("BST", "GND", "FB", "EN", "VIN", "SW"),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 26.0), ChipPinLimit("5", "VIN", 26.0, 24.0)),
+        vref_v=0.81, vref_25c_v=(0.794, 0.810, 0.826), switching_hz=1_400_000,
+        source="MPS MP2359DJ-LF-Z C14259 官方库引脚核验, VIN 4.5–24 V (operating), abs max 26 V",
+    ),
+    "C185109": ChipKnowledge(
+        "JW5026SOTB#TRPBF",
+        ("BST", "GND", "FB", "EN", "VIN", "SW"),
+        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 42.0), ChipPinLimit("5", "VIN", 42.0, 40.0)),
+        vref_v=0.8, vref_25c_v=(0.784, 0.800, 0.816), switching_hz=1_100_000,
+        source="Joulwatt JW5026 C185109 官方库引脚核验, VIN 4.7–40 V (operating), abs max 42 V",
+    ),
+    # --- SOT-23-6 家族 B: (GND, SW, VIN, FB, EN, BST) ---
+    "C558426": ChipKnowledge(
+        "TPMP1470GJ-Z",
+        ("GND", "SW", "VIN", "FB", "EN", "BST"),
+        (ChipPinLimit("4", "FB", 6.0), ChipPinLimit("5", "EN", 18.0), ChipPinLimit("3", "VIN", 18.0, 16.0)),
+        vref_v=0.8,
+        source="TPMP1470GJ-Z C558426 官方库引脚核验, Vref 0.8 V",
+    ),
+    "C116592": ChipKnowledge(
+        "TPS563201DDCR",
+        ("GND", "SW", "VIN", "FB", "EN", "BST"),
+        (ChipPinLimit("4", "FB", 6.0), ChipPinLimit("5", "EN", 19.0), ChipPinLimit("3", "VIN", 19.0, 17.0)),
+        vref_v=0.768, vref_25c_v=(0.753, 0.768, 0.783), switching_hz=580_000,
+        source="TI TPS563201DDCR C116592 官方库引脚核验, VIN 4.5–17 V (operating), Vref 0.768 V",
+    ),
+    "C49208507": ChipKnowledge(
+        "MSTPS563201DDCR",
+        ("GND", "SW", "VIN", "FB", "EN", "BST"),
+        (ChipPinLimit("4", "FB", 6.0), ChipPinLimit("5", "EN", 18.0), ChipPinLimit("3", "VIN", 18.0, 16.0)),
+        vref_v=0.8, vref_25c_v=(0.784, 0.800, 0.816), switching_hz=580_000,
+        source="MSKSEMI MSTPS563201DDCR C49208507 官方库引脚核验, VIN 4–16 V (operating), Vref 0.8 V",
+    ),
+    # --- SOT-23-6 家族 C: (FB, EN, VIN, GND, SW, BST) ---
+    "C2071044": ChipKnowledge(
+        "AP63201WU-7",
+        ("FB", "EN", "VIN", "GND", "SW", "BST"),
+        (ChipPinLimit("1", "FB", 6.0), ChipPinLimit("2", "EN", 35.0), ChipPinLimit("3", "VIN", 35.0, 32.0)),
+        vref_v=0.8, vref_25c_v=(0.788, 0.800, 0.812), switching_hz=500_000,
+        source="DIODES AP63201WU-7 C2071044 官方库引脚核验, VIN 3.8–32 V (operating), abs max 35 V",
+    ),
+    # --- SOT-23-5 低压 5V Buck 家族: (EN, GND, SW, VIN, FB), Vref=0.6 V ---
+    "C141836": ChipKnowledge(
+        "TLV62569DBVR",
+        ("EN", "GND", "SW", "VIN", "FB"),
+        (ChipPinLimit("5", "FB", 6.0), ChipPinLimit("1", "EN", 6.0), ChipPinLimit("4", "VIN", 6.0, 5.5)),
+        vref_v=0.6, vref_25c_v=(0.591, 0.600, 0.609), switching_hz=1_500_000,
+        source="TI TLV62569DBVR C141836 官方库引脚核验, VIN 2.5–5.5 V (operating), 2 A",
+    ),
+    "C479074": ChipKnowledge(
+        "SY8089A1AAC",
+        ("EN", "GND", "SW", "VIN", "FB"),
+        (ChipPinLimit("5", "FB", 6.0), ChipPinLimit("1", "EN", 6.0), ChipPinLimit("4", "VIN", 6.0, 5.5)),
+        vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=1_000_000,
+        source="Silergy SY8089A1AAC C479074 官方库引脚核验, VIN 2.5–5.5 V (operating), 2 A",
+    ),
+    "C79313": ChipKnowledge(
+        "SY8088AAC",
+        ("EN", "GND", "SW", "VIN", "FB"),
+        (ChipPinLimit("5", "FB", 6.0), ChipPinLimit("1", "EN", 6.0), ChipPinLimit("4", "VIN", 6.0, 5.5)),
+        vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=1_500_000,
+        source="Silergy SY8088AAC C79313 官方库引脚核验, VIN 2.5–5.5 V (operating), 1 A",
+    ),
+    "C83223": ChipKnowledge(
+        "MT3410L",
+        ("EN", "GND", "SW", "VIN", "FB"),
+        (ChipPinLimit("5", "FB", 6.0), ChipPinLimit("1", "EN", 6.5), ChipPinLimit("4", "VIN", 6.5, 6.0)),
+        vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=1_500_000,
+        source="Aerosemi MT3410L C83223 官方库引脚核验, VIN 2.3–6.0 V (operating), 1.3 A",
+    ),
+    "C883494": ChipKnowledge(
+        "MT3410LB",
+        ("EN", "GND", "SW", "VIN", "FB"),
+        (ChipPinLimit("5", "FB", 6.0), ChipPinLimit("1", "EN", 7.5), ChipPinLimit("4", "VIN", 7.5, 7.0)),
+        vref_v=0.6, vref_25c_v=(0.588, 0.600, 0.612), switching_hz=1_500_000,
+        source="Aerosemi MT3410LB C883494 官方库引脚核验, VIN 2.3–7.0 V (operating), 1.3 A",
+    ),
+    # --- SOIC-8 降压芯片 ---
     # MPS MP1584 datasheet p. 2: VIN operation 28 V, abs max 30 V.
     "C454188": ChipKnowledge(
         "MP1584EN",
@@ -134,14 +223,6 @@ CHIP_KNOWLEDGE: dict[str, ChipKnowledge] = {
             ChipPinLimit("7", "VIN", 30.0, 28.0),
         ),
         vref_v=0.8,
-    ),
-    "C558426": ChipKnowledge("TPMP1470GJ-Z", ("GND", "SW", "VIN", "FB", "EN", "BST"), vref_v=0.8),
-    "C49375221": ChipKnowledge(
-        "MSEUP3458VIR1",
-        ("BST", "GND", "FB", "EN", "VIN", "SW"),
-        (ChipPinLimit("3", "FB", 6.0), ChipPinLimit("4", "EN", 36.0), ChipPinLimit("5", "VIN", 36.0, 30.0)),
-        vref_v=0.8, vref_25c_v=(0.791, 0.807, 0.823), switching_hz=1_400_000,
-        source="MSKSEMI MSEUP3458VIR1 C49375221 PDF pp.3–4, TA=25°C, VIN 4–18 V (feedback test)",
     ),
 }
 

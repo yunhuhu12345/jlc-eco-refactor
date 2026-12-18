@@ -62,6 +62,10 @@ def protection_groups(components, sensitive):
                 add('CAN收发器', ref)
             if cat == ptp.RS or ('RS485' in desc.replace('-', '') and '收发器' in desc):
                 add('RS485收发器', ref)
+            if re.search(r'CH340|CH341|CH343|CP210\d|FT232|PL2303|USB转串口|USB.*UART', desc):
+                add('USB转串口', ref)
+            elif re.search(r'TUSB320|CH224\w?|TPS65\d+|AXP\d+|IP53\d\d|BQ25\d+|FE1\.1|VL817|SL2\.1|USB\s*HUB|PD协议|LM66200|理想二极管|PMIC', desc):
+                add('专用协议/电源管理', ref)
     return groups
 
 
@@ -236,8 +240,10 @@ def verify_write(parts, actions, devices, evidence, dividers, user_targets, *, d
         old = CHIP_KNOWLEDGE.get(src.supplier_part)
         new = CHIP_KNOWLEDGE.get(action.new_supplier_part) or (dynamic or {}).get(ref)
         props = devices[action.new_supplier_part]['otherProperty']
-        normalize = lambda s: re.sub('[^A-Z0-9]', '', s.upper())
-        if not src.footprint or normalize(src.footprint) != normalize(props.get('Supplier Footprint', '')):
+        from . import pin_to_pin_swap as ptp
+        old_pkg = ptp.package({'Supplier Footprint': src.footprint})
+        new_pkg = ptp.package(props)
+        if not src.footprint or old_pkg != new_pkg:
             raise ValueError('PACKAGE_INCOMPATIBLE')
         pins = tuple(normalize_pin(name) for name in old.pin_functions) if old else tuple(
             normalize_pin(src.pin_names.get(str(i+1), '')) for i in range(len(src.pin_names)))

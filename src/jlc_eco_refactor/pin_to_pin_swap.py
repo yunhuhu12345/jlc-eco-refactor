@@ -12,12 +12,14 @@ CAN = 'can_transceiver'
 AMP = 'opamp_comparator'
 LDO = 'fixed_ldo'
 ADC = 'programmable_adc_ic'
+SW = 'power_switch'
 CHECKS = {
     ISO: '核对隔离耐压、爬电距离、失电默认输出、速率和传播延迟。共地时不构成电气隔离。',
     RS: '核对速率、总线共模范围、节点负载、失效保护和使能时序。',
     CAN: '核对 CAN FD 速率、共模范围、待机模式和逻辑电平。',
     AMP: '核对带宽、压摆率、输入共模范围、失调、输出摆幅及容性负载稳定性。',
     LDO: '核对最低输入、压差、电流、使能阈值、散热和输出电容稳定性。',
+    SW: '核对使能有效电平、限流电阻/阈值、导通电阻 Ron、最大连续电流、反向阻断和软启动时间。',
     ADC: '逐项核对 I2C/SPI 地址、寄存器映射、分辨率、时序及固件驱动代码，不能假定免改代码。',
 }
 
@@ -67,6 +69,12 @@ def category(props, names=()):
         text,
     ):
         return AMP
+    if re.search(
+        r'高侧开关|负载开关|限流开关|配电开关|LOAD\s*SWITCH|POWER\s*DISTRIBUTION|'
+        r'TPS255\d|TPS229\d\d|SY6280|MT9700|AP2141|AP2151|SGM255\d|ETA609\d|RY1303',
+        text,
+    ):
+        return SW
     is_adj = bool(re.search(r'(?:-|\b)ADJ\b|可调|ADJUSTABLE', text) or str(props.get('Output Type', '')).upper() in ('可调', 'ADJUSTABLE'))
     has_ldo = bool(re.search(
         r'AP2112K|TLV755|AMS1117|LM1117|CJ1117|ME6211|XC6206|RT9013|HT73\d\d|'
@@ -94,11 +102,12 @@ def source_kind(ic):
 def package(props):
     name = re.sub(r'[- ]', '', str(props.get('Supplier Footprint', '')).upper())
     aliases = {
-        'SOT25': 'SOT235', 'SOT255': 'SOT235', 'SOT235L': 'SOT235', 'TSOT235': 'SOT235', 'SC74A': 'SOT235',
-        'SOT26': 'SOT236', 'SOT236L': 'SOT236', 'TSOT236': 'SOT236',
+        'SOT25': 'SOT235', 'SOT255': 'SOT235', 'SOT235L': 'SOT235', 'TSOT235': 'SOT235', 'SOT23THIN5': 'SOT235', 'SC74A': 'SOT235',
+        'SOT26': 'SOT236', 'SOT236L': 'SOT236', 'TSOT236': 'SOT236', 'SOT23THIN6': 'SOT236',
         'SOT233': 'SOT23', 'SOT233L': 'SOT23',
         'SOT2233': 'SOT223', 'SOT2233L': 'SOT223', 'SOT2234': 'SOT223',
         'TO2522': 'TO252', 'TO2522(DPAK)': 'TO252', 'TO252(DPAK)': 'TO252', 'DPAK': 'TO252',
+        'SOT363': 'SC706',
     }
     return aliases.get(name, name)
 
@@ -130,7 +139,11 @@ ALIASES = {
     CAN: {'D':'TXD','R':'RXD'},
     AMP: {'+IN':'IN+', '-IN':'IN-', '+':'IN+', '-':'IN-', 'VOUT':'OUT',
           '+VS':'V+', '-VS':'V-', 'VS+':'V+', 'VS-':'V-', 'VCC+':'V+', 'VCC-':'V-'},
-    LDO: {'IN':'VIN','VI':'VIN','INPUT':'VIN','OUT':'VOUT','VO':'VOUT','OUTPUT':'VOUT','CE':'EN'},
+    LDO: {'IN':'VIN','VI':'VIN','INPUT':'VIN','OUT':'VOUT','VO':'VOUT','OUTPUT':'VOUT','CE':'EN',
+          'ADJ(GND)':'GND','VOUT(TAB)':'VOUT','TAB':'VOUT'},
+    SW: {'IN':'VIN','INPUT':'VIN','OUT':'VOUT','OUTPUT':'VOUT','ON':'EN',
+         '/FAULT':'FAULT#','~FAULT':'FAULT#','FLG':'FAULT#','/FLG':'FAULT#','OC':'FAULT#',
+         'SET':'ILIM','ISET':'ILIM','RSET':'ILIM'},
     ADC: {},
 }
 POWER = {'VDD','VCC','V+','VIN','VS','AVDD','DVDD','VIO','VDDIO','IOVDD','VCCA','VCCB',
@@ -183,6 +196,69 @@ def voltage_range(props, supply, kind):
             if 0 < lo <= hi < 1000:
                 return lo, hi
     raise Rejected('SUPPLY_RANGE_INCOMPATIBLE', f'官方资料未提供 {supply} 的完整工作电压范围。')
+
+
+def parse_3d_dimensions(title):
+    """Parse L/W/H in mm from official LCSC 3D Model Title, e.g. SOT-23-5_L2.9-W1.6-H1.1."""
+    text = str(title or '').strip()
+    if not text:
+        return {}
+    dims = {}
+    for axis in ('L', 'W', 'H'):
+        m = re.search(rf'(?:^|[_-]){axis}(\d+(?:\.\d+)?)(?=[_-]|$)', text)
+        if m:
+            dims[axis] = float(m.group(1))
+    return dims
+
+
+def compare_3d_dimensions(old_props, new_props):
+    """Compare L/W/H mechanical envelope deltas between two official LCSC library parts."""
+    old_title = str((old_props or {}).get('3D Model Title') or '').strip()
+    new_title = str((new_props or {}).get('3D Model Title') or '').strip()
+    old_mm, new_mm = parse_3d_dimensions(old_title), parse_3d_dimensions(new_title)
+    delta = {k: round(new_mm[k] - old_mm[k], 3) for k in ('L', 'W', 'H') if k in old_mm and k in new_mm}
+    warnings = []
+    if delta.get('H', 0) > 0.1:
+        warnings.append(f"高度增加 +{delta['H']:.2f} mm，须核对外壳或散热器限高")
+    if delta.get('L', 0) > 0.2 or delta.get('W', 0) > 0.2:
+        warnings.append("封装体外形增大超 0.2 mm，须核对丝印与周边器件间距")
+    if 'H' not in old_mm or 'H' not in new_mm:
+        if old_mm or new_mm:
+            warnings.append("官方库 3D 模型标题缺少高度 H 字段，限高敏感结构请核对手册")
+    def fmt(d):
+        parts = [f"{k}{d[k]:g}" for k in ('L', 'W', 'H') if k in d]
+        return '×'.join(parts) + ' mm' if parts else '未标注'
+    if old_mm and new_mm:
+        h_note = f"（ΔH {delta['H']:+.2f} mm）" if 'H' in delta else ''
+        summary = f"{fmt(old_mm)} → {fmt(new_mm)}{h_note}"
+        if warnings:
+            summary += ' · ' + '；'.join(warnings)
+        elif 'H' in delta:
+            summary += ' · 外形与高度未超限'
+    elif new_mm or old_mm:
+        summary = f"{fmt(old_mm)} → {fmt(new_mm)}（仅单侧有 3D 尺寸标注）"
+    else:
+        summary = ''
+    return dict(old_title=old_title, new_title=new_title, old_mm=old_mm, new_mm=new_mm,
+                delta_mm=delta, warnings=warnings, summary=summary)
+
+
+def _switch_en_polarity(props):
+    text = ' '.join(str(props.get(k, '')) for k in ('Description', 'Input Control Logic', '输入控制逻辑', 'Enable'))
+    if re.search(r'高电平有效|ACTIVE[\s-]*HIGH', text, re.I):
+        return 'HIGH'
+    if re.search(r'低电平有效|ACTIVE[\s-]*LOW', text, re.I):
+        return 'LOW'
+    return ''
+
+
+def _switch_current_ma(props):
+    for key in ('Output Current', 'Current - Output (Max)', '最大连续电流'):
+        m = re.search(r'(\d+(?:\.\d+)?)\s*(m?A)\b', str(props.get(key, '')))
+        if m:
+            return float(m[1]) * (1000 if m[2] == 'A' else 1)
+    m = re.search(r'最大连续电流[:：]\s*(\d+(?:\.\d+)?)\s*(m?A)\b', str(props.get('Description', '')))
+    return float(m[1]) * (1000 if m[2] == 'A' else 1) if m else None
 
 
 def output(props):
@@ -239,6 +315,15 @@ def verify(bridge, sid, ic, sku, evidence):
             return float(m[1]) * (1000 if m[2] == 'A' else 1) if m else None
         if not current(old) or not current(new) or current(new) < current(old):
             raise Rejected('OUTPUT_CURRENT_UNVERIFIED', '额定输出电流不足或缺少可比较的数据。')
+    if kind == SW:
+        if not {'VIN', 'VOUT'} <= roles:
+            raise Rejected('PINOUT_INCOMPATIBLE', '高侧/负载开关缺少 VIN 或 VOUT 引脚定义。')
+        p_old, p_new = _switch_en_polarity(old), _switch_en_polarity(new)
+        if p_old and p_new and p_old != p_new:
+            raise Rejected('PINOUT_INCOMPATIBLE', '开关使能有效电平（高/低电平有效）不一致，禁止直接平替。')
+        c_old, c_new = _switch_current_ma(old), _switch_current_ma(new)
+        if c_old and c_new and c_new < c_old:
+            raise Rejected('OUTPUT_CURRENT_UNVERIFIED', '候选开关最大连续电流低于原件。')
     rails = []
     for p in pins:
         role = p['function']
@@ -275,12 +360,16 @@ def verify(bridge, sid, ic, sku, evidence):
     keys = ('Voltage - Supply','Single supply','Single Supply','Output Voltage','Output Current','Voltage Dropout','Data Rate(Max)','Data Rate','Default Output',
             'Isolation Voltage(Vrms)', 'Gain Bandwidth Product', 'Slew Rate', 'Resolution', 'Interface',
             'Voltage - Supply(VCCA)', 'Voltage - Supply(VCCB)', 'Vos - Input Offset Voltage',
-            'Gain Bandwidth Product(GBW)', 'Slew Rate(SR)', 'Quiescent Current')
+            'Gain Bandwidth Product(GBW)', 'Slew Rate(SR)', 'Quiescent Current', 'Rds On (Typ)', 'Current - Output (Max)')
     changes = [dict(parameter=k, old=old.get(k,'—'), new=new.get(k,'—')) for k in keys if k in old or k in new]
+    dims_3d = compare_3d_dimensions(old, new)
+    if dims_3d['summary']:
+        changes.append(dict(parameter='3D 外形尺寸', old=dims_3d['old_title'] or '—', new=dims_3d['summary']))
     if sku in ('C22365428', 'C22365427'):
         changes.append(dict(parameter='手册依据', old='—', new='美森科 AP2112K-X.XTRG1(MS) 第 3、6–7 页'))
     return devices[sku], dict(category=kind, package=new['Supplier Footprint'], pins=pins, supplies=rails,
-                              changes=changes, review_conditions='确认实际最低供电及逻辑电平。' + CHECKS[kind])
+                              changes=changes, dimensions_3d=dims_3d,
+                              review_conditions='确认实际最低供电及逻辑电平。' + CHECKS[kind])
 
 
 def preflight(board, action, pads):

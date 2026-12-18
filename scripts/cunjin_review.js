@@ -45,6 +45,50 @@ priceBar.innerHTML=`<strong style="color:#08695e">元件单价与综合成本</s
 $('intent').before(priceBar);
 $('revMode').value=revMode;
 
+function openManualPrice(sku){
+  modal(`手动补录 ${sku} 单价`,
+    `<p>该料号（<b>${esc(sku)}</b>）为纯国内老料，海外公开目录无标价。可点下方链接在立创商城核对后填入单颗单价，系统将立即纳入整板净省与防倒亏核算。</p>`+
+    `<p><a href="https://so.szlcsc.com/global.html?k=${encodeURIComponent(sku)}" target="_blank" rel="noopener noreferrer" style="color:#08695e;font-weight:600">在立创商城搜索 ${esc(sku)} ↗</a></p>`+
+    `<label style="display:block;margin-top:10px">单颗参考单价（元 / 颗）：<input id="manualSkuPrice" type="number" min="0" step="0.0001" placeholder="例如 0.035" style="width:140px;margin-left:6px;padding:6px 8px;border:1px solid #bcd4ce;border-radius:6px"></label>`+
+    `<p id="manualPriceErr" style="color:#b72e30;font-size:12px;margin-top:6px"></p>`,
+    '填入并重算',()=>{
+      const raw=parseFloat($('manualSkuPrice')?.value||'');
+      if(!Number.isFinite(raw)||raw<0||raw>100000){
+        if($('manualPriceErr'))$('manualPriceErr').textContent='请输入 0 ~ 100000 之间的有效单价。';
+        return;
+      }
+      const prev=unitQuotes.get(sku)||{code:sku};
+      const next={...prev,code:sku,reference:raw,manual:true};
+      unitQuotes.set(sku,next);
+      try{
+        const deskPrefix=location.pathname.replace(/review$/,'');
+        const key='寸金报价:'+deskPrefix;
+        const cached=JSON.parse(sessionStorage.getItem(key)||'{}');
+        cached[sku]=next;
+        sessionStorage.setItem(key,JSON.stringify(cached));
+      }catch{}
+      $('dialog')?.close();
+      paintPricing();
+      toast(`已补录 ${sku} 单价 ¥${raw}，整板净省已重算`);
+    });
+  setTimeout(()=>$('manualSkuPrice')?.focus(),30);
+}
+function appendManualHelpers(tag,skus){
+  for(const sku of skus.slice(0,2)){
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.textContent=`补 ${sku} 原价`;
+    btn.style.cssText='margin-left:6px;padding:1px 7px;font-size:11px;border:1px solid #9ec7bd;border-radius:4px;background:#fff;color:#08695e;cursor:pointer;vertical-align:middle';
+    btn.onclick=e=>{e.preventDefault();e.stopPropagation();openManualPrice(sku)};
+    const link=document.createElement('a');
+    link.href='https://so.szlcsc.com/global.html?k='+encodeURIComponent(sku);
+    link.target='_blank';link.rel='noopener noreferrer';
+    link.textContent='查商城 ↗';
+    link.style.cssText='margin-left:5px;font-size:11px;color:#0b6e63;text-decoration:underline';
+    link.onclick=e=>e.stopPropagation();
+    tag.append(btn,link);
+  }
+}
 const fmtY=n=>'¥'+Math.abs(n).toFixed(Math.abs(n)<1&&n!==0?3:2);
 function calcNet(){
   const t=totals(),feeder=revMode==='jlc_smt'?t.estimated_saved_feeder_fee_cny:0;
@@ -130,25 +174,30 @@ function paintPricing(){
     const oos=g.actions.some(a=>unitQuotes.get(a.target_lcsc_id)?.count===0);
     const inStock=g.actions.every(a=>(unitQuotes.get(a.target_lcsc_id)?.count||0)>0);
     const stockNote=oos?' · ⚠️ 新料商城无货（库存 0）':inStock?' · 新料有货':'';
+    const hasManual=g.actions.some(a=>unitQuotes.get(a.old_supplier_part)?.manual||unitQuotes.get(a.target_lcsc_id)?.manual);
+    const manualNote=hasManual?'（含手动补价）':'';
     if(!okOld&&!okNew){
+      const miss=[...new Set(g.actions.map(a=>a.old_supplier_part).filter(Boolean))];
       tag.style.color='#64738a';tag.textContent='原件与新料均暂未查到公开参考价';
+      if(miss.length)appendManualHelpers(tag,miss);
     }else if(!okOld&&okNew){
       const miss=[...new Set(g.actions.filter(a=>unitQuotes.get(a.old_supplier_part)?.reference==null).map(a=>a.old_supplier_part))];
       tag.style.color=oos?'#b72e30':'#08695e';
       tag.textContent=`新料单价：${fmtY(gn)} / 套（${revBoards} 块共 ${fmtY(gn*revBoards)}）${stockNote} · 原件 ${miss.join('、')} 无公开目录价`;
+      appendManualHelpers(tag,miss);
     }else if(okOld&&!okNew){
       const miss=[...new Set(g.actions.filter(a=>unitQuotes.get(a.target_lcsc_id)?.reference==null).map(a=>a.target_lcsc_id))];
       tag.style.color='#9c5a08';
-      tag.textContent=`原件单价：${fmtY(go)} / 套 · 新料 ${miss.join('、')} 暂未查到公开价${stockNote}`;
+      tag.textContent=`原件单价：${fmtY(go)} / 套${manualNote} · 新料 ${miss.join('、')} 暂未查到公开价${stockNote}`;
     }else{
       const delta=(gn-go)*revBoards;
       if(delta>0.0005||oos){
         tag.style.color='#b72e30';tag.style.fontWeight='600';
         tag.textContent=(delta>0.0005?`⚠️ 单价更贵：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块多花 ${fmtY(delta)}）`:
-          `单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`)+stockNote;
+          `单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`)+manualNote+stockNote;
       }else{
         tag.style.color='#08695e';
-        tag.textContent=`单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`+stockNote;
+        tag.textContent=`单价：${fmtY(go)} → ${fmtY(gn)} / 套（${revBoards} 块物料省 ${fmtY(-delta)}）`+manualNote+stockNote;
       }
     }
     row.querySelector('.item-main')?.append(tag);

@@ -42,7 +42,8 @@ def saved(job, experiments=False, limits=None):
 
 # Official system-library lookups, 2026-12-15. Search hints only, never approval evidence.
 LABELS = {ptp.ISO: '数字隔离器', ptp.RS: 'RS485 收发器', ptp.CAN: 'CAN 收发器',
-          ptp.AMP: '运放 / 比较器', ptp.LDO: '固定 LDO', ptp.ADC: '转换器 / 传感器'}
+          ptp.AMP: '运放 / 比较器', ptp.LDO: '固定 LDO', ptp.SW: '高侧 / 负载开关',
+          ptp.ADC: '转换器 / 传感器'}
 CATALOG = {
     'C12084': [('C496619', '芯力特 SIT65HVD230DR')],
     'C700177': [('C700160', '圣邦微 SGM58031BXMS10G/TR')],
@@ -53,6 +54,8 @@ CATALOG = {
     'C398363': [('C495835', '圣邦微 SGM8631XN5/TR')],
     'C6186': [('C347222', '友台 UMW AMS1117-3.3'), ('C2841608', '长电 CJ1117-3.3')],
     'C58069': [('C347398', '友台 UMW L78M05CDT')],
+    'C55136': [('C89855', '航天民芯 MT9700')],
+    'C89855': [('C55136', '矽力杰 SY6280AAC')],
 }
 
 

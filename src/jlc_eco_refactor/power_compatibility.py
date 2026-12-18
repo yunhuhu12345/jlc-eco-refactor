@@ -74,12 +74,16 @@ def evaluate(parts, actions, devices, evidence, divider):
     add("pinout_compatibility", _state(old and new and old_pins != new_pins, old and new and pins),
         "old[pin] = new[pin]", f"按物理脚号比较 {chip.supplier_part} → {sku}，共 {len(pins)} 脚", pins=pins)
     pkg = replacements[ref].get("Supplier Footprint")
-    def normalize(name):
-        return re.sub("[^A-Z0-9]", "", name.upper())
-    mismatch = chip.footprint and pkg and normalize(chip.footprint) != normalize(pkg)
+    from . import pin_to_pin_swap as ptp
+    old_pkg = ptp.package({"Supplier Footprint": chip.footprint})
+    new_pkg = ptp.package({"Supplier Footprint": pkg or ""})
+    mismatch = bool(chip.footprint and pkg and old_pkg != new_pkg)
+    dims_3d = ptp.compare_3d_dimensions(chip.raw_properties, replacements[ref])
+    dim_note = f"；3D 尺寸 {dims_3d['summary']}" if dims_3d["summary"] else ""
     add("footprint_and_pad_contact", BLOCK if mismatch else REVIEW,
         "同号焊盘中心偏移 ≤10 mil，重叠 ≥50%，铜线端点余量 ≥1 mil",
-        f"{chip.footprint} → {pkg}，按同号焊盘补偿旋转，等待保存重开核验", contacts=[])
+        f"{chip.footprint} → {pkg}，按同号焊盘补偿旋转，等待保存重开核验{dim_note}",
+        contacts=[], dimensions_3d=dims_3d)
     limits = []
     for name in ("VIN", "EN", "FB"):
         item = next((p for p in new.pin_limits if p.name == name), None) if new else None
