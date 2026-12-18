@@ -353,7 +353,18 @@ def main():
         job=FileInventory(args.project,args.out,decision_file=args.decision_file)
     else:
         bridge=LcedaCliBridge()
-        sessions=[s for s in bridge.list_sessions() if s.get('status')=='alive' and s.get('path') and Path(s['path']).exists()]
+        try:
+            sessions=[s for s in bridge.list_sessions() if s.get('status')=='alive' and s.get('path') and Path(s['path']).exists()]
+        except agent_desk.LcedaCliError:
+            if not args.project:
+                sys.exit(
+                    '未检测到正在运行的嘉立创 EDA 专业版（半离线模式）。\n'
+                    '你可以选择以下任一方式启动寸金：\n'
+                    '  1. 打开嘉立创 EDA 专业版（设置 → 系统设置 → 文件存储 → 半离线模式），打开已保存的工程后再双击 scripts/CunJin.cmd；\n'
+                    '  2. 直接将已保存的 .eprj3 工程或 .epcb2 单板文件拖到 scripts/CunJin.cmd 上（无需开 EDA 即可只读问答与查价）；\n'
+                    '  3. 双击仓库根目录的 CunJin-Demo.cmd，免 EDA 直接体验随包演示工程。'
+                )
+            sessions=[]
         if args.project:
             target=resolve_eprj3_dir(session.checked_path(args.project))[1]
             sessions=[s for s in sessions if Path(s['path']).resolve() in (target,target.parent)]
@@ -365,8 +376,17 @@ def main():
                 job.eda_ready = True
             except agent_desk.LcedaCliError:
                 job.eda_ready = False
-        elif len(sessions)!=1:
-            parser.error('请先在 EDA 打开已保存的 PCB，多个窗口时请将目标 .eprj3 文件拖到启动脚本上。')
+        elif len(sessions)==0:
+            sys.exit(
+                '当前嘉立创 EDA 中没有已保存的打开工程。\n'
+                '请先在 EDA（半离线模式）打开并保存一个本地 .eprj3 工程后重试；\n'
+                '或直接将 .eprj3 / .epcb2 文件拖到 scripts/CunJin.cmd 上，或双击根目录 CunJin-Demo.cmd 免 EDA 体验。'
+            )
+        elif len(sessions)>1:
+            opened = '\n'.join(f"  - {s['path']}" for s in sessions)
+            sys.exit(
+                f'检测到 {len(sessions)} 个已打开的工程窗口，请将目标 .eprj3 文件直接拖到 scripts/CunJin.cmd 上启动：\n{opened}'
+            )
         else:
             job=Job(bridge,sessions[0],args.out,decision_file=args.decision_file)
             job.eda_ready = True
