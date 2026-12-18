@@ -750,7 +750,9 @@ def infer_vendor_from_model_name(model_name: str) -> str:
 def infer_net_voltage_from_name(net_name: str) -> float | None:
     """从网络命名中提取确定性电压下限锚点（如 `VIN_24V` -> 24.0, `VCC_3V3` -> 3.3, `VBUS` -> 5.0）."""
     u = net_name.strip().upper()
-    if u in ("GND", "AGND", "PGND", "DGND", "VSS", "0", "0V"):
+    if u in ("GND", "AGND", "PGND", "DGND", "VSS", "0", "0V", "GNDA", "GNDD", "SGND", "CGND", "EGND", "AVSS", "DVSS") or re.fullmatch(
+        r"(?:[ADPSCE]?GND|VSS)(?:[_-]?(?:ISO|REF|SYS|PWR|USB|CAN|485|\d+))?", u
+    ):
         return 0.0
     if u.startswith("-"):
         positive = infer_net_voltage_from_name(u[1:])
@@ -761,6 +763,10 @@ def infer_net_voltage_from_name(net_name: str) -> float | None:
     m_v_mid = re.search(r"(?:^|[^0-9])(\d{1,2})V(\d)(?:[^0-9]|$)", u)
     if m_v_mid:
         return float(f"{m_v_mid.group(1)}.{m_v_mid.group(2)}")
+    # 匹配 V3P3 / VDD_3P3 / 1P8V / +3P3 等 P 小数点格式
+    m_p_mid = re.search(r"(?:^|[_+\-V])(\d{1,2})P(\d)(?:V|[_+\-]|$)", u)
+    if m_p_mid and ("V" in u or u.startswith("+")):
+        return float(f"{m_p_mid.group(1)}.{m_p_mid.group(2)}")
     # 匹配 24V / 12V / 5V / 48V / +3.3V 等格式
     m_v = re.search(r"(?:^|[^0-9])(\d{1,2}(?:\.\d+)?)V(?:DC)?(?:[^0-9A-Z]|$)", u)
     if m_v:

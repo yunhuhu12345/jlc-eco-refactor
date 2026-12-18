@@ -31,20 +31,57 @@ class Rejected(ValueError):
 def category(props, names=()):
     text = ' '.join(str(props.get(k, '')) for k in ('Description', 'LCSC Part Name', 'Manufacturer Part')).upper()
     pins = {str(p).strip().upper() for p in names}
-    if re.search(r'STM32|GD32|CH32|ESP32|ESP8266|RP2040|NRF52|微控制器|单片机|CPU内核|\bMCU\b|CORTEX-|RISC-V', text) or {'SWCLK','SWDIO'} <= pins:
+    if re.search(
+        r'STM32|GD32|CH32|CH58\d|CH59\d|APM32|MM32|HK32|HC32|CW32|N32G|PY32|AIR001|'
+        r'STC8|STC15|STC32|ESP32|ESP8266|RP2040|RP2350|NRF52|NRF53|ATMEGA|ATTINY|'
+        r'MSP430|PIC16|PIC18|SAMD\d|LPC\d{3,4}|K210|BL616|微控制器|单片机|CPU内核|\bMCU\b|CORTEX-|RISC-V',
+        text,
+    ) or {'SWCLK', 'SWDIO'} <= pins:
         return MCU
-    if re.search(r'RS[- ]?485|THVD14|MAX3485|SIT3485', text) or {'A','B','DE'} <= pins:
+    if re.search(
+        r'RS[- ]?485|THVD14|MAX3485|MAX485|MAX13487|SP3485|SIT3485|TP8485|BL3085|COS3485|ADM2483|SN65HVD1\d|SN65HVD7\d',
+        text,
+    ) or {'A', 'B', 'DE'} <= pins:
         return RS
-    if re.search(r'TCAN\d|65HVD23|CAN(?:FD|总线)?\s*(?:收发|TRANSCEIVER)', text) or {'CANH','CANL'} <= pins:
+    if re.search(
+        r'TCAN\d|65HVD23|TJA104\d|TJA105\d|MCP2551|SIT104\d|SIT105\d|CA-IF105\d|CAN(?:FD|总线)?\s*(?:收发|TRANSCEIVER)',
+        text,
+    ) or {'CANH', 'CANL'} <= pins:
         return CAN
-    if re.search(r'ADUM12|NSI812|数字隔离|DIGITAL ISOLATOR', text) or {'VDD1','VDD2','GND1','GND2','VIA','VOA'} <= pins:
+    if re.search(
+        r'ADUM1[24]|NSI8[12]|ISO7[27]|SI86\d|CA-IS37|数字隔离|DIGITAL ISOLATOR',
+        text,
+    ) or {'VDD1', 'VDD2', 'GND1', 'GND2', 'VIA', 'VOA'} <= pins:
         return ISO
-    if re.search(r'ADS1115|MCP3204|SGM58031|\b(?:ADC|DAC)\d*\b|模数转换|数模转换|传感器|SENSOR|W25Q\d+|GD25Q\d+|串行闪存|NOR\s*FLASH', text):
+    if re.search(
+        r'ADS11\d\d|MCP320\d|SGM58031|HX711|INA219|INA226|\b(?:ADC|DAC)\d*\b|模数转换|数模转换|'
+        r'传感器|SENSOR|BMP280|BME280|SHT3\d|SHT4\d|AHT20|MPU6050|ICM426|'
+        r'W25Q\d+|GD25Q\d+|AT24C\d+|\b24C\d+|串行闪存|NOR\s*FLASH|EEPROM|PCF8574|PCA95\d\d|DS1302|DS3231|RX8025',
+        text,
+    ):
         return ADC
-    if re.search(r'运算放大|运放|比较器|放大器数|OP[ -]?AMP|OPERATIONAL AMPLIFIER|COMPARATOR|TLV9001|LM358', text):
+    if re.search(
+        r'运算放大|运放|比较器|放大器数|OP[ -]?AMP|OPERATIONAL AMPLIFIER|COMPARATOR|'
+        r'TLV900\d|LM358|LM324|LM393|LM290[34]|LMV358|LMV321|TL0[78]2|NE5532|'
+        r'OPA2\d{3}|GS855\d|SGM854\d|SGM863\d|TP156\d|TP555\d|COS358',
+        text,
+    ):
         return AMP
-    if (re.search(r'AP2112K|TLV755|LDO|线性稳压', text) or props.get('Voltage Dropout')) and (
-            str(props.get('Output Type', '')).upper() in ('固定', 'FIXED') or re.search(r'AP2112K-|TLV755\d|固定|FIXED', text)):
+    is_adj = bool(re.search(r'(?:-|\b)ADJ\b|可调|ADJUSTABLE', text) or str(props.get('Output Type', '')).upper() in ('可调', 'ADJUSTABLE'))
+    has_ldo = bool(re.search(
+        r'AP2112K|TLV755|AMS1117|LM1117|CJ1117|ME6211|XC6206|RT9013|HT73\d\d|'
+        r'SGM2019|SGM2212|SPX3819|MIC5219|LP5907|L78M\d\d|L78\d\d|78L\d\d|LDO|线性稳压',
+        text,
+    ) or props.get('Voltage Dropout'))
+    is_fixed = bool(
+        str(props.get('Output Type', '')).upper() in ('固定', 'FIXED')
+        or re.search(
+            r'AP2112K-|TLV755\d|(?:AMS|LM|CJ)1117-\d|ME6211[A-Z]\d\d|XC6206P\d\d|RT9013-\d\d|'
+            r'HT73\d\d|SGM2(?:019|212)-\d|L78M?\d\d|78L\d\d|固定|FIXED',
+            text,
+        )
+    )
+    if has_ldo and is_fixed and not is_adj:
         return LDO
     return ''
 
@@ -56,7 +93,14 @@ def source_kind(ic):
 
 def package(props):
     name = re.sub(r'[- ]', '', str(props.get('Supplier Footprint', '')).upper())
-    return 'SOT235' if name in ('SOT25', 'SOT255') else name
+    aliases = {
+        'SOT25': 'SOT235', 'SOT255': 'SOT235', 'SOT235L': 'SOT235', 'TSOT235': 'SOT235', 'SC74A': 'SOT235',
+        'SOT26': 'SOT236', 'SOT236L': 'SOT236', 'TSOT236': 'SOT236',
+        'SOT233': 'SOT23', 'SOT233L': 'SOT23',
+        'SOT2233': 'SOT223', 'SOT2233L': 'SOT223', 'SOT2234': 'SOT223',
+        'TO2522': 'TO252', 'TO2522(DPAK)': 'TO252', 'TO252(DPAK)': 'TO252', 'DPAK': 'TO252',
+    }
+    return aliases.get(name, name)
 
 
 def compatible(left, right):
@@ -86,7 +130,7 @@ ALIASES = {
     CAN: {'D':'TXD','R':'RXD'},
     AMP: {'+IN':'IN+', '-IN':'IN-', '+':'IN+', '-':'IN-', 'VOUT':'OUT',
           '+VS':'V+', '-VS':'V-', 'VS+':'V+', 'VS-':'V-', 'VCC+':'V+', 'VCC-':'V-'},
-    LDO: {'IN':'VIN','OUT':'VOUT'},
+    LDO: {'IN':'VIN','VI':'VIN','INPUT':'VIN','OUT':'VOUT','VO':'VOUT','OUTPUT':'VOUT','CE':'EN'},
     ADC: {},
 }
 POWER = {'VDD','VCC','V+','VIN','VS','AVDD','DVDD','VIO','VDDIO','IOVDD','VCCA','VCCB',
@@ -191,7 +235,7 @@ def verify(bridge, sid, ic, sku, evidence):
         raise Rejected('FIXED_VOUT_MISMATCH', '固定输出电压缺失或与原件不一致。')
     if kind == LDO:
         def current(props):
-            m = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(m?A)', str(props.get('Output Current', '')))
+            m = re.match(r'\s*(\d+(?:\.\d+)?)\s*(m?A)\b', str(props.get('Output Current', '')))
             return float(m[1]) * (1000 if m[2] == 'A' else 1) if m else None
         if not current(old) or not current(new) or current(new) < current(old):
             raise Rejected('OUTPUT_CURRENT_UNVERIFIED', '额定输出电流不足或缺少可比较的数据。')

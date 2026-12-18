@@ -27,9 +27,17 @@ def search_pages(ctx, keyword):
     return rows
 
 
+_SMD_PKG = re.compile(
+    r'(?:(?:RES|CAP)[-_ ]?SMD[-_ ]?|[RC][-_ ]?)?(0201|0402|0603|0805|1206|1210|1812|2010|2512)'
+    r'(?:[-_ ]?[RCL]|(?:\(\d{4}\)))?',
+    re.I,
+)
+
+
 def keyword_for(kind, a):
-    pkg, value = a.get('Supplier Footprint', ''), a.get('Value', '')
-    if not re.fullmatch(r'(?:0201|0402|0603|0805|1206|1210|1812|2010|2512)', pkg):
+    m_pkg = _SMD_PKG.fullmatch(str(a.get('Supplier Footprint', '')).strip())
+    pkg, value = (m_pkg[1] if m_pkg else ''), a.get('Value', '')
+    if not pkg:
         return None
     if kind == 'R' and re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,5})?[kKM]?Ω', value):
         if value[-2].isdigit():

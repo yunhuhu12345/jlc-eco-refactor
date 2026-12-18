@@ -5,6 +5,14 @@
 - **立项状态**：2026-12-09 17:34 官方审核已通过
 - **仓库地址**：`https://github.com/yunhuhu12345/jlc-eco-refactor`（开发期暂设 Private 防抄袭，提交/推广前切换为 Public）
 
+## 2026-12-18 · 野生工程适配性全面扩容（接 f92110c）
+
+- 面向全网开源板与国产常用器件大幅扩展适配面，并在 11 块真实工程（`Case 1–9 Rev.B` + 官方 6 层 `pix-esp32-p4` + 第三方 6 层 `ESP32-S3-PIE`）完成全量回归：
+  1. **大料与主控识别扩容**（`pin_to_pin_swap.py`、`studio/agent_desk.py`）：MCU 保护扩至 30+ 主流国产/国际家族（新增 `STC8/15/32`、`PY32`、`APM32`、`MM32`、`CW32`、`CH58x/59x`、`RP2350`、`ATMEGA` 等）；固定输出 LDO 补齐 `AMS1117`、`LM1117`、`L78Mxx/L78xx/78Lxx`、`ME6211`、`XC6206`、`RT9013`、`HT7333`、`SGM2019/2212` 等（严格排除 `ADJ` 可调型）；运放/比较器、RS485、CAN、隔离器与 EEPROM/传感器/RTC/Flash 外设全线扩充；新增 `SOT-223-3/4`、`TO-252-2(DPAK)`、`TSOT-23-5/6`、`SOT-23-3` 封装别名及 `VI/VO/CE` LDO 引脚别名；`Case 4/5/6` 上的 `AMS1117-3.3` 与 `L78M05` 即刻实现自动识别。
+  2. **野生阻容封装与电压属性兼容**（`studio/procurement.py`、`studio/parts.py`）：新增严格 `normalize_smd_pkg()`，支持 `R0603`、`C0402`、`0603(1608)`、`0805_L`、`RES-SMD_0603`、`CAP-SMD_1206` 等社区库写法归一化为标准英制封装（安全排除钽电容与排阻），并补齐「额定电压 / 耐压 / Rated Voltage」中英文电压属性键。
+  3. **野生电源轨与多地网名解析**（`llm_router.py`）：`infer_net_voltage_from_name()` 新增 `V3P3 / VDD_3P3 / 1P8V / +3P3` 及 `GND_ISO / SGND / CGND / DGND1` 等常见命名解析，不误伤 `JP1 / SPI3_P1` 等非电源网名。
+  4. 新增 [tests/test_wild_compatibility.py](./tests/test_wild_compatibility.py) 永久回归测试。
+
 ## 2026-12-18 · 无 C 编号提示真云端自主选型与防幻觉实证（接 d88eb7f）
 
 - 使用真实云端 `DeepSeek / deepseek-v4.1-flash` 对 `Case 9 Rev.B` 执行 1 次无任何目标 C 编号提示的只读实测（提问 `推荐 U2 和 U9 国产平替`，`proposal_refs={'U2', 'U9'}`，连接真实嘉立创 EDA `4.1.128` 半离线模式，零重试刷绿，原工程零改动）。

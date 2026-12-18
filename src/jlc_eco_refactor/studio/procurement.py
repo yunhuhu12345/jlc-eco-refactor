@@ -26,16 +26,30 @@ def _number(text, unit):
     return Decimal(match[1]) if match else None
 
 
+_SMD_PKG = re.compile(
+    r'(?:(?:RES|CAP)[-_ ]?SMD[-_ ]?|[RC][-_ ]?)?(0201|0402|0603|0805|1206|1210|1812|2010|2512)'
+    r'(?:[-_ ]?[RCL]|(?:\(\d{4}\)))?',
+    re.I,
+)
+
+
+def normalize_smd_pkg(raw):
+    m = _SMD_PKG.fullmatch(str(raw or '').strip())
+    return m[1] if m else None
+
+
 def _voltage(attrs):
-    values = {_number(attrs[k], 'V(?:DC)?') for k in ('Voltage Rated', 'Voltage Rating',
-              'Maximum Working Voltage', 'Max Working Voltage', 'Working Voltage', 'Voltage - Supply(Max)', 'Voltage-Supply(Max)')
+    values = {_number(attrs[k], 'V(?:DC)?') for k in (
+              'Voltage Rated', 'Voltage Rating', 'Rated Voltage', 'Voltage - Rated',
+              'Maximum Working Voltage', 'Max Working Voltage', 'Working Voltage',
+              'Voltage - Supply(Max)', 'Voltage-Supply(Max)', '额定电压', '耐压')
               if attrs.get(k)}
     return values.pop() if len(values) == 1 else None
 
 
 def _spec(kind, attrs):
-    package = attrs.get('Supplier Footprint', '')
-    if not re.fullmatch(r'0201|0402|0603|0805|1206|1210|1812|2010|2512', package or ''):
+    package = normalize_smd_pkg(attrs.get('Supplier Footprint', ''))
+    if not package:
         return None
     if not re.fullmatch(kind + r'(?:\?|\d+[A-Z]?)', attrs.get('Designator') or kind+'?'):
         return None
