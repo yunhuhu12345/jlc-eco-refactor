@@ -219,7 +219,12 @@ def trial(job, request):
             rows.append(facts[ref])
         else:
             cls = {'基础库': procurement.BASIC, '扩展库': procurement.EXTENDED}.get(row['cls'], '')
-            rows.append(dict(ref=ref, sku=row['sku'], attrs={'Supplier Part': row['sku'], 'JLCPCB Part Class': cls}))
+            extra = {'Supplier Part': row['sku'], 'JLCPCB Part Class': cls}
+            if row.get('model'):
+                extra['Manufacturer Part'] = row['model']
+            if row.get('pkg'):
+                extra['Supplier Footprint'] = row['pkg']
+            rows.append(dict(ref=ref, sku=row['sku'], attrs=extra))
     options = dict(request)
     quotes = options.pop('quotes', {})
     result = procurement.trial(rows, quotes, **options)
@@ -594,6 +599,15 @@ class Job:
         self.catalog = disk.catalog
         if self.session:
             self.catalog.resolve = lambda codes: lookup_links(self.bridge, self.session, codes)
+        elif self.bridge:
+            def _lazy_resolve(codes):
+                norm = {self.root.resolve().as_posix().lower(), self.manifest.resolve().as_posix().lower()}
+                for sess in self.bridge.list_sessions():
+                    p = str(sess.get('path') or '').replace('\\', '/').lower()
+                    if sess.get('status') == 'alive' and p in norm:
+                        return lookup_links(self.bridge, str(sess['sessionId']), codes)
+                return {}
+            self.catalog.resolve = _lazy_resolve
         self.decision_file, self.router = decision_file, router
         self.pending = self.result = self.approval_token = None
         self.agent = None

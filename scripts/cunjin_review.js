@@ -9,12 +9,19 @@ const skuSet=[...new Set(actions.flatMap(a=>[a.old_supplier_part,a.target_lcsc_i
 const unitQuotes=new Map();
 let revBoards=1,revMode='jlc_smt',priceLoading=false,priceQueried=false;
 try{
-  const deskKey=Object.keys(sessionStorage).find(k=>k.startsWith('寸金:'+location.pathname.replace(/review$/,'')));
+  const deskPrefix=location.pathname.replace(/review$/,'');
+  const deskKey=Object.keys(sessionStorage).find(k=>k.startsWith('寸金:'+deskPrefix));
   if(deskKey){
     const s=JSON.parse(sessionStorage.getItem(deskKey)||'{}');
     if(+s.batchSize>=1)revBoards=Math.min(1000000,Math.floor(+s.batchSize));
     if(s.buyMode==='hand_solder'||s.buyMode==='jlc_smt')revMode=s.buyMode;
   }
+  const cached=JSON.parse(sessionStorage.getItem('寸金报价:'+deskPrefix)||'{}');
+  for(const code of skuSet){
+    const item=cached[code];
+    if(item&&(item.reference!=null||item.count!=null))unitQuotes.set(code,item);
+  }
+  if(skuSet.length&&unitQuotes.size)priceQueried=true;
 }catch{}
 
 const priceBar=document.createElement('section');
@@ -27,7 +34,7 @@ priceBar.innerHTML=`<strong style="color:#08695e">元件单价与综合成本</s
     <option value="jlc_smt">嘉立创 SMT（计换料费）</option>
     <option value="hand_solder">手焊散料（免换料费）</option>
   </select>
-  <button class="primary" id="fetchReviewPrices" style="padding:6px 12px;font-size:13px">联网查这 ${skuSet.length} 种变动料号单价</button>
+  <button class="${priceQueried&&unitQuotes.size>=skuSet.length?'secondary':'primary'}" id="fetchReviewPrices" style="padding:6px 12px;font-size:13px">${priceQueried&&unitQuotes.size>=skuSet.length?'刷新单价':priceQueried?`补查剩余 ${skuSet.length-unitQuotes.size} 种变动料号单价`:`联网查这 ${skuSet.length} 种变动料号单价`}</button>
   <span id="priceTotal" style="margin-left:auto;font-weight:600"></span>`;
 $('intent').before(priceBar);
 $('revMode').value=revMode;

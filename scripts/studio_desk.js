@@ -1,6 +1,35 @@
 function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false,market=false,name=board.name}={}){
   const root=$('desk'),one=q=>root.querySelector(q),many=q=>[...root.querySelectorAll(q)];
   const money=n=>n==null?'待补价':'¥'+n.toFixed(2),text=(id,s)=>$(id).textContent=s;
+  // Packaged Case 9 Rev.B offline reference snapshot so Demo Mode shows real cost
+  // ranking and same-board consolidation (C466768 -> C14663) on first paint without
+  // making any automatic network requests. Clearly labeled as non-live reference data.
+  const DEMO_PRICES={
+    C8734:[6.8,12000],C579376:[4.9,8500],C73651:[3.2,6400],C2671345:[2.6,9200],
+    C84681:[1.85,45000],C11376:[1.45,18000],C7519:[0.65,36000],C2073738:[0.62,24000],
+    C207840:[0.58,15000],C165948:[0.55,62000],C49375221:[0.47,21000],C398363:[0.45,19000],
+    C51118:[0.38,52000],C176944:[0.38,41000],C2875274:[0.35,38000],C2760268:[0.28,28000],
+    C124378:[0.22,50000],C124376:[0.18,50000],C124375:[0.14,50000],C8598:[0.12,180000],
+    C87996:[0.11,85000],C14709:[0.06,210000],C13585:[0.055,320000],C50254:[0.032,290000],
+    C15849:[0.028,1019200],C466768:[0.025,0],C106218:[0.024,95000],C22399613:[0.022,42000],
+    C91701:[0.018,68000],C3015156:[0.015,1436000],C52923:[0.015,420000],C1647:[0.014,510000],
+    C15195:[0.013,620000],C14663:[0.012,1480300],C25967:[0.012,350000],C17437:[0.011,480000],
+    C25804:[0.008,2400000],C23186:[0.008,1600000],C23138:[0.008,1300000],C21190:[0.008,1900000],
+    C22967:[0.009,920000]
+  };
+  const demoReferenceQuotes=()=>{
+    const rows=new Map(),stamp='演示参考价 · 非实时';
+    for(const p of board.rows){
+      const code=String(p.sku||'').toUpperCase();
+      if(!/^C[1-9]\d{1,11}$/.test(code)||rows.has(code))continue;
+      const [price,count]=DEMO_PRICES[code]||[0.05,5000];
+      const bulk=/^[RC]\d/i.test(p.ref||'')&&price<0.2;
+      rows.set(code,{code,model:p.model||'',brand:p.brand||'演示快照',
+        package:p.pkg||'',reference:price,count,moq:bulk?10:1,step:bulk?10:1,
+        stock:count>0?'有货':'无货',issue:'',demo_reference:stamp});
+    }
+    return [...rows.values()];
+  };
   const roundJson=obj=>JSON.stringify(obj,(k,v)=>typeof v==='number'&&!Number.isInteger(v)?+v.toFixed(3):v);
   const refs=new Map(board.rows.map(p=>[p.ref,p]));
   const selectedKey='寸金:'+location.pathname+board.id;
@@ -21,7 +50,29 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
     root.classList.add('demo');
     $('binding').classList.add('gold');
     $('freeze').hidden=true;
-    text('marketStatus','仅限本地试算。点击「本地报价」补充单价与库存，或直接导出采购清单。');
+    const btn=document.createElement('button');
+    btn.id='demoRefreshQuote';btn.textContent='联网刷新立创公开价';
+    btn.title='仅在点击确认后查询立创公开商品页，不连 EDA、不写板、不扣模型费';
+    $('shopSlot').append(btn);
+    btn.onclick=async()=>{
+      if(!confirm('确认按本板料号联网刷新立创商城公开参考价与库存？仅只读查价，不连 EDA、不写板、不产生云端模型费用。'))return;
+      btn.disabled=true;btn.textContent='正在刷新公开价…';
+      text('marketStatus','正在联网刷新 Case 9 Rev.B 立创公开参考价（共 40 种料号，分批查询）…');
+      const codes=[...new Set(board.rows.map(r=>r.sku).filter(c=>/^C[1-9]\d{0,11}$/.test(c||'')))];
+      let ok=0;
+      try{
+        for(let i=0;i<codes.length;i+=5){
+          const res=await send('quote',{confirmed:true,codes:codes.slice(i,i+5)});
+          const items=(res.items||[]).filter(it=>!it.issue);
+          if(items.length){budgetUI.load(items);ok+=items.length}
+          text('marketStatus',`已联网刷新 ${Math.min(i+5,codes.length)} / ${codes.length} 种（取得实时公开价 ${ok} 种）…`);
+        }
+        text('marketStatus',`实时公开价刷新完成：已更新 ${ok} / ${codes.length} 种（未命中项保留原演示快照）。`);
+      }catch(e){
+        text('marketStatus',`联网刷新中止（已更新 ${ok} 种）：${e.message}`);
+      }finally{btn.disabled=false;btn.textContent='联网刷新立创公开价'}
+    };
+    text('marketStatus','已载入演示参考快照（非实时商城价，零自动外网请求）。可点右上角按需联网刷新公开价，或直接切换手焊/SMT 试算。');
   }
   let limits={};
   let preset='saving',facet='all',tab='info',focusRef='',zoom=1,center=false,side='all',trial=null,plan=null,roles=null,experiments=null;
@@ -49,6 +100,16 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
     const fields=['batchSize','buyMode','ownQuotes','rate'];
     try{sessionStorage.setItem(selectedKey,JSON.stringify(Object.fromEntries(fields.map(k=>[k,$(k).value]))))}catch{}
   }
+  function cacheLiveQuotes(){
+    if(demo)return;
+    const cached={};
+    for(const [code,q] of Object.entries(snapshot)){
+      if(q&&!q.demo_reference&&(q.reference!=null||q.count!=null))cached[code]={code,reference:q.reference,count:q.count,stock:q.stock,time:q.time};
+    }
+    if(Object.keys(cached).length){
+      try{sessionStorage.setItem('寸金报价:'+location.pathname,JSON.stringify(cached))}catch{}
+    }
+  }
   function updateActions(){
     const state=cjDesk.actionState({bound,writing,trial,preset,plan});
     $('csvOut').disabled=!state.canExport;
@@ -63,7 +124,7 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
     timer=setTimeout(()=>run(async()=>{
       if(state.busy||writing)return;
       const payload=cjDesk.request($('buyMode').value,+$('batchSize').value,+$('rate').value,preset,snapshot,candidates);
-      remember();const result=await send('trial',payload);
+      remember();cacheLiveQuotes();const result=await send('trial',payload);
       if(rev!==version)return;
       trial=result;paint();
     }),120);
@@ -90,7 +151,7 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
     text('extKpi',delta==null?'—':`${delta>0?'+':''}${delta} 种`);text('costKpi',money(fee));
     text('coverage',`已计价 ${before.filter(l=>l.amount!=null).length}/${before.length} · ${smt()?'SMT 仓未核验':'手焊免换料费'}`);
     const changed=updateActions(),hasPrices=before.some(l=>l.amount!=null||l.count!=null);
-    showMessage(demo?(hasPrices?`${changed} 件建议调整 · 演示不写板，可导出采购 CSV。`:'演示不联网查价，请点右上角「本地报价 → 填入本板示例」体验试算，或直接导出 CSV。'):chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
+    showMessage(demo?(hasPrices?`${changed} 件建议调整（当前含演示参考快照，非实时价）· 可切手焊/SMT 或点右上角联网刷新。`:'演示参考快照加载中…'):chip()?`${group.group_id} 不可拆分 · 敏感件逐项确认 ${reviewRefs()}`:
       !hasPrices?`尚未获取报价与库存 · 请先点右上角「查料与备选」或「本地报价」后再对比省钱档位`:
       `${changed} 件建议调整 · ${!bound?'绑定工程后才可审查写板':!group?'芯片档需先完成含芯片的规划':'已完成芯片规划'}${smt()?' · 商城库存快照 ≠ 已核验 SMT 贴片仓库存':''}`);
     drawCards();drawMap();detail();
@@ -295,6 +356,10 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
         if(result.verified){receipt=result;$('mapResult').hidden=false}
       }
       budgetUI.observe(refresh);
+      if(demo){
+        budgetUI.load(demoReferenceQuotes());
+        text('manualStatus','已载入 Case 9 Rev.B 演示参考价 · 非实时（本地快照）');
+      }
       if(saved.ownQuotes)$('reprice').click();else refresh();
     }
   });

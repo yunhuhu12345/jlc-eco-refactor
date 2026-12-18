@@ -209,7 +209,7 @@ function conversation({bound,demo=false,board,send,view,busy,onPlan,load,canStar
     if(!locked&&/缺货|实时查价|查料|采购清单/.test(question)){
       view('buy');
       if(!demo)$('fullScan').click();
-      bubble(`已为你切到右侧「省钱与采购」视图（共 ${board.rows.length} 颗器件）。${demo?'演示模式不联网查价，可点右上角「本地报价 → 填入本板示例」体验试算，或直接导出采购 CSV。':'已为你展开查料确认条，点确认即可联网查询实时库存与单价。'}`,'answer');
+      bubble(`已为你切到右侧「省钱与采购」视图（共 ${board.rows.length} 颗器件）。${demo?'当前已载入演示参考快照（非实时商城价），可直接查看成本排行、同板归并与手焊/SMT 省钱对比，或点右上角「联网刷新立创公开价」。':'已为你展开查料确认条，点确认即可联网查询实时库存与单价。'}`,'answer');
       return;
     }
     if(!bound){

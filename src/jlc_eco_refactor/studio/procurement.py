@@ -103,17 +103,22 @@ def _line(code, demand, q, attrs):
                   count=0 if q.get('stock') == '无货' and not q.get('issue') else stock,
                   buy=None, price=None, amount=None, ready=False, time=q.get('time'))
     if (q.get('code', code) != code or q.get('issue') or not _positive(moq) or not _positive(step)
-            or any(q.get(k) and q[k] != attrs.get(a) for k, a in
+            or any(q.get(k) and attrs.get(a) and q[k] != attrs.get(a) for k, a in
                    [('model', 'Manufacturer Part'), ('package', 'Supplier Footprint')])):
         return result
     buy = (max(moq, demand) + step - 1) // step * step
     result['buy'] = buy
-    tiers = [t for t in q.get('tiers', []) if _positive(t.get('low')) and t['low'] <= buy
+    raw_tiers = q.get('tiers') or []
+    tiers = [t for t in raw_tiers if _positive(t.get('low')) and t['low'] <= buy
              and (t.get('high') is None or _positive(t['high']) and buy <= t['high'])]
-    if len(tiers) != 1:
+    if len(tiers) == 1:
+        raw_price = tiers[0].get('price')
+    elif not raw_tiers and q.get('reference') is not None:
+        raw_price = q.get('reference')
+    else:
         return result
     try:
-        price = Decimal(str(tiers[0].get('price')))
+        price = Decimal(str(raw_price))
     except InvalidOperation:
         return result
     if not price.is_finite() or not 0 < price <= 10**8:

@@ -23,10 +23,11 @@ class DemoTests(unittest.TestCase):
         for module, entry in [(cunjin, 'LcedaCliBridge'), (session, 'LcedaCliBridge'),
                               (agent_desk.llm_router, 'LlmRouter'), (byok, 'PrivateStore'),
                               (agent_desk.llm_router, 'load_model_configs'), (cunjin, 'Market'),
-                              (session, 'catalog_request'), (cunjin, 'query_board')]:
+                              (session, 'catalog_request')]:
             forbidden = stack.enter_context(patch.object(module, entry, side_effect=AssertionError(entry)))
             self.addCleanup(forbidden.assert_not_called)
         job = session.DemoJob()
+        self.catalog_fetch = stack.enter_context(patch.object(job.catalog, 'fetch', return_value={'items': [dict(code='C14663', reference=0.012, count=1000, stock='有货')]}))
         self.addCleanup(lambda: self.assertEqual(session.source_digest(job.root), job.digest))
         self.server = stack.enter_context(cunjin.panel(job))
         thread = threading.Thread(target=self.server.serve_forever, args=(.01,), daemon=True)
@@ -57,6 +58,9 @@ class DemoTests(unittest.TestCase):
         html = response.read().decode()
         self.assertIn('"demo": true', html)
         self.assertIn('演示模式 · 只读 · 无需 EDA · 云端 ¥0', html)
+        self.assertIn('演示参考价 · 非实时', html)
+        self.assertIn('demoReferenceQuotes', html)
+        self.assertIn('demoRefreshQuote', html)
         self.assertTrue(self.server.job.geometry['outline'])
         info = self.post('agent/brief')
         self.assertEqual((info['layers'], info['components']), (4, 72))
@@ -71,6 +75,13 @@ class DemoTests(unittest.TestCase):
         cost = self.post('agent/chat', dict(question='这块板最贵的是什么？怎么省钱？'))
         self.assertEqual((cost['status'], cost['model_calls']), ('answer', 0))
         self.assertIn('扩展库阻容', cost['explanation_zh'])
+        chips_qa = self.post('agent/chat', dict(question='哪个芯片能国产替代？'))
+        self.assertEqual((chips_qa['status'], chips_qa['model_calls']), ('answer', 0))
+        self.assertIn('U1', chips_qa['explanation_zh'])
+        self.assertIn('U3', chips_qa['explanation_zh'])
+        help_qa = self.post('agent/chat', dict(question='报错了怎么办？'))
+        self.assertEqual((help_qa['status'], help_qa['model_calls']), ('answer', 0))
+        self.assertIn('半离线模式', help_qa['explanation_zh'])
         prot = self.post('agent/chat', dict(question='查看全板保护区'))
         self.assertEqual((prot['status'], prot['cards']), ('answer', []))
         proof = self.post('agent/chat', dict(question='演练物理反证'))
@@ -85,16 +96,24 @@ class DemoTests(unittest.TestCase):
             result = self.post('trial', dict(mode=mode, boards=3))
             self.assertEqual(result['mode'], mode)
             self.assertTrue(result['after'])
+        self.catalog_fetch.assert_not_called()
 
     def test_demo_deny_by_default(self):
         self.post('agent/brief', status=403, Origin='https://client')
         self.get('models', 403, **{'X-Cunjin': '0'})
         with self.server.lock:
             self.post('trial', status=409)
-        for route in ['plan', 'apply', 'upgrade', 'catalog', 'quote', 'agent/cancel', 'review/prices']:
+        for route in ['plan', 'apply', 'upgrade', 'catalog', 'agent/cancel', 'review/prices']:
             result = self.post(route, status=403)
             self.assertEqual(result['code'], 'DEMO_READ_ONLY')
             self.assertIn('scripts/CunJin.cmd', result['error'])
+        # In demo mode, read-only public quote still requires explicit confirmation & board SKU
+        self.post('quote', {'confirmed': False, 'codes': ['C14663']}, 400)
+        self.post('quote', {'confirmed': True, 'codes': ['C99999999']}, 400)
+        self.catalog_fetch.assert_not_called()
+        quoted = self.post('quote', {'confirmed': True, 'codes': ['C14663']})
+        self.assertEqual(quoted['items'][0]['code'], 'C14663')
+        self.catalog_fetch.assert_called_once_with(['C14663'])
         for q in ['全板降本', '请写板', '评估 U2 平替', '帮我把阻容都换成基础库']:
             self.post('agent/chat', dict(question=q, confirmed_rails=True), 403)
         for action in [self.server.job.plan, self.server.job.apply, self.server.job.duplicate]:

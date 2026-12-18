@@ -146,9 +146,42 @@ def cost_overview(job, *, demo=False):
     if chips:
         lines.append(f"大料方面，识别到 {len(chips)} 颗可评估国产平替的芯片：{'、'.join(chips[:5])}{' 等' if len(chips) > 5 else ''}。")
     if demo:
-        lines.append("注：单价排行（哪颗料最贵）需联网查立创商城。当前为免 EDA 只读演示模式，可切右侧「省钱与采购 → 本地报价」填入示例试算；完整模式请用 scripts/CunJin.cmd 启动后点「查料与备选」。")
+        lines.append("注：单价排行（哪颗料最贵）已提供本地演示参考快照，可切右侧「省钱与采购」查看或点右上角按需联网刷新立创公开价；真实写板请用 scripts/CunJin.cmd 启动完整模式。")
     else:
         lines.append("如需查看「哪颗料最贵」与实时库存，请切到右侧「省钱与采购」点击「查料与备选」；如需自动生成基础库降本方案，直接点上方「全板稳妥降本」。")
+    return dict(status='answer', explanation_zh='\n'.join(lines), cards=[], model_calls=0)
+
+
+def chip_overview(job, *, demo=False):
+    info = brief(job)
+    mcus = [ref for ref, roles in info['protected'].items() if any('主控' in r for r in roles)]
+    lines = []
+    if info['regulators']:
+        lines.append(f"本板共识别到 {len(info['regulators'])} 颗可评估国产平替的芯片：")
+        for c in info['regulators']:
+            opts = '、'.join(f"{o['model']}({o['sku']})" for o in c.get('options', [])[:2])
+            extra = f" · 预置候选：{opts}" if opts else " · 支持自填立创 C 编号实时核验"
+            lines.append(f"· {c['ref']} {c['label']}（{c['model']}）{extra}")
+    else:
+        lines.append("本板暂未识别到预置可直替的电源或接口芯片，但仍可进行全板扩展阻容转基础库降本。")
+    if mcus:
+        lines.append(f"注意：{'、'.join(mcus)} 为主控芯片，强耦合固件与外设时钟，护栏禁止自动平替。")
+    if demo:
+        lines.append("当前为免 EDA 只读演示模式：可直接点击上方芯片胶囊查看焊盘连接与风险依据；真实查官方库与写板请使用完整模式（scripts/CunJin.cmd）。")
+    else:
+        lines.append("直接点击开场芯片胶囊或右图器件上的「找国产平替」即可逐脚核验，审核通过后仅写入工程副本。")
+    return dict(status='answer', explanation_zh='\n'.join(lines), cards=[], model_calls=0)
+
+
+def help_overview(*, demo=False):
+    lines = [
+        "寸金使用与排错指引：",
+        "1. 查价与成本排行：点右侧「省钱与采购」即可查看整板估算、成本占比和手焊/SMT 换料费差额；联网查立创公开价不需要 API Key，也不需要开 EDA。",
+        "2. 规划与改板写副本：需先打开本机「嘉立创 EDA 专业版」，并在「设置 → 系统设置 → 文件存储」切为「半离线模式」；改版只在独立副本执行，绝不修改原工程。",
+        "3. 自配云端大模型：点顶部「配置模型 API」支持 10 家厂商预设或自定义中转站，默认使用免费本地规则引擎，每次云端调用前都会二次确认计费。",
+    ]
+    if demo:
+        lines.append("当前为免 EDA 只读演示模式（不会写板、不扣云端费），完整改板请运行根目录的 scripts/CunJin.cmd。")
     return dict(status='answer', explanation_zh='\n'.join(lines), cards=[], model_calls=0)
 
 
@@ -266,17 +299,25 @@ class Desk:
             return dict(status='answer', explanation_zh=f'{ref} 是主控，需要迁移固件、时钟和外设，不支持自动换料。',
                         cards=[], code='MCU_FIRMWARE_COUPLED')
         if not req.get('swap') and not req.get('locked_targets') and not ref and (
-                re.search('最贵|多少钱|成本|BOM|清单|概览|怎么省|如何省|能省多少|哪些.*省|哪些.*基础库', q)
+                re.search('报错.*怎么办|连不上|怎么用|使用说明|帮助|教程|半离线', q)
+                and not re.search('写板|改板|写入|执行方案|生成方案|全板降本', q)):
+            return help_overview(demo=self.demo)
+        if not req.get('swap') and not req.get('locked_targets') and not ref and (
+                re.search('(哪个|哪些|有什么).*芯片|芯片.*(国产|替代|平替|能换)|能换哪些芯片', q)
+                and not re.search('写板|改板|写入|执行方案|生成方案|评估.*平替', q)):
+            return chip_overview(job, demo=self.demo)
+        if not req.get('swap') and not req.get('locked_targets') and not ref and (
+                re.search('最贵|太贵|多少钱|成本|BOM|清单|概览|怎么省|如何省|能省多少|怎么查价|查库存|哪些.*省|哪些.*基础库', q)
                 and not re.search('写板|改板|写入|执行方案|生成方案|全板降本|评估.*平替', q)):
             return cost_overview(job, demo=self.demo)
         if not req.get('swap') and not req.get('locked_targets') and '平替' not in q and (
-                re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗', q)
+                re.search('为什么|能否|可以吗|反证|保护区|护栏演练|防幻觉|能不能|能换吗|别动|不要动|不改', q)
                 or not re.search('平替|降本|省钱|替换|换料|优化|更换|换成', q)):
             if not ref:
                 match = re.search(r'\b([A-Z]+\d+[A-Z]?)\b', q, re.I | re.ASCII)
                 if match:
                     ref = match[1].upper()
-            scope = 'proof' if re.search('反证|护栏演练|防幻觉', q) else ('protected' if '保护区' in q else 'all')
+            scope = 'proof' if re.search('反证|护栏演练|防幻觉', q) else ('protected' if re.search('保护区|别动|不要动|不改', q) else 'all')
             return answer(job, ref, rails, scope=scope)
         if self.demo:
             DemoJob.reject()

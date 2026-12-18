@@ -212,7 +212,7 @@ class LocalPanel(BaseHTTPRequestHandler):
                 raise ValueError('请求必须为 JSON 对象。')
             job=self.server.job
             if self.server.demo and not configuring and route not in (
-                    'agent/brief', 'agent/chat', 'snapshot', 'diagnose', 'counterexample', 'trial'):
+                    'agent/brief', 'agent/chat', 'snapshot', 'diagnose', 'counterexample', 'trial', 'quote'):
                 session.DemoJob.reject()
             if configuring:
                 result=self.server.desk.configure(request, delete=route.endswith('/delete'))
@@ -226,7 +226,8 @@ class LocalPanel(BaseHTTPRequestHandler):
             elif route=='catalog':
                 result=session.catalog_request(job, request, native=native, chunked='Transfer-Encoding' in self.headers)
             elif route=='quote':
-                result=query_board(job,self.server.market,request)
+                market = self.server.job.catalog if self.server.demo else self.server.market
+                result=query_board(job,market,request)
             elif route=='upgrade':
                 if not isinstance(job, FileInventory):
                     raise SessionError('ALREADY_BOUND', '工程已绑定。', 409)
