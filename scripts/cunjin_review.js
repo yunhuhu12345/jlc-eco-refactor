@@ -102,26 +102,54 @@ function calcNet(){
   const matSave=oldSum-newSum,net=feeder+matSave;
   return {feeder,oldSum,newSum,matSave,net,priced,missing,total:chosenActions().length};
 }
+const feeBlock=$('feeBlock');
+let feeLabelNode=null,feeSub=null;
+if(feeBlock){
+  const headDiv=feeBlock.firstElementChild;
+  if(headDiv&&headDiv.firstChild&&headDiv.firstChild.nodeType===3)feeLabelNode=headDiv.firstChild;
+  feeSub=document.createElement('div');
+  feeSub.id='feeSub';
+  feeSub.style.cssText='font-size:12px;color:#526b68;margin-top:2px;font-weight:500';
+  feeBlock.append(feeSub);
+}
 function paintPricing(){
   const c=calcNet(),box=$('priceTotal');
   if(executeBottom){
     executeBottom.disabled=!chosen.size;
     executeBottom.textContent=chosen.size?`确认以上 ${c.total} 件，执行到新副本 →`:'请先在上方勾选要替换的器件';
   }
-  const feeEl=$('fee');
-  if(feeEl){
-    if(revMode==='hand_solder'){
-      feeEl.textContent='免换料费';
-      feeEl.style.color='#526b68';
-    }else{
-      const saved=c.feeder;
-      feeEl.textContent=saved<0?`-¥${Math.abs(saved)}`:`¥${saved}`;
-      feeEl.style.color=saved<0?'#b72e30':'';
-    }
-  }
   const chosenOldSkus=new Set(chosenActions().map(a=>a.old_supplier_part).filter(Boolean));
   const blockedSameSku=groups.filter(g=>!chosen.has(g.group_id)&&g.actions.some(a=>chosenOldSkus.has(a.old_supplier_part)))
     .flatMap(g=>g.actions.map(a=>a.designator));
+  const feederTip=revMode==='jlc_smt'&&c.feeder===0&&blockedSameSku.length?` · 勾齐 ${blockedSameSku.slice(0,3).join('、')} 再省 ¥20 换料费`:'';
+  const feeEl=$('fee');
+  if(feeEl){
+    if(priceQueried&&c.priced){
+      if(feeLabelNode)feeLabelNode.textContent=c.net<0?`⚠️ 综合倒亏（${revBoards} 块） `:`综合预计净省（${revBoards} 块） `;
+      feeEl.textContent=c.net<0?`-${fmtY(c.net)}`:fmtY(c.net);
+      feeEl.style.color=c.net<0?'#b72e30':'#08695e';
+      if(feeSub){
+        const matPart=c.matSave>=0?`物料省 ${fmtY(c.matSave)}`:`物料多花 ${fmtY(c.matSave)}`;
+        const feePart=revMode==='jlc_smt'?`换料费 ${c.feeder>=0?'省':'增'} ${fmtY(c.feeder)}`:'手焊免换料费';
+        feeSub.textContent=`${matPart} · ${feePart}${feederTip}`;
+        feeSub.style.color=c.net<0?'#b72e30':feederTip?'#9c5a08':'#08695e';
+      }
+    }else if(revMode==='hand_solder'){
+      if(feeLabelNode)feeLabelNode.textContent='预计省物料费 ';
+      feeEl.textContent='待查单价';
+      feeEl.style.color='#526b68';
+      if(feeSub){feeSub.textContent='手焊免换料费 · 点下方查单价';feeSub.style.color='#526b68'}
+    }else{
+      if(feeLabelNode)feeLabelNode.textContent='预计节省换料费 ';
+      const saved=c.feeder;
+      feeEl.textContent=saved<0?`-¥${Math.abs(saved)}`:`¥${saved}`;
+      feeEl.style.color=saved<0?'#b72e30':'';
+      if(feeSub){
+        feeSub.textContent=feederTip?feederTip.slice(3):'点下方查单价查看物料费差额';
+        feeSub.style.color=feederTip?'#9c5a08':'#526b68';
+      }
+    }
+  }
   if(!priceQueried){
     if(revMode==='hand_solder'){
       box.style.color='#526b68';
@@ -156,7 +184,7 @@ function paintPricing(){
       box.textContent=`⚠️ 综合倒亏 ${fmtY(c.net)}（${feeTxt}，${matTxt}${partial}）— 请谨慎替换！`;
     }else{
       box.style.color='#08695e';
-      box.textContent=`综合预计净省 ${fmtY(c.net)}（${feeTxt}，${matTxt}${partial}）`;
+      box.textContent=`综合预计净省 ${fmtY(c.net)}（${feeTxt}，${matTxt}${partial}）${feederTip}`;
     }
   }
   for(const row of document.querySelectorAll('#list .item[data-idx]')){
