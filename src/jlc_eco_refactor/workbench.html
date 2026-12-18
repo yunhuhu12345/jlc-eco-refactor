@@ -400,7 +400,7 @@ const value=(a,to)=>[(to?a.target_value:a.old_value)||(to?a.new_device_name:a.ol
 function pinEvidence(a){
  const rows=data.pin_checks?.[a.designator];
  if(!rows)return '';
- const labels={'Resolution (Bits)':'分辨率（位）','Voltage - Supply(VCCA)':'A 侧供电','Voltage - Supply(VCCB)':'B 侧供电','Vos - Input Offset Voltage':'输入失调电压','Quiescent Current':'静态电流','Data Rate':'速率','Data Rate(Max)':'最高速率','Default Output':'默认输出','Isolation Voltage(Vrms)':'隔离耐压 (Vrms)','Gain Bandwidth Product':'增益带宽积','Slew Rate':'压摆率','Output Voltage':'固定输出','Output Current':'输出电流','Voltage Dropout':'压差','Resolution':'分辨率','Interface':'接口','Voltage - Supply':'供电','Single supply':'单电源','Single Supply':'单电源'};
+ const labels={'Resolution (Bits)':'分辨率（位）','Voltage - Supply(VCCA)':'A 侧供电','Voltage - Supply(VCCB)':'B 侧供电','Vos - Input Offset Voltage':'输入失调电压','Quiescent Current':'静态电流','Data Rate':'速率','Data Rate(Max)':'最高速率','Default Output':'默认输出','Isolation Voltage(Vrms)':'隔离耐压 (Vrms)','Gain Bandwidth Product':'增益带宽积','Slew Rate':'压摆率','Output Voltage':'固定输出','Output Current':'输出电流','Voltage Dropout':'压差','Resolution':'分辨率','Interface':'接口','Voltage - Supply':'供电','Single supply':'单电源','Single Supply':'单电源','Rds On (Typ)':'导通电阻 (Typ)','Current - Output (Max)':'最大连续电流'};
  return `<table><thead><tr><th>脚号</th><th>原件</th><th>候选</th><th>实际网络</th></tr></thead><tbody>${rows.map(p=>`<tr>${[p.number,p.old,p.new,p.net].map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>` + a.review_evidence.changes.map(p=>`<div>${esc(labels[p.parameter]||p.parameter)}　${esc(p.old)} → ${esc(p.new)}</div>`).join('');
 }
 function guidance(a){
