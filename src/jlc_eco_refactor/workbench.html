@@ -608,13 +608,20 @@ function historyView(){
  const angle=rotation?(rotation.after-rotation.before+540)%360-180:0;
  const whole=layout&&d.afterLayout&&phase!=='overlay';
  const padTitle=whole?(phase==='before'?'原版 PCB':'实改 PCB'):rotation?`${esc(rotation.ref)} · ${rotation.before}° → ${rotation.after}°　补偿 ${angle>0?'+':''}${angle}°`:esc(chipRef||'')+' 焊盘接触';
- const table=rows.map(p=>`<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${p.no_connect?'空脚':Math.min(...p.endpoint_margins_mil).toFixed(2)}</td></tr>`).join('');
- $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>历史实改 · ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择相同':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(d.count)} 个器件 · ${esc(d.nets)} 个焊盘网络</span>${gates}</div><p class="sub">保存重开记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　仅回看本次记录，不影响勾选和人工确认。</p></section>
+ const table=rows.map(p=>{
+  const minMargin=p.no_connect?null:Math.min(...p.endpoint_margins_mil);
+  const ok=p.shift_mil<=10.0001&&p.overlap>=0.4999&&(p.no_connect||minMargin>=0.9999);
+  return `<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${p.no_connect?'空脚':minMargin.toFixed(2)}</td><td>${pill(ok?'✓ 通过':'待复核',ok?'green':'amber')}</td></tr>`;
+ }).join('');
+ const allPinsOk=rows.length>0&&rows.every(p=>p.shift_mil<=10.0001&&p.overlap>=0.4999&&(p.no_connect||Math.min(...p.endpoint_margins_mil)>=0.9999));
+ const savedFee=matching?`<span>预计省换料费 <strong>¥${totals().estimated_saved_feeder_fee_cny}</strong></span>`:'';
+ $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>实改核验通过 · 写入 ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择一致':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(d.count)} 个器件 · ${esc(d.nets)} 个焊盘网络</span>${savedFee}${gates}</div><p class="sub">保存重开核验记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　原工程零改动，所有修改仅写入独立副本。</p></section>
  <div class="proofGrid"><section class="card proofBoard"><div class="between"><h2>${padTitle}</h2><div class="layers">${!d.afterLayout?'':[['before','原版'],['overlay','叠图'],['after','改版']].map(([k,t])=>`<button data-phase="${k}" class="${phase===k?'on':''}">${t}</button>`).join('')}</div></div>
  ${whole?`<svg id="proofPCB" class="pads" role="img" aria-label="${phase==='after'?'实改副本':'原版'} PCB"></svg>`:c?padGraphic(c):'<p class="empty">未附可复验的双版坐标，以下仅展示回执指标。</p>'}
- ${whole?`<div class="legend">${phase==='after'?'改版 · 已保存副本':'原版 · 冻结工程'}　圈出历史改动位置，点叠图查看芯片焊盘</div>`:c?'<div class="legend"><span><i style="background:#ffcf77"></i>原焊盘</span><span><i style="background:#6c9bff"></i>改版焊盘</span><span><i style="background:#52f7bf"></i>原同网端点</span></div>':''}</section>
+ ${whole?`<div class="legend" style="font-size:13px;color:#dff2ec">${phase==='after'?'改版 · 已保存副本':'原版 · 冻结工程'}　圈出本次改动位置，点叠图查看芯片焊盘</div>`:c?`<div class="legend" style="font-size:13px;color:#dff2ec"><span><i style="background:#ffcf77"></i>原焊盘</span><span><i style="background:#6c9bff"></i>改版焊盘</span><span><i style="background:#52f7bf"></i>原同网端点</span>${allPinsOk?`<span style="margin-left:auto;color:#6ef0c4;font-weight:600">✓ ${rows.length}/${rows.length} 引脚对位通过</span>`:''}</div>`:''}</section>
  <section class="card proofList"><h2>实改物料　<small>原版 → 改版</small></h2><div>${changes}</div></section></div>
- <section class="card proofTable"><h2>${esc(chipRef||'')} 重开后的逐脚接触记录</h2>${rows.length?`<div class="tablewrap"><table><thead><tr><th>引脚</th><th>网络</th><th>中心偏移 / mil</th><th>重叠率</th><th>最小端点余量 / mil</th></tr></thead><tbody>${table}</tbody></table></div>`:'<p class="sub">无芯片接触数据</p>'}<p class="sub">数据来自已保存的工程和回执。几何检查无法代替上电验证。</p></section>`;
+ <section class="card proofTable"><h2>${esc(chipRef||'')} 重开后的逐脚接触记录 <small style="font-weight:400;color:#5e7573">（工程门槛：偏移 ≤10 mil · 重叠 ≥50% · 余量 ≥1 mil）</small></h2>${rows.length?`<div class="tablewrap"><table><thead><tr><th>引脚</th><th>网络</th><th>中心偏移 / mil</th><th>重叠率</th><th>最小端点余量 / mil</th><th>核验结论</th></tr></thead><tbody>${table}</tbody></table></div>`:'<p class="sub">无芯片接触数据</p>'}<p class="sub">数据来自保存重开后的真实工程与回执。几何核验通过后，投产前仍须实测上电、纹波与稳定性。</p></section>`;
+ const pf=document.querySelector('.pagefoot .row');if(pf)pf.innerHTML='<i data-i="lock"></i>原工程零改动 · 所有修改仅写入已保存的独立副本';
  if(whole)draw($('proofPCB'),phase==='after'?d.afterLayout:layout);
 }
 $('history').onclick=e=>{

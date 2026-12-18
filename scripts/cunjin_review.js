@@ -4,6 +4,12 @@ execute.className='primary';execute.id='executeCopy';execute.textContent='执行
 $('save').textContent='导出';$('save').className='secondary';$('save').after(execute);
 $('help').before(back);
 const badge=document.querySelector('.off');if(badge)badge.hidden=true;
+const executeBottom=document.createElement('button');
+executeBottom.className='primary';executeBottom.id='executeCopyBottom';
+executeBottom.style.cssText='width:100%;margin-top:10px;padding:11px 14px;font-size:14px;justify-content:center';
+executeBottom.textContent='执行已选器件到新副本 →';
+executeBottom.onclick=()=>execute.click();
+document.querySelector('.changes .foot')?.after(executeBottom);
 
 const skuSet=[...new Set(actions.flatMap(a=>[a.old_supplier_part,a.target_lcsc_id]).filter(c=>/^C[1-9]\d{0,11}$/i.test(c||'')))];
 const unitQuotes=new Map();
@@ -54,6 +60,10 @@ function calcNet(){
 }
 function paintPricing(){
   const c=calcNet(),box=$('priceTotal');
+  if(executeBottom){
+    executeBottom.disabled=!chosen.size;
+    executeBottom.textContent=chosen.size?`确认以上 ${c.total} 件，执行到新副本 →`:'请先在上方勾选要替换的器件';
+  }
   const feeEl=$('fee');
   if(feeEl){
     if(revMode==='hand_solder'){

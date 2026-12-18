@@ -146,7 +146,46 @@ class LocalPanel(BaseHTTPRequestHandler):
             return self.reply(page, 'text/html', status=404)
         result = job.result
         if route=='verified' and result and result.get('verified'):
-            return self.reply((Path(result['folder'])/'verified.html').read_bytes(),'text/html')
+            text = (Path(result['folder'])/'verified.html').read_text(encoding='utf8')
+            folder_json = json.dumps(str(result['folder']), ensure_ascii=False).replace('<', r'\u003c')
+            delivery_js = (
+                f"const _folder={folder_json};"
+                "const _off=document.querySelector('.off');if(_off)_off.hidden=true;"
+                "if($('save'))$('save').hidden=true;"
+                "const _ret=document.createElement('button');_ret.className='primary';_ret.textContent='← 返回工作台';"
+                "_ret.onclick=()=>location.replace('./');$('help')?.before(_ret);"
+                "const _bar=document.createElement('section');_bar.className='card';"
+                "_bar.style.cssText='margin:0 0 14px;padding:14px 18px;border:1px solid #8fd1bf;background:#effaf6;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px';"
+                "_bar.innerHTML=`<strong style=\"color:#08695e\">✓ 改版工程副本已生成</strong>"
+                "<code style=\"background:#fff;border:1px solid #cde4dd;padding:4px 8px;border-radius:6px;font-size:12px;overflow-wrap:anywhere\">${esc(_folder)}</code>"
+                "<button type=\"button\" class=\"secondary\" id=\"copyOutDir\" style=\"padding:5px 10px;font-size:12px\">复制路径</button>"
+                "<span style=\"margin-left:auto;display:flex;gap:8px;flex-wrap:wrap\">"
+                "<a class=\"secondary\" href=\"bom_diff.csv\" download=\"bom_diff.csv\" style=\"text-decoration:none;padding:6px 12px;border-radius:8px;border:1px solid #bcd4ce;background:#fff;color:#102f35;font-weight:600\">下载采购差异 CSV</a>"
+                "<a class=\"secondary\" href=\"report.html\" target=\"_blank\" rel=\"noreferrer\" style=\"text-decoration:none;padding:6px 12px;border-radius:8px;border:1px solid #bcd4ce;background:#fff;color:#102f35;font-weight:600\">打开离线报告 HTML ↗</a>"
+                "<button type=\"button\" class=\"primary\" id=\"backToDesk\" style=\"padding:6px 12px;font-size:13px\">← 返回查看实改地图</button></span>`;"
+                "$('history')?.before(_bar);"
+                "$('backToDesk').onclick=()=>location.replace('./');"
+                "$('copyOutDir').onclick=async()=>{try{await navigator.clipboard.writeText(_folder);toast('已复制副本目录路径')}catch{prompt('请手动复制副本目录路径：',_folder)}};"
+            )
+            return self.reply(paired_page(text, delivery_js), 'text/html')
+        if route=='report.html' and result and result.get('verified'):
+            report_file = Path(result['folder'])/'report.html'
+            if report_file.is_file():
+                return self.reply(report_file.read_bytes(), 'text/html')
+        if route=='bom_diff.csv' and result and result.get('verified'):
+            csv_file = Path(result['folder'])/'bom_diff.csv'
+            if csv_file.is_file():
+                data = csv_file.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/csv; charset=utf-8')
+                self.send_header('Content-Disposition', 'attachment; filename="bom_diff.csv"')
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Referrer-Policy', 'no-referrer')
+                self.send_header('Content-Security-Policy', "frame-ancestors 'none'")
+                self.end_headers()
+                self.wfile.write(data)
+                return
         if route=='result' and result:
             return self.reply(result)
         self.reply({},status=404)
