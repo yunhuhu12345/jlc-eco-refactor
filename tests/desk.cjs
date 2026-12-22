@@ -33,6 +33,12 @@ const trial={before:[{code:'C4',count:3,demand:4,buy:4}],targets:{C1:'C9'},block
 const basic=desk.decisions(board,trial,null,null,false);
 assert.equal(basic.length,4);assert.equal(basic.at(-1).tone,'orange');assert.equal(basic.at(-1).parts.length,2);
 assert.equal(basic.at(-1).short,true);
+const caps=basic.at(-1).parts;
+assert.equal(desk.cardTarget(caps,'c2').ref,'C2');
+assert.equal(desk.cardTarget(caps,'C2','C2').ref,'C2');
+assert.equal(desk.cardTarget(caps,'C4','C1').ref,'C2'); // SKU search still cycles.
+assert.equal(desk.cardTarget(caps,'','C2').ref,'C1');
+assert.equal(desk.cardTarget(['C107','C110','C111'].map(ref=>({ref})),'c111','U1').ref,'C111');
 trial.before[0].count=0;
 assert.equal(desk.decisions(board,trial,null,null,false).at(-1).tone,'red');
 trial.before[0].count=null;

@@ -54,6 +54,13 @@ const cjDesk=(()=>{
     }
     return [...cards.values()];
   }
-  return {snapshot,request,chipGroup,actionState,shortage,decisions};
+  function cardTarget(parts,query,focusRef){
+    const ref=query.trim().toLowerCase();
+    const exact=parts.find(p=>p.ref.toLowerCase()===ref);
+    if(exact)return exact;
+    const i=parts.findIndex(p=>p.ref===focusRef);
+    return parts[(i+1)%parts.length];
+  }
+  return {snapshot,request,chipGroup,actionState,shortage,decisions,cardTarget};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=cjDesk;

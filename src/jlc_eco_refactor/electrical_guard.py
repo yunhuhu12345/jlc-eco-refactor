@@ -62,9 +62,11 @@ def protection_groups(components, sensitive):
                 add('CAN收发器', ref)
             if cat == ptp.RS or ('RS485' in desc.replace('-', '') and '收发器' in desc):
                 add('RS485收发器', ref)
-            if re.search(r'CH340|CH341|CH343|CP210\d|FT232|PL2303|USB转串口|USB.*UART', desc):
+            if c.supplier_part == 'C58756':  # Same exclusion as the Buck swap gate.
+                add('恒流 LED 驱动', ref)
+            elif re.search(r'CH340|CH341|CH343|CP210\d|FT232|PL2303|USB转串口|USB.*UART', desc):
                 add('USB转串口', ref)
-            elif re.search(r'TUSB320|CH224\w?|TPS65\d+|AXP\d+|IP53\d\d|BQ25\d+|FE1\.1|VL817|SL2\.1|USB\s*HUB|PD协议|LM66200|理想二极管|PMIC', desc):
+            elif re.search(r'TUSB320|CH224\w?|TPS65\d+|AXP\d+|IP53\d\d|BQ25\d+|FE1\.1|VL817|SL2\.1|USB\s*HUB|PD协议|LM66200|理想二极管|电子保险丝|PMIC', desc):
                 add('专用协议/电源管理', ref)
     return groups
 

@@ -149,6 +149,40 @@ class WildCompatibilityTests(unittest.TestCase):
         self.assertIn('U102', groups['专用协议/电源管理'])
         self.assertIn('U104', groups['专用协议/电源管理'])
 
+    def test_serial_flash_is_not_labelled_as_a_converter(self):
+        from types import SimpleNamespace
+        from jlc_eco_refactor.studio.agent_desk import large_parts
+        job = SimpleNamespace(properties={
+            'U2': {'Supplier Part': 'C97522', 'Manufacturer Part': 'W25Q256JVEIQ'},
+            'U8': {'Supplier Part': 'C700177', 'Description': 'ADC'},
+        })
+        flash, adc = large_parts(job)
+        self.assertEqual(flash['label'], '串行闪存')
+        self.assertEqual(adc['label'], '转换器 / 传感器')
+
+    def test_saved_power_protection_matches_chip_guard(self):
+        # Pix U109 is excluded from Buck swaps. Case 4 U4 is a dedicated eFuse.
+        parts = [
+            ComponentNode('U109', 'U109', 'S', 'P', supplier_part='C58756',
+                          manufacturer_part='TPS61165DBVR'),
+            ComponentNode('U4', 'U4', 'S', 'P', supplier_part='C544399',
+                          raw_properties={'LCSC Part Name': '60-V, 2-A工业电子保险丝，集成反向输入极性保护'}),
+        ]
+        groups = protection_groups(parts, {})
+        self.assertIn('U109', groups.get('恒流 LED 驱动', set()))
+        self.assertIn('U4', groups.get('专用协议/电源管理', set()))
+
+    def test_3d_summary_shows_each_known_delta_without_inventing_missing_height(self):
+        old = {'3D Model Title': 'SOT-23-5_L2.9-W1.6-H1.1-LS2.8-P0.95'}
+        new = {'3D Model Title': 'TSOT-23-5_L2.9-W1.6-H1.00-LS2.8-P0.95'}
+        text = ptp.compare_3d_dimensions(old, new)['summary']
+        for delta in ('ΔL +0.00 mm', 'ΔW +0.00 mm', 'ΔH -0.10 mm'):
+            self.assertIn(delta, text)
+        partial = ptp.compare_3d_dimensions(old, {'3D Model Title': 'SOT-23-5_L2.9-W1.6'})['summary']
+        self.assertIn('ΔW', partial)
+        self.assertNotIn('ΔH', partial)
+        self.assertIn('缺少高度', partial)
+
     def test_power_switch_en_polarity_and_3d_dimensions(self):
         from jlc_eco_refactor.cli_bridge import LCSC_SYS_LIB_UUID
 

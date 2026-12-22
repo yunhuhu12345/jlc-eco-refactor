@@ -44,10 +44,15 @@ const run = new Function('document', 'assert', 'setTimeout',
     assert.equal(totals().selected_components, 3);
     $('reset').onclick();
     if (data.diff) {
-      show('history'); assert.match($('history').innerHTML, /历史实改 · 11 件/);
+      show('history');
+      assert.match($('history').innerHTML, /实改核验通过 · 写入 11 件/);
+      assert.ok($('history').innerHTML.includes('72/72 个器件等价 · 261 个焊盘网络'));
+      assert.equal(($('history').innerHTML.match(/0 → 0/g)||[]).length, 3);
+      assert.match($('footerNote').textContent, /独立副本/);
       assert.equal($('save').hidden, true);
       assert.equal(await selection(), start);
       show('home'); assert.equal($('save').hidden, false);
+      assert.match($('footerNote').textContent, /勾选和导出均不会修改工程/);
     } else assert.equal($('historyTab').hidden, true);
     assert.match($('list').innerHTML, /条件可换 · 全选多省 ¥20/);
     toggle(byGroup.get('C16'));

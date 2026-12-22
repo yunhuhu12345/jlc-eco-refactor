@@ -67,8 +67,13 @@ def large_parts(job):
         kind = ptp.category(props)
         if not sku or sku in CHIP_KNOWLEDGE or kind not in LABELS:
             continue
+        # Flash shares the firmware review path with converters, but not their display name.
+        label = LABELS[kind]
+        if kind == ptp.ADC and re.search(r'W25Q\d+|GD25Q\d+|串行闪存|NOR\s*FLASH',
+                                         f"{props.get('Manufacturer Part', '')} {props.get('LCSC Part Name', '')}", re.I):
+            label = '串行闪存'
         yield dict(ref=ref, sku=sku, model=props.get('Manufacturer Part') or sku,
-                   category=kind, label=LABELS[kind], linked=[], pins={},
+                   category=kind, label=label, linked=[], pins={},
                    options=[dict(sku=k, model=m) for k,m in CATALOG.get(sku, ())])
 
 

@@ -229,11 +229,13 @@ def compare_3d_dimensions(old_props, new_props):
         parts = [f"{k}{d[k]:g}" for k in ('L', 'W', 'H') if k in d]
         return '×'.join(parts) + ' mm' if parts else '未标注'
     if old_mm and new_mm:
-        h_note = f"（ΔH {delta['H']:+.2f} mm）" if 'H' in delta else ''
-        summary = f"{fmt(old_mm)} → {fmt(new_mm)}{h_note}"
+        changes = '、'.join(f"Δ{k} {v:+.2f} mm" for k, v in delta.items())
+        summary = f"{fmt(old_mm)} → {fmt(new_mm)}"
+        if changes:
+            summary += f"（{changes}）"
         if warnings:
             summary += ' · ' + '；'.join(warnings)
-        elif 'H' in delta:
+        elif len(delta) == 3:
             summary += ' · 外形与高度未超限'
     elif new_mm or old_mm:
         summary = f"{fmt(old_mm)} → {fmt(new_mm)}（仅单侧有 3D 尺寸标注）"

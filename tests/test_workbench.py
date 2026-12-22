@@ -187,6 +187,16 @@ class WorkbenchTests(unittest.TestCase):
     def test_web_selection_with_history(self):
         self._check_js(PROJECT, RECEIPT)
 
+    @unittest.skipUnless(shutil.which('node'), 'Node required for paired review pricing')
+    def test_paired_review_pricing(self):
+        import cunjin
+        workbench.generate(APPROVAL, PROJECT, self.out)
+        script = ''.join((ROOT / 'scripts' / name).read_text(encoding='utf-8')
+                         for name in ('cunjin_common.js', 'cunjin_review.js'))
+        html = cunjin.paired_page(self.out.read_text(encoding='utf-8'), script)
+        subprocess.run(['node', str(ROOT / 'tests/review_pricing.cjs')],
+                       input=html.encode(), check=True, timeout=15)
+
     def _check_js(self, project, receipt):
         workbench.generate(APPROVAL, project, self.out, receipt)
         result = subprocess.run(['node', str(ROOT / 'tests/workbench_selection.cjs'), str(self.out)],

@@ -47,7 +47,7 @@ $('revMode').value=revMode;
 
 function openManualPrice(sku){
   modal(`手动补录 ${sku} 单价`,
-    `<p>该料号（<b>${esc(sku)}</b>）为纯国内老料，海外公开目录无标价。可点下方链接在立创商城核对后填入单颗单价，系统将立即纳入整板净省与防倒亏核算。</p>`+
+    `<p>本次未查到 <b>${esc(sku)}</b> 的公开参考价。可在立创商城核对后填入单颗单价，所有同料号器件将一起重算。</p>`+
     `<p><a href="https://so.szlcsc.com/global.html?k=${encodeURIComponent(sku)}" target="_blank" rel="noopener noreferrer" style="color:#08695e;font-weight:600">在立创商城搜索 ${esc(sku)} ↗</a></p>`+
     `<label style="display:block;margin-top:10px">单颗参考单价（元 / 颗）：<input id="manualSkuPrice" type="number" min="0" step="0.0001" placeholder="例如 0.035" style="width:140px;margin-left:6px;padding:6px 8px;border:1px solid #bcd4ce;border-radius:6px"></label>`+
     `<p id="manualPriceErr" style="color:#b72e30;font-size:12px;margin-top:6px"></p>`,
@@ -92,15 +92,32 @@ function appendManualHelpers(tag,skus){
 const fmtY=n=>'¥'+Math.abs(n).toFixed(Math.abs(n)<1&&n!==0?3:2);
 function calcNet(){
   const t=totals(),feeder=revMode==='jlc_smt'?t.estimated_saved_feeder_fee_cny:0;
-  let oldSum=0,newSum=0,priced=0,missing=0;
+  let oldSum=0,newSum=0,priced=0,missing=0,manual=false;
   for(const a of chosenActions()){
     const qo=unitQuotes.get(a.old_supplier_part),qn=unitQuotes.get(a.target_lcsc_id);
     if(qo?.reference!=null&&qn?.reference!=null){
       oldSum+=qo.reference*revBoards;newSum+=qn.reference*revBoards;priced++;
+      if(qo.manual||qn.manual)manual=true;
     }else missing++;
   }
   const matSave=oldSum-newSum,net=feeder+matSave;
-  return {feeder,oldSum,newSum,matSave,net,priced,missing,total:chosenActions().length};
+  const total=priced+missing;
+  const note=(missing?` · 仅对比 ${priced}/${total} 件`:'')+(manual?' · 含手动补价':'');
+  return {feeder,oldSum,newSum,matSave,net,priced,missing,total,note};
+}
+function feederCompletion(){
+  const skus=new Set(chosenActions().filter(a=>a.old_part_class==='Extended Part').map(a=>a.old_supplier_part));
+  for(const sku of skus){
+    const rest=groups.filter(g=>!chosen.has(g)&&!blocked(g)&&g.actions.some(a=>a.old_supplier_part===sku));
+    if(!rest.length)continue;
+    // Unchanged or protected instances elsewhere in the BOM can keep a feeder in use.
+    const next=totals([...chosen,...rest]);
+    if(!next.eliminated_skus.includes(sku)||next.estimated_saved_feeder_fee_cny<=0)continue;
+    const refs=rest.flatMap(g=>g.actions.filter(a=>a.old_supplier_part===sku).map(a=>a.designator));
+    const label=refs.slice(0,3).join('、')+(refs.length>3?` 等 ${refs.length} 件`:'');
+    return ` · ${rest.some(needs)?'复核后':''}勾齐 ${label} 再省 ¥${next.estimated_saved_feeder_fee_cny} 换料费`;
+  }
+  return '';
 }
 const feeBlock=$('feeBlock');
 let feeLabelNode=null,feeSub=null;
@@ -118,10 +135,7 @@ function paintPricing(){
     executeBottom.disabled=!chosen.size;
     executeBottom.textContent=chosen.size?`确认以上 ${c.total} 件，执行到新副本 →`:'请先在上方勾选要替换的器件';
   }
-  const chosenOldSkus=new Set(chosenActions().map(a=>a.old_supplier_part).filter(Boolean));
-  const blockedSameSku=groups.filter(g=>!chosen.has(g.group_id)&&g.actions.some(a=>chosenOldSkus.has(a.old_supplier_part)))
-    .flatMap(g=>g.actions.map(a=>a.designator));
-  const feederTip=revMode==='jlc_smt'&&c.feeder===0&&blockedSameSku.length?` · 勾齐 ${blockedSameSku.slice(0,3).join('、')} 再省 ¥20 换料费`:'';
+  const feederTip=revMode==='jlc_smt'&&c.feeder===0?feederCompletion():'';
   const feeEl=$('fee');
   if(feeEl){
     if(priceQueried&&c.priced){
@@ -131,7 +145,7 @@ function paintPricing(){
       if(feeSub){
         const matPart=c.matSave>=0?`物料省 ${fmtY(c.matSave)}`:`物料多花 ${fmtY(c.matSave)}`;
         const feePart=revMode==='jlc_smt'?`换料费 ${c.feeder>=0?'省':'增'} ${fmtY(c.feeder)}`:'手焊免换料费';
-        feeSub.textContent=`${matPart} · ${feePart}${feederTip}`;
+        feeSub.textContent=`${matPart} · ${feePart}${c.note}${feederTip}`;
         feeSub.style.color=c.net<0?'#b72e30':feederTip?'#9c5a08':'#08695e';
       }
     }else if(revMode==='hand_solder'){
@@ -158,9 +172,8 @@ function paintPricing(){
       box.style.color='#526b68';
       box.textContent='当前未勾选替换项 — 点左侧按钮可查变动料号单价';
     }else if(c.feeder===0){
-      const hint=blockedSameSku.length?`（如待复核的 ${blockedSameSku.slice(0,3).join('、')}，勾齐同料号才省 ¥20）`:'（板上仍有受保护的同料号实例，无法整类消除）';
       box.style.color='#9c5a08';
-      box.textContent=`当前换料费省 ¥0${hint} · 点左侧按钮查元件单价`;
+      box.textContent=`当前换料费省 ¥0${feederTip} · 点左侧按钮查元件单价`;
     }else{
       box.style.color='#08695e';
       box.textContent=`已预计${c.feeder>=0?'省':'增'}换料费 ${fmtY(c.feeder)} · 建议点左侧按钮查单价，防止元件变贵倒亏`;
@@ -176,7 +189,7 @@ function paintPricing(){
       if(unitQuotes.get(a.target_lcsc_id)?.reference==null)m.push(a.target_lcsc_id);
       return m;
     }).filter(Boolean))];
-    const partial=c.missing?`（已对比 ${c.priced}/${c.total} 件，${missingSkus.slice(0,2).join('、')} 无公开目录价）`:'';
+    const partial=c.missing?`（已对比 ${c.priced}/${c.total} 件，${missingSkus.slice(0,2).join('、')} 暂未查到参考价）`:'';
     const matTxt=c.matSave>=0?`物料省 ${fmtY(c.matSave)}`:`物料多花 ${fmtY(c.matSave)}`;
     const feeTxt=revMode==='jlc_smt'?`换料费 ${c.feeder>=0?'省':'增'} ${fmtY(c.feeder)}`:'手焊免换料费';
     if(c.net<0){
@@ -231,16 +244,34 @@ function paintPricing(){
     row.querySelector('.item-main')?.append(tag);
   }
 }
+// Filters, search and clearing the search box rebuild the list without a full render.
+const origRenderList=renderList;
+renderList=function(){origRenderList();paintPricing()};
+$('search').oninput=renderList;
 const origRender=render;
-render=function(){origRender();paintPricing()};
-$('revBoards').oninput=()=>{const n=Math.floor(+$('revBoards').value);if(n>=1&&n<=1000000){revBoards=n;paintPricing()}};
+render=function(){origRender();if(page!=='home')paintPricing()};
+$('revBoards').oninput=()=>{
+  const n=Number($('revBoards').value);
+  if(Number.isInteger(n)&&n>=1&&n<=1000000){revBoards=n;paintPricing()}
+};
+$('revBoards').onchange=()=>{
+  if(Number($('revBoards').value)!==revBoards){
+    $('revBoards').value=revBoards;
+    toast(`请输入 1 至 1000000 的整数，已恢复为 ${revBoards} 块`);
+  }
+};
 $('revMode').onchange=()=>{revMode=$('revMode').value;paintPricing()};
 $('fetchReviewPrices').onclick=async()=>{
   if(priceLoading||!skuSet.length)return;
   priceLoading=true;$('fetchReviewPrices').disabled=true;$('fetchReviewPrices').textContent=`正在查 ${skuSet.length} 种变动料号公开价…`;
   try{
     const res=await sendTask('review/prices',{confirmed:true});
-    for(const item of res.items||[])unitQuotes.set(item.code,item);
+    for(const item of res.items||[]){
+      const previous=unitQuotes.get(item.code);
+      // A refresh may update stock without finding a public price. Keep even a manual zero.
+      unitQuotes.set(item.code,previous?.manual&&item.reference==null
+        ?{...item,reference:previous.reference,manual:true}:item);
+    }
     priceQueried=true;paintPricing();
     $('fetchReviewPrices').className='secondary';
     $('fetchReviewPrices').textContent=res.limited?'部分限流 · 重新查单价':'刷新单价';
@@ -256,9 +287,9 @@ execute.onclick=()=>{
   const refs=chosenActions().map(a=>a.designator),t=totals(),c=calcNet();
   const oosRefs=priceQueried?chosenActions().filter(a=>unitQuotes.get(a.target_lcsc_id)?.count===0).map(a=>a.designator):[];
   const oosWarning=oosRefs.length?`<div class="warning" style="background:#ffeae8;color:#a52325;border-color:#f2b6b7">⚠️ 警告：所选目标料号在立创商城查询时显示库存为 0（涉及 ${oosRefs.map(esc).join('、')}），请确认备货渠道。</div>`:'';
-  const costWarning=priceQueried&&c.priced&&c.net<0?`<div class="warning" style="background:#ffeae8;color:#a52325;border-color:#f2b6b7">⚠️ 警告：按当前 ${revBoards} 块板公开单价测算，本次替换综合多花 <b>${fmtY(c.net)}</b>（元件变贵超过了省下的换料费），请确认是否仍要执行。</div>`:'';
+  const costWarning=priceQueried&&c.priced&&c.net<0?`<div class="warning" style="background:#ffeae8;color:#a52325;border-color:#f2b6b7">⚠️ 警告：按当前 ${revBoards} 块板参考单价测算，本次替换综合多花 <b>${fmtY(c.net)}</b>（元件变贵超过了省下的换料费），请确认是否仍要执行。</div>`:'';
   const feeLine=revMode==='jlc_smt'?`预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b>`:'手焊散料（免换料费）';
-  modal('确认在新副本上执行',`<p>${esc(data.name)}　·　${esc(data.project.slice(0,12))}</p><p>本次选择 <b>${refs.length} 件</b>，${feeLine}${priceQueried&&c.priced?`，${revBoards} 块综合${c.net>=0?'净省':'多花'} <b>${fmtY(c.net)}</b>`:''}。</p><p>${refs.map(esc).join('、')}</p>${costWarning}${oosWarning}<p>程序会重新核对工程和选择单，再在独立副本同步原理图与 PCB，保存重开并检查。</p>${[...chosen].some(chip)?'<div class="warning">含芯片联动改版，须另行验证上电、纹波与稳定性。</div>':''}<p id="outcome" role="status"></p>`,'确认执行',async()=>{
+  modal('确认在新副本上执行',`<p>${esc(data.name)}　·　${esc(data.project.slice(0,12))}</p><p>本次选择 <b>${refs.length} 件</b>，${feeLine}${priceQueried&&c.priced?`，${revBoards} 块综合${c.net>=0?'净省':'多花'} <b>${fmtY(c.net)}</b>${c.note}`:''}。</p><p>${refs.map(esc).join('、')}</p>${costWarning}${oosWarning}<p>程序会重新核对工程和选择单，再在独立副本同步原理图与 PCB，保存重开并检查。</p>${[...chosen].some(chip)?'<div class="warning">含芯片联动改版，须另行验证上电、纹波与稳定性。</div>':''}<p id="outcome" role="status"></p>`,'确认执行',async()=>{
     const ok=$('ok'),msg=$('outcome');ok.disabled=true;execute.disabled=true;back.disabled=true;
     const dialog=$('dialog');dialog.oncancel=e=>e.preventDefault();$('cancel').hidden=true;$('close').hidden=true;
     msg.textContent='正在核对原板、生成副本并重开验证。请保持 EDA 和本地助手运行。';

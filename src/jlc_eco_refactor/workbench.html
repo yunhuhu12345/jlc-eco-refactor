@@ -282,7 +282,7 @@ h1{font-size:21px}
 <aside class="card changes"><div class="between changes-title"><h2 class="row">改版清单 <span class="count" id="count"></span></h2><div class="row"><button class="text-btn" id="reset"><i data-i="reset"></i>重置</button><button class="icon" title="查找器件" aria-label="查找器件" id="searchBtn"><i data-i="search"></i></button></div></div>
 <div class="searchbox" id="searchbox" hidden><i data-i="search"></i><input type="search" id="search" aria-label="搜索位号或料号" placeholder="全板搜索位号或料号"><button class="icon" id="closeSearch" aria-label="关闭查找"><i data-i="x"></i></button></div><div class="tabs" id="filters"></div><div class="scroller" id="list"></div><div class="between foot"><span class="row"><i data-i="box"></i>扩展料号净减少 <strong id="net"></strong> 种</span><button class="text-btn" id="breakdown">费用明细<i data-i="right"></i></button></div></aside></div>
 <section id="history" hidden></section><section id="bom" class="card alt" hidden></section><section id="checks" class="card alt" hidden></section>
-<footer class="pagefoot"><span class="row"><i data-i="lock"></i>离线审阅 · 勾选和导出均不会修改工程</span><span class="mono" id="hash"></span></footer></main>
+<footer class="pagefoot"><span class="row"><i data-i="lock"></i><span id="footerNote">离线审阅 · 勾选和导出均不会修改工程</span></span><span class="mono" id="hash"></span></footer></main>
 <dialog id="dialog"><header class="between"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="关闭"><i data-i="x"></i></button></header><article id="modalBody"></article><footer id="modalFoot"></footer></dialog><div id="toast" role="status" hidden></div>
 <script id="payload" type="application/json">@@WORKBENCH@@</script>
 <script>
@@ -391,9 +391,15 @@ $('layers').onclick=e=>{const b=e.target.closest('button');if(!b||!layout)return
 function switchLayer(){if(!layout)return;art.querySelectorAll('[data-side]').forEach(n=>{n.style.opacity=layer==='all'?(n.dataset.side==='2'?.52:1):n.dataset.side===layer?1:0});document.querySelectorAll('#silk').forEach(n=>n.style.opacity=layer==='2'?.18:1)}
 function modal(title,body,ok,fn){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modalFoot').innerHTML=ok?`<button class="secondary" id="cancel">取消</button><button class="primary" id="ok">${esc(ok)}</button>`:'<button class="primary" id="cancel">知道了</button>';$('cancel').onclick=()=>$('dialog').close();if(ok)$('ok').onclick=fn;$('dialog').showModal()}
 $('close').onclick=()=>$('dialog').close();let timer;function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
+// The signed selection always carries the plan's SMT estimate, even in hand-solder mode.
+const handSolder=()=>$('revMode')?.value==='hand_solder';
+function feederEstimate(t){
+ const fee=t.estimated_saved_feeder_fee_cny;
+ return (handSolder()?'手焊免换料费，按 SMT 估算':'预计')+(fee<0?'增加':'节省')+'换料费 <b>¥'+Math.abs(fee)+'</b>';
+}
 function fees(){const t=totals(),gone=t.eliminated_skus,added=t.introduced_skus;
  const retained=[...new Set(chosenActions().filter(a=>a.old_part_class==='Extended Part'&&!gone.includes(a.old_supplier_part)).map(a=>a.old_supplier_part))];
- modal('换料费明细',`<p>按整板扩展库料号去重。只有该料号的最后一处也被替换，才计算节省。</p><div class="checkrow">${pill('消除 '+gone.length+' 种','green')}<div>${esc(gone.join('、')||'—')}</div></div><div class="checkrow">${pill('新增 '+added.length+' 种','blue')}<div>${esc(added.join('、')||'—')}</div></div>${retained.length?`<div class="checkrow">${pill('仍在使用','amber')}<div>${esc(retained.join('、'))}</div></div>`:''}<h3 class="subhead">(${gone.length} − ${added.length}) × ¥${data.fee} = ¥${t.estimated_saved_feeder_fee_cny}</h3><small>单次 SMT 换料费估算，不含元件单价、贴片费和其他费用，以实际订单为准。</small>`)}
+ modal(handSolder()?'手焊免换料费 · SMT 对比明细':'换料费明细',`<p>按整板扩展库料号去重。只有该料号的最后一处也被替换，才计算节省。</p><div class="checkrow">${pill('消除 '+gone.length+' 种','green')}<div>${esc(gone.join('、')||'—')}</div></div><div class="checkrow">${pill('新增 '+added.length+' 种','blue')}<div>${esc(added.join('、')||'—')}</div></div>${retained.length?`<div class="checkrow">${pill('仍在使用','amber')}<div>${esc(retained.join('、'))}</div></div>`:''}<h3 class="subhead">(${gone.length} − ${added.length}) × ¥${data.fee} = ¥${t.estimated_saved_feeder_fee_cny}</h3><small>单次 SMT 换料费估算，不含元件单价、贴片费和其他费用，以实际订单为准。</small>`)}
 $('feeBlock').onclick=fees;$('breakdown').onclick=fees;
 $('help').onclick=()=>modal('工作台使用说明',`<p>本地选料只筛选已冻结候选，不调用模型。试试“只换 U1、C1”“只换基础库，保留 C1”“降本并平替芯片，保留敏感件”。保留条件仅用于这次筛选，后续手动修改仍以导出清单为准。板图采用源工程坐标，器件外观为示意。顶层和底层按钮筛选走线，始终按顶视方向查看，不含覆铜或内层细节。</p><p>点板上位号或清单行查看原因，点方框选组。在「全部」中搜索位号或料号也可定位保留原件。默认选择无逐项确认要求的可选组，电源组仍须阅读电气核验。敏感件须逐项确认，刷新后恢复默认。</p><p>导出的 selection.json 仅适用于当前审批单。连接本机助手时，可点「执行到新副本」并确认。离线快照只导出选择单，须在工程副本上用 CLI 执行。分发前注意页面内含设计和物料数据。</p><h3 class="subhead">原始任务</h3><p>${esc(data.query||'本地规则规划')}</p><small class="mono">${esc(data.plan)}</small>`);
 const value=(a,to)=>[(to?a.target_value:a.old_value)||(to?a.new_device_name:a.old_supplier_part),to?a.target_voltage:a.old_voltage].filter(Boolean).join(' · ');
@@ -485,6 +491,7 @@ function checks(){let html='<div class="between"><h2>电气核验</h2>'+pill('�
 }
 $('checks').onclick=e=>{const b=e.target.closest('[data-to]');if(b)locate(b.dataset.to,true)};
 function show(name){page=name;
+ $('footerNote').textContent=page==='history'?'保存重开记录 · 仅写入独立副本':'离线审阅 · 勾选和导出均不会修改工程';
  $('intent').hidden=page!=='home';$('save').hidden=page==='history';$('metrics').hidden=page==='history';
  for(const b of $('nav').children){b.classList.toggle('on',b.dataset.tab===name);$(b.dataset.tab).hidden=b.dataset.tab!==name}render()}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.tab)};
@@ -501,7 +508,7 @@ async function selection(){const t=totals(),refs=chosenActions().filter(a=>a.rev
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));const seal=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
  return raw.slice(0,-1)+',"selection_sha256":"'+seal+'"}\n';
 }
-$('save').onclick=()=>{const t=totals();modal('导出选择单',`<p>已选 ${chosen.size} 组，共 <b>${t.selected_components} 件</b>，预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b>。</p><p>${esc(chosenActions().map(a=>a.designator).join('、'))}</p>${[...chosen].some(chip)?'<div class="warning">请阅读电气核验中的待验证条件。输出、纹波及稳定性仍需实测。</div>':''}<p>下载 selection.json 后需配合原审批单使用。本次操作只生成文件。</p>`,'下载 JSON',async()=>{try{const content=await selection(),url=URL.createObjectURL(new Blob([content],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='selection.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('dialog').close();toast('已请求下载 selection.json')}catch(e){$('modalBody').textContent='生成失败，请在支持本地 Web Crypto 的浏览器中打开工作台。'}})};
+$('save').onclick=()=>{const t=totals();modal('导出选择单',`<p>已选 ${chosen.size} 组，共 <b>${t.selected_components} 件</b>，${feederEstimate(t)}。</p><p>${esc(chosenActions().map(a=>a.designator).join('、'))}</p>${[...chosen].some(chip)?'<div class="warning">请阅读电气核验中的待验证条件。输出、纹波及稳定性仍需实测。</div>':''}<p>下载 selection.json 后需配合原审批单使用。本次操作只生成文件。</p>`,'下载 JSON',async()=>{try{const content=await selection(),url=URL.createObjectURL(new Blob([content],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='selection.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);$('dialog').close();toast('已请求下载 selection.json')}catch(e){$('modalBody').textContent='生成失败，请在支持本地 Web Crypto 的浏览器中打开工作台。'}})};
 // Recognize whole clauses only. Unrecognized text must never broaden a proposal.
 function proposal(raw){
  const text=raw.normalize('NFKC').trim().replace(/[。.!！]$/,'').trim().toUpperCase();
@@ -568,7 +575,7 @@ function previewRequest(){
  try{
   const {next,notes}=proposal($('request').value),t=totals(next);
   const names=[...next].flatMap(g=>g.actions.map(a=>a.designator));
-  modal('核对建议范围',`<p>将选择 <b>${names.length} 件</b>，预计节省换料费 <b>¥${t.estimated_saved_feeder_fee_cny}</b></p><p class="mono">${esc(names.join('、'))}</p>${notes.map(n=>`<p>${esc(n)}</p>`).join('')}<div class="warning">采用后会替换当前勾选并清除人工确认。保留条件只对本次建议生效。导出前请核对最终清单。</div>`,'采用此选择',()=>{
+  modal('核对建议范围',`<p>将选择 <b>${names.length} 件</b>，${feederEstimate(t)}</p><p class="mono">${esc(names.join('、'))}</p>${notes.map(n=>`<p>${esc(n)}</p>`).join('')}<div class="warning">采用后会替换当前勾选并清除人工确认。保留条件只对本次建议生效。导出前请核对最终清单。</div>`,'采用此选择',()=>{
    chosen=next;focus=names[0];filter='selected';$('search').value='';$('searchbox').hidden=true;
    $('list').scrollTop=0;$('dialog').close();render();toast('已更新勾选，工程未写入');
   });
@@ -603,7 +610,7 @@ function historyView(){
   const a=byRef.get(r);
   return `<button class="revision ${r===historyFocus?'current':''}" data-rev="${esc(r)}"><b>${esc(r)}</b><span>${esc(value(a,false))}<small>${esc(a.old_supplier_part)}</small></span>${icon('arrow')}<span>${esc(value(a,true))}<small>${esc(a.target_lcsc_id)}</small></span></button>`;
  }).join('');
- const labels={sch_error_count:'ERC 错误',pcb_violation_count:'PCB 违规',pcb_ratline_count:'飞线'};
+ const labels={sch_error_count:'ERC 错误',pcb_violation_count:'PCB DRC 违规',pcb_ratline_count:'飞线'};
  const gates=Object.entries(labels).map(([k,t])=>`<span>${t} <b>${d.gates[k].map(n=>n??'—').join(' → ')}</b></span>`).join('');
  const angle=rotation?(rotation.after-rotation.before+540)%360-180:0;
  const whole=layout&&d.afterLayout&&phase!=='overlay';
@@ -614,14 +621,14 @@ function historyView(){
   return `<tr><td>${esc(p.ref)}.${esc(p.pin)}</td><td>${esc(byRef.get(p.ref)?.pin_nets?.[p.pin]||'—')}</td><td>${p.shift_mil.toFixed(2)}</td><td>${(100*p.overlap).toFixed(1)}%</td><td>${p.no_connect?'空脚':minMargin.toFixed(2)}</td><td>${pill(ok?'✓ 通过':'待复核',ok?'green':'amber')}</td></tr>`;
  }).join('');
  const allPinsOk=rows.length>0&&rows.every(p=>p.shift_mil<=10.0001&&p.overlap>=0.4999&&(p.no_connect||Math.min(...p.endpoint_margins_mil)>=0.9999));
+ const countLabel=layout?.parts.length===d.count ? d.count+'/'+layout.parts.length+' 个器件等价' : d.count+' 个器件';
  const savedFee=matching?`<span>预计省换料费 <strong>¥${totals().estimated_saved_feeder_fee_cny}</strong></span>`:'';
- $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>实改核验通过 · 写入 ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择一致':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(d.count)} 个器件 · ${esc(d.nets)} 个焊盘网络</span>${savedFee}${gates}</div><p class="sub">保存重开核验记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　原工程零改动，所有修改仅写入独立副本。</p></section>
+ $('history').innerHTML=`<section class="card proofHead"><div class="between"><h2>实改核验通过 · 写入 ${d.refs.length} 件</h2>${pill(matching?'位号与当前选择一致':'与当前勾选范围不同',matching?'green':'amber')}</div><div class="proofStats"><span>${esc(countLabel)} · ${esc(d.nets)} 个焊盘网络</span>${savedFee}${gates}</div><p class="sub">保存重开核验记录　选择单 ${esc(d.selection.slice(0,12))}${d.afterDigest?'　副本 '+esc(d.afterDigest.slice(0,12)):''}　·　原工程零改动，所有修改仅写入独立副本。</p></section>
  <div class="proofGrid"><section class="card proofBoard"><div class="between"><h2>${padTitle}</h2><div class="layers">${!d.afterLayout?'':[['before','原版'],['overlay','叠图'],['after','改版']].map(([k,t])=>`<button data-phase="${k}" class="${phase===k?'on':''}">${t}</button>`).join('')}</div></div>
  ${whole?`<svg id="proofPCB" class="pads" role="img" aria-label="${phase==='after'?'实改副本':'原版'} PCB"></svg>`:c?padGraphic(c):'<p class="empty">未附可复验的双版坐标，以下仅展示回执指标。</p>'}
  ${whole?`<div class="legend" style="font-size:13px;color:#dff2ec">${phase==='after'?'改版 · 已保存副本':'原版 · 冻结工程'}　圈出本次改动位置，点叠图查看芯片焊盘</div>`:c?`<div class="legend" style="font-size:13px;color:#dff2ec"><span><i style="background:#ffcf77"></i>原焊盘</span><span><i style="background:#6c9bff"></i>改版焊盘</span><span><i style="background:#52f7bf"></i>原同网端点</span>${allPinsOk?`<span style="margin-left:auto;color:#6ef0c4;font-weight:600">✓ ${rows.length}/${rows.length} 引脚对位通过</span>`:''}</div>`:''}</section>
  <section class="card proofList"><h2>实改物料　<small>原版 → 改版</small></h2><div>${changes}</div></section></div>
  <section class="card proofTable"><h2>${esc(chipRef||'')} 重开后的逐脚接触记录 <small style="font-weight:400;color:#5e7573">（工程门槛：偏移 ≤10 mil · 重叠 ≥50% · 余量 ≥1 mil）</small></h2>${rows.length?`<div class="tablewrap"><table><thead><tr><th>引脚</th><th>网络</th><th>中心偏移 / mil</th><th>重叠率</th><th>最小端点余量 / mil</th><th>核验结论</th></tr></thead><tbody>${table}</tbody></table></div>`:'<p class="sub">无芯片接触数据</p>'}<p class="sub">数据来自保存重开后的真实工程与回执。几何核验通过后，投产前仍须实测上电、纹波与稳定性。</p></section>`;
- const pf=document.querySelector('.pagefoot .row');if(pf)pf.innerHTML='<i data-i="lock"></i>原工程零改动 · 所有修改仅写入已保存的独立副本';
  if(whole)draw($('proofPCB'),phase==='after'?d.afterLayout:layout);
 }
 $('history').onclick=e=>{

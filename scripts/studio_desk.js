@@ -184,7 +184,7 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
     const list=cards.filter(c=>(facet==='all'||c[facet])&&c.parts.some(p=>[p.ref,p.model,p.sku,p.value,p.name].join(' ').toLowerCase().includes(query)));
     list.sort((x,y)=>($('sortCards').value==='amount'?0:x.priority-y.priority)||y.amount-x.amount||x.key.localeCompare(y.key,'en',{numeric:true}));
     $('cards').innerHTML=list.map(c=>{
-      const p=c.parts[0],refs=c.parts.map(x=>x.ref),label=refs.slice(0,5).join(' · ')+(refs.length>5?` +${refs.length-5}`:'');
+      const p=cjDesk.cardTarget(c.parts,query),refs=c.parts.map(x=>x.ref),label=refs.slice(0,5).join(' · ')+(refs.length>5?` +${refs.length-5}`:'');
       const note=[c.empty?'缺货':c.short?'库存不足':c.share>=15?'高成本':'',c.chips?`${c.key} · 整组联动`:c.save?'建议 → '+[...c.targets].join('、'):'',[...c.roles].map(cjChat.reason).join(' · ')].filter(Boolean).join(' · ')||p.cls||'待核对';
       return `<article class="choice ${c===index.get(focusRef)?'selected':''}" style="--tone:var(--${c.tone})" data-sku="${esc(c.key)}"><div class="choiceTop"><b>${esc(label)}</b><small>${esc(c.key)}</small><strong>${c.amount?money(c.amount):'待询价'}</strong><button data-go="${esc(p.ref)}">◎ 定位</button></div><div class="choiceMid"><span>${esc([p.model,p.value,p.pkg].filter(Boolean).join(' · ')||p.name||'待核实型号')}</span><div class="barCost"><i style="width:${c.share}%"></i></div><small>${c.share?c.share.toFixed(1)+'%':'—'}</small></div><details><summary>${esc(note)}</summary></details></article>`;
     }).join('')||'<p>没有符合条件的器件。</p>';
@@ -198,7 +198,7 @@ function openDesk(board,send,{bound=false,demo=false,edaReady=true,archive=false
           }
         });
         if(e.target.closest('details'))return;
-        const i=c.parts.findIndex(p=>p.ref===focusRef);locate(c.parts[(i+1)%c.parts.length].ref);
+        locate(cjDesk.cardTarget(c.parts,query,focusRef).ref);
       };
     }
   }
