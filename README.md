@@ -2,19 +2,21 @@
 
 **参赛话题**：`#嘉立创EDA AI生态热身赛` ｜ **参赛赛道**：`AI Agent 赛道`
 
-寸金是面向嘉立创 EDA 专业版的 **对话式硬件降本与国产平替 AI Agent**。它直接读取原理图与 PCB 拓扑，结合确定性电气护栏、3D 封装尺寸核验与实时单价防倒亏测算，解释哪些器件可换、哪些必须保护；真实改板经人工逐项审批后仅写入隔离副本，保存并重开工程回读核验，任何异常自动回滚，原工程零改动。
+**5 颗电容用了同一个扩展料号，只换 4 颗，为什么还要付换料费？** 只要板上还有 1 颗需要这盘料，贴片时就可能仍要上料。最后 1 颗也换成板上已有的基础料，这个例子才按演示费率少算 ¥20。
+
+寸金是面向硬件新手和中小批量打样的嘉立创 SMT 降本 AI Agent。它读取嘉立创 EDA 专业版工程，按整板料号核算换料费和物料差额。点器件可查看引脚接到哪里、哪些替换有风险。完整工作台在人工审批后只写独立副本，保存重开后核对器件、焊盘网络和设计检查结果。
 
 ---
 
-## 一、30 秒评委零门槛体验（免 EDA / 免 Key / ¥0）
+## 一、先试只读演示（无需启动 EDA 或填写密钥）
 
 环境仅需 Windows + **Python 3.10+**（核心包 `dependencies = []`，无需 `pip install` 第三方库）。解压仓库后，直接双击根目录的 [CunJin-Demo.cmd](./CunJin-Demo.cmd)（或运行 `python -B scripts/cunjin.py --demo`），保持终端窗口打开。如果浏览器未自动弹出，复制终端中的本机回环地址打开（仅限本机访问，2 小时有效）。
 
-1. **0 秒看整板成本排行与省钱试算**：切到右侧「省钱与采购」，已内置明确标注的 Case 9 Rev.B 演示参考快照（零自动外网请求），直接展示 40/40 料号成本占比、`C466768 → C14663` 缺料补齐及「嘉立创 SMT / 手焊散料」换料费差额；如需看实时公开价，可点右上角「联网刷新立创公开价」并二次确认。
-2. **点器件直接问 Agent**：随包 [Case 9 Rev.B](./examples/case9_revb_4layer_stm32_dual_bus_node) 为 4 层、72 件器件的双总线控制板。点击左侧 7 颗大料胶囊或右侧 PCB 器件，直接问 `@C13 为什么不能改？`、`哪个芯片能国产替代？`、`这块板最贵的是什么？怎么省钱？`。
-3. **演练防幻觉物理护栏**：点击「演练物理反证」，查看基于真实焊盘与网络连接的 7 项本地反证（错脚拦截、前馈电容误换、18 V 越限、精密电阻/极性电容保护），并切到「电源兼容风险」查看跨 $V_{\text{ref}}$ 纹波与前馈零点核算。
+1. **查采购成本**。点「查看采购清单」，在「采购决策」里选「成本从高到低」。Case 9 Rev.B 的 40/40 组原料号都有演示参考价。按 1 块板试算，`C466768 → C14663` 让元件估算从 ¥31.72 降至 ¥31.59。切换「嘉立创 SMT」和「手焊散料」，换料费差额分别为 −¥20 和 ¥0。快照不代表实时库存、贴片仓或结算价。
+2. **点器件提问**。随包 [Case 9 Rev.B](./examples/case9_revb_4layer_stm32_dual_bus_node) 是一块四层双总线控制板，共 72 件器件。左侧列出 7 颗可评估芯片。点 PCB 上的器件，再点「能换吗？」，或用快捷任务「@C13 为什么不能改？」查看前馈电容的接线依据。
+3. **看拦截依据**。点「演练物理反证」查看 7 项本地反证。把 C13 错当成反馈上臂时，错接模型推算输出为 1.463 V，目标为 3.32 V。两者都是计算值。切到「电源兼容风险」可查看纹波与前馈零点估算。
 
-> 演示模式不连接 EDA、不写工程、不读取已有 `models.local.json`、不调用付费云端模型（云端费用 ¥0）。模型配置弹窗在演示中仅存内存，关闭终端即清除。
+> `--demo` 使用本地规则，不含下文的 `/review` 实际审批和写板流程。演示模式不连接 EDA、不写工程、不读取已有 `models.local.json`、不调用付费云端模型（云端费用 ¥0）。模型配置弹窗在演示中仅存内存，关闭终端即清除。
 
 ---
 
@@ -23,27 +25,27 @@
 1. 启动嘉立创 EDA 专业版（实测 `v4.1.128`，含官方 CLI），在「设置 → 系统设置 → 文件存储」切为 **半离线模式**，打开已保存的 `.eprj3` 工程。双击 [scripts/CunJin.cmd](./scripts/CunJin.cmd)（多窗口或无头模式可直接将 `.eprj3` 工程目录或单板 `.epcb2` 拖到启动器上）。
 2. 默认使用 **免费本地规则引擎**；如需接入大模型，点顶部「配置模型 API」可自配 10 家主流厂商或自定义中转站（Windows 本机保存采用账户 DPAPI 加密，每次云端请求前强制二次确认计费）。
 3. 在对话内嵌的供电确认卡核对电源轨上界（已按网名 +5% 预填参考值，未知轨标橙提示），查看实时步骤时间轴后进入 `/review` 审批页。
-4. 在 `/review` 审批页查看正反双面 PCB 走线与过孔预览，点击「联网查变动料号单价」核对 1/5/10/100 块板综合净省——元件变贵超过省下的换料费或商城无货时亮红警示防倒亏；纯国内老料缺海外公开价时可点行内「补原价」与「查商城 ↗」即时补录重算。
-5. 人工逐项确认敏感件与大料后点击「执行到新副本」。写入并重开核验通过后，结果页直接提供 **副本目录一键复制**、**`bom_diff.csv` 下载**、**零脚本离线 `report.html`**、逐脚焊盘接触门槛表及实改地图对比。原工程始终零改动。
+4. 在 `/review` 审批页查看正反面走线与过孔，按板数试算。查价前，SMT 模式只估换料费。查价后核对已覆盖件数，原件缺价时可在行内查商城、补原价，同料号一起重算。物料多花的金额超过省下的换料费时，页面会标红，是否继续由你确认。
+5. 人工逐项确认敏感件与大料后点击「执行到新副本」。写入并重开核验通过后，结果页直接提供 **副本目录一键复制**、**`bom_diff.csv` 下载**、**零脚本离线 `report.html`**、逐脚焊盘接触门槛表及实改地图对比。请在结果页核对原工程摘要与各项检查结果。
 
 ---
 
 ## 三、核心痛点与防幻觉闭环架构
 
-传统“BOM 字面同参数替换”存在三大硬伤：**① 看不懂电路拓扑**（无耐压标注的电容挂在 24 V 轨极易误换炸板，前馈/补偿/复位电容与反馈分压电阻不能乱动）；**② 看不懂芯片跨 $V_{\text{ref}}$ 联动**（0.8 V 基准芯片换 0.6 V 国产平替不重算分压会直接烧后端负载）；**③ 只算换料费不算单价差**（为了省 ¥20 换料费换贵了元件反而倒亏）。
+同一规格的电容可能分别用于去耦、反馈和复位，能否替换要看实际网络。更换降压芯片时，如果参考电压从 0.8 V 变为 0.6 V，而分压比不变，按直流分压公式算出的输出会降到原来的 75%。还要检查反馈、纹波与负载要求。算成本时，新增的扩展料号和变贵的元件都要计入。
 
-寸金采用 **「自然语言/语义理解 + 确定性电气/几何/3D 护栏 + 人工审批 + 隔离副本重开核验」** 闭环架构，杜绝大模型心算或盲目写坏工程：
+本地规则或用户自配的模型负责理解需求。程序根据电气、封装和网络证据筛选候选，再由用户审批。
 
 ```mermaid
 flowchart LR
     A["原理图 .esch2 + PCB .epcb2"] --> B["拓扑连通图 & 电源轨证据"]
     B --> C["本地规则引擎 / 自配 10 厂商云端 LLM"]
     C --> D["确定性物理护栏\n降额 / 跨Vref分压 / 逐脚核验 / 3D尺寸"]
-    D --> E["/review 人工审批页\n双面预览 / 实时单价防倒亏 / 敏感件逐项确认"]
+    D --> E["/review 人工审批页\n双面预览 / 参考单价与倒亏提醒 / 敏感件逐项确认"]
     E --> F["隔离副本同步写入\n原理图 + PCB 原位旋转补偿"]
     F --> G["保存关闭重开回读\n全板器件 / 焊盘网络 / 接触余量 / ERC & DRC"]
-    G -->|任一异常| H["自动回滚 · 原工程 SHA-256 零变动"]
-    G -->|全部通过| I["输出副本 + receipt.json + 零脚本 report.html + bom_diff.csv"]
+    G -->|核验失败| H["尝试回滚副本 · 核对恢复结果"]
+    G -->|核验通过| I["输出副本 + receipt.json + 零脚本 report.html + bom_diff.csv"]
 ```
 
 ---
@@ -52,14 +54,14 @@ flowchart LR
 
 | 能力模块 | 实测证据与覆盖范围 | 明确能力边界 |
 | :--- | :--- | :--- |
-| **阻容基础库降本与碎片归并** | 真实 EDA 写板实测（[Rev.B 执行报告](./benchmarks/v0.13_release/report.html)）；支持嘉立创 SMT / 手焊散料双口径、同板已有基础库归并、社区野生封装归一化（`R0603`、`0603(1608)` 等） | SMT 换料费按整板扩展料号净变化估算，以实际下单为准；前馈/补偿/晶振/复位电容、精密电阻、极性电容、反馈分压电阻均自动保护或强制复核。 |
-| **Buck 跨/同 $V_{\text{ref}}$ 联动（14 款已验证）** | 真实 EDA 写板实测（[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 与 Rev.B 同组替换 `U1 + R1 + R2`）；覆盖 4 类主流 SOT-23-5/6 与 SOIC-8 脚位家族（`MT2492 / MSEUP3458 / MP2359 / JW5026 / TPMP1470 / TPS563201 / MSTPS563201 / AP63201 / TLV62569 / SY8089 / SY8088 / MT3410L / MT3410LB / MP1584`） | 分压输出为名义直流计算结果，附带 3D 封装尺寸对比（`ΔL/ΔW/ΔH`）；未建档 Buck 保护反馈分压与前馈电容不乱动；启动、纹波、瞬态与温升须实物台架验证。 |
-| **8 类 Pin-to-Pin 核验与专用 IC 保护** | 覆盖数字隔离器、RS485、CAN、运放/比较器、固定 LDO、**高侧/负载开关**（含使能高/低有效电平校验，如 `SY6280 ↔ MT9700 / TPS2553 / TPS22919`）、独立 ADC/DAC/传感器/Flash；[Rev.B 实测记录](./STATE.md) 完成 `U2` 固定 LDO 真实写入并拦截 6 组反例；含[无 C 编号提示 DeepSeek 自主选型实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md)（¥0.13，0 幻觉编造料号） | **MCU（30+ 家族）、USB 转串口（CH340/CP2102/FT232）与专用协议/PMIC（TUSB320/LM66200/CH224K 等）禁止自动换料**；独立 ADC/Flash 须另核对寄存器与固件驱动。 |
-| **单价防倒亏与野生 6 层板实测** | 已通过 12 块真实工程回归，含官方 6 层双面开源板 `pix-esp32-p4`（134 件，**11/11 IC 零盲区全识别**、[实板报告](./benchmarks/report_v0.7_pix_esp32_p4_6layer.md)）与第三方 6 层 `ESP32-S3-PIE`（63 件，**4/4 IC 全识别**、[实板报告](./benchmarks/report_6layer_esp32_s3_pie.md)） | 免费公开价取自立创公开商品页，不含 SMT 专属仓实时库存；纯国内老料缺公开目录页时保留新料单价，并在 `/review` 提供「手动补原价」与「查商城 ↗」实时重算。 |
+| **阻容基础库降本与碎片归并** | 真实 EDA 写板实测（[Rev.B 执行报告](./benchmarks/v0.13_release/report.html)）；支持嘉立创 SMT / 手焊散料双口径、同板已有基础库归并、常见封装别名归一化（`R0603`、`0603(1608)` 等） | SMT 换料费按整板扩展料号净变化估算，以实际下单为准；前馈/补偿/晶振/复位电容、精密电阻、极性电容、反馈分压电阻均自动保护或强制复核。 |
+| **Buck 分压联动（14 款已建档）** | 真实 EDA 写板实测（[Case 7](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) 与 Rev.B 同组替换 `U1 + R1 + R2`）；[本地知识库](./src/jlc_eco_refactor/electrical_solver.py) 含 SOT-23-5、SOT-23-6 与 SOIC-8 共 5 种引脚排列（`MT2492 / MSEUP3458 / MP2359 / JW5026 / TPMP1470 / TPS563201 / MSTPS563201 / AP63201 / TLV62569 / SY8089 / SY8088 / MT3410L / MT3410LB / MP1584`） | 分压输出为名义直流计算结果，附带 3D 封装尺寸对比（`ΔL/ΔW/ΔH`）；未建档 Buck 保护反馈分压与前馈电容不乱动；启动、纹波、瞬态与温升须实物台架验证。 |
+| **[Pin-to-Pin 候选核验](./src/jlc_eco_refactor/pin_to_pin_swap.py)与专用 IC 保护** | 覆盖数字隔离器、RS485、CAN、运放/比较器、固定 LDO、**高侧/负载开关**（含使能高/低有效电平校验，如 `SY6280 ↔ MT9700 / TPS2553 / TPS22919`）、独立 ADC/DAC/传感器/Flash；[Rev.B 实测记录](./STATE.md) 记录了 `U2` 固定 LDO 副本写入、5 组写前拦截和 1 组写后回滚；含[无 C 编号提示 DeepSeek 自主选型实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md)（历史单次费用约 ¥0.13，回答给出型号家族，未给出目标 C 编号） | **已识别的 MCU、USB 转串口（CH340/CP2102/FT232）与专用协议/PMIC（TUSB320/LM66200/CH224K 等）禁止自动换料**；独立 ADC/Flash 须另核对寄存器与固件驱动。 |
+| **参考价与六层板只读盘点** | 12 份工程离线读取，包括 10 个随包工程和 2 个六层工程。`pix-esp32-p4` 有 134 件器件，54 件在顶面、80 件在底面。12 个 IC 位号对应 11 种料号，U107 和 U108 共用一种。`ESP32-S3-PIE` 有 63 件器件、4 个 IC 位号。历史记录见 [Pix](./benchmarks/report_v0.7_pix_esp32_p4_6layer.md) 和 [PIE](./benchmarks/report_6layer_esp32_s3_pie.md)。 | 识别出位号后仍要核对器件角色。Pix 上 8 个 IC 位号可评估，4 个受保护。公开参考价不含 SMT 专属仓实时库存，缺价或限流时请人工核对。 |
 | **BYOK 10 厂商自配与安全审计** | 离线及模拟测试覆盖 10 家厂商预设、自定义中转站、Windows DPAPI 加密与逐次计费确认；另有 [v0.4 10/10 全云端真测矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) 与 [题 A 安全横评](./benchmarks/REPORT_TASKA_SAFETY_10OF10.md) | 自配密钥默认仅存内存；历史云端归档明确标注对应版本，不冒充当前版本全量重跑。 |
-| **隔离写板回读与自动回滚** | 真实 EDA 隔离副本实测：保存重开逐项核对全板器件、全部焊盘网络、焊盘偏移/重叠/线端余量与 `ERC/DRC/飞线 0→0`，原工程 SHA-256 零变动 | 6 组大料反例中，3 组错脚、2 组线端余量不足写前拦截，`U7` 保存后新增 1 项间距违规并自动回滚。 |
+| **隔离写板回读与回滚实测** | [Rev.B 历史回执](./benchmarks/v0.13_release/receipt.json) 对应另一次 11 件改动。重开后 72/72 件等价、261 个焊盘网络一致，ERC 错误、PCB DRC 违规和飞线均为 0→0。[封板验收](./benchmarks/report_v0.13_release.md) 另有回滚注入记录。 | 6 组大料反例中，3 组错脚、2 组线端余量不足写前拦截，`U7` 保存后新增 1 项间距违规并自动回滚。 |
 
-> **工程口径说明**：软件「静态库数据与拓扑核验通过」代表具备 Pin-to-Pin 候选资格。投产前仍需工程师按原厂手册与实物工况完成最终复核（最低输入压差、温升、环路稳定性、通信速率与隔离耐压等）。
+> **工程边界**　静态库数据与拓扑核验通过，具备 Pin-to-Pin 候选资格。投产前需按手册与实物复核。请结合器件核对固件、输入压差、通信速率、隔离耐压、温升和环路稳定性。
 
 ---
 
@@ -107,7 +109,7 @@ py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 | 9 | **Google** | `gemini-4-neon` | `200.3 s` | **`4,153`** | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/09_google.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/09_google.json) |
 | 10 | **智谱 AI (GLM)** | `glm-5.4` | `301.6 s` | `22,444` | — | ✅ `PASS` (`0→0`) | [HTML](./benchmarks/v0.4_cloud_10of10/10_glm.html) · [JSON](./benchmarks/v0.4_cloud_10of10/logs/10_glm.json) |
 
-另有 **v0.16 无 C 编号提示真云端自主选型实证**（`DeepSeek deepseek-v4.1-flash`，耗时 88.0 s，20,132 Token，实付参考费用 **¥0.127**）：不给任何目标 C 编号，模型准确推理 `U2`（1.8 V 固定 LDO）与 `U9`（单位增益运放缓冲），提出国产型号家族并拒绝编造假 C 编号，完整审计见 [v0.16_unhinted_ic_proposal/report.md](./benchmarks/v0.16_unhinted_ic_proposal/report.md)。
+另有 **无 C 编号提示的云端选型实验**（`v0.16` 为历史实验目录名，当前软件版本见 [pyproject.toml](./pyproject.toml)）。该次实验使用 `DeepSeek deepseek-v4.1-flash`，耗时 88.0 s，20,132 Token，参考费用 **¥0.127**。在没有提供目标 C 编号的情况下，模型分析了 `U2`（1.8 V 固定 LDO）与 `U9`（单位增益运放缓冲），提出国产型号家族，未给出目标 C 编号，完整审计见 [v0.16_unhinted_ic_proposal/report.md](./benchmarks/v0.16_unhinted_ic_proposal/report.md)。
 
 ---
 
@@ -150,25 +152,32 @@ py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 ### 4. CLI 精确审批、自然语言规划与评测复现命令
 
 ```powershell
-# 冻结审批单 -> 离线选择 -> 副本执行 -> 离线重导报告
-jlc-eco plan .jlc_backups/review_case6 --offline-heuristic --rail-max VIN_BUS=12.6 --out .jlc_backups/review_case6.approval.json --html-out .jlc_backups/review_case6.html
-jlc-eco review --approval-file approval.json --select-group chip-U1 --select-sku C466768 --out selection.json
-jlc-eco apply .jlc_backups/review_case6 --approval-file .jlc_backups/review_case6.approval.json --only-group basic-C5 --receipt-out .jlc_backups/review_case6.receipt.json --bom-diff-out .jlc_backups/review_case6.csv
-jlc-eco export --receipt .jlc_backups/review_case6.receipt.json --html-out .jlc_backups/review_case6.reexport.html
-
-# 自然语言规划 & 本地手册提取
-jlc-eco ask .jlc_backups/board_copy "把扩展库替换为基础库，保护高频电容" --plan-file host_plan.json --report-out report.md
-jlc-eco ask .jlc_backups/buck_copy "把 U1 换成 C88474，维持 3.3 V" --datasheet chip.pdf --dry-run
-
-# Rev.B 四题离线护栏回归（零云端费用）
-python -B scripts/run_benchmark.py --revb-task all --dry-run
-
-# 自配 models.local.json 联调（不提交仓库）
-py -3 -m jlc_eco_refactor.cli doctor --models-config models.local.json
-py -3 scripts/run_benchmark.py --project examples/case6_4layer_multisheet_board --vendor DeepSeek --dry-run --refresh-dashboard
+# 在仓库根目录回放 Rev.B 归档。两条命令分别读取审批单和历史回执。
+$env:PYTHONPATH = 'src'
+python -B -m jlc_eco_refactor.cli review --approval-file benchmarks/v0.13_release/approval.json --select-group chip-U1 --select-sku C466768 --out revb-selection.json
+python -B -m jlc_eco_refactor.cli export --receipt benchmarks/v0.13_release/receipt.json --html-out revb-history.html
 ```
 
-云端费用估算采用各厂商公开参考单价（固定 7.20 CNY/USD）：[OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Qwen](https://www.alibabacloud.com/help/en/model-studio/model-pricing) · [xAI](https://docs.x.ai/developers/pricing)。
+第一条选中 8 件，扩展料号净减 2 种，按演示费率预计省换料费 ¥40。第二条重导的是已写入 11 件的历史回执，扩展料号净减 3 种，预计省换料费 ¥60。两项均未计物料单价差额，不能相加。以上命令只在当前目录生成文件。
+
+**以下为有 EDA 环境的独立示例。** 在已安装 CLI 的环境中，将路径换成自己的隔离副本。`apply` 会写入传入的工程，执行前请核对审批单、目标路径和选组。下面的 Case 6 示例与上面的 Rev.B 归档相互独立。
+
+```powershell
+# Case 6 的冻结与执行使用同一份审批单。先打开 HTML 审阅，再单独运行 apply。
+jlc-eco plan .jlc_backups/review_case6 --offline-heuristic --rail-max VIN_BUS=12.6 --out .jlc_backups/review_case6.approval.json --html-out .jlc_backups/review_case6.html
+jlc-eco apply .jlc_backups/review_case6 --approval-file .jlc_backups/review_case6.approval.json --only-group basic-C5 --receipt-out .jlc_backups/review_case6.receipt.json --bom-diff-out .jlc_backups/review_case6.csv
+
+# 自然语言规划与本地手册示例。请先核对副本和模型配置，云端模式可能计费。
+jlc-eco ask .jlc_backups/board_copy "把扩展库替换为基础库，保护高频电容" --plan-file host_plan.json --report-out report.md --dry-run
+jlc-eco ask .jlc_backups/buck_copy "把 U1 换成 C88474，维持 3.3 V" --datasheet chip.pdf --dry-run
+
+# Rev.B 四题使用离线模型回放，仍需 EDA 半离线环境
+python -B scripts/run_benchmark.py --revb-task all --dry-run
+```
+
+[自然语言规划与手册提取](./benchmarks/report_openai_m8b_agent_ask.md)和[云端评测脚本](./scripts/run_benchmark.py)另有使用条件。普通云端评测的 `--dry-run` 只跳过工程写入，仍会发出模型请求，可能产生费用。`--refresh-dashboard` 会更新历史看板。仅体验时请用 `CunJin-Demo.cmd`。
+
+历史费用按当时采用的参考价估算，汇率固定为 7.20 CNY/USD。相关定价页包括[OpenAI](https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true&site_locale=en) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [Google](https://ai.google.dev/gemini-api/docs/pricing?hl=en) · [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) · [Qwen](https://www.alibabacloud.com/help/en/model-studio/model-pricing) · [xAI](https://docs.x.ai/developers/pricing)。
 
 </details>
 
@@ -176,4 +185,4 @@ py -3 scripts/run_benchmark.py --project examples/case6_4layer_multisheet_board 
 
 ## 八、开源协议
 
-本项目基于 [MIT License](./LICENSE) 开源交付。`#嘉立创EDA AI生态热身赛`
+本项目采用 [MIT License](./LICENSE)。`#嘉立创EDA AI生态热身赛`
