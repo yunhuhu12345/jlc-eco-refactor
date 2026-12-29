@@ -70,7 +70,7 @@ flowchart LR
 | 立项目标项 | 实现模块与核验证据 | 验收案例 | 状态 |
 | :--- | :--- | :--- | :---: |
 | **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与网表推理电源轨电压与器件角色 | `examples/case1_multirail_costdown` | 已实测 |
-| **2. 嘉立创 SMT 基础库降本** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额与分压电阻 $\le 1\%$ 精度门禁 | [Case 1 实测报告](./benchmarks/report_case1.md) | 已实测 |
+| **2. 嘉立创 SMT 基础库降本** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：电容 ≥ max(1.8 × Vrail, Vrail + 3 V) 降额与分压电阻 ≤ 1% 精度门禁 | [Case 1 实测报告](./benchmarks/report_case1.md) | 已实测 |
 | **3. 芯片国产平替与分压联动** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 分压电阻对并同事务写入 | [Case 7 全布通实测](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) · [Case 2 历史样例](./benchmarks/report_openai_case2.md) | 已实测 |
 | **4. 异常拦截与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + `PACKAGE_INCOMPATIBLE` / `DERATING_UNAVAILABLE` + `format validate` + 无头 `ERC / PCB DRC` 零恶化 | [Case 3 实测报告](./benchmarks/report_case3.md) | 已实测 |
 | **5. CLI + Agent Skill + 多模型** | `jlc-eco` CLI、[`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md)、BYOK 10 厂商自配与 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py) | [v0.4 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [v0.16 无提示实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md) | 已实测 |
