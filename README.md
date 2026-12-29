@@ -65,25 +65,48 @@ flowchart LR
 
 ---
 
-## 五、CLI、标准 Agent Skill 与离线工作台速查
+## 五、目标验收表（立项承诺与实测交付对照）
 
-仓库提供标准 Agent Skill 声明（[skills/jlc-eco-refactor/SKILL.md](./skills/jlc-eco-refactor/SKILL.md)）、零依赖 `jlc-eco` CLI、单板只读扩展原型及离线 HTML 审批工作台：
+| 立项目标项 | 实现模块与核验证据 | 验收案例 | 状态 |
+| :--- | :--- | :--- | :---: |
+| **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与网表推理电源轨电压与器件角色 | `examples/case1_multirail_costdown` | 已实测 |
+| **2. 嘉立创 SMT 基础库降本** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额与分压电阻 $\le 1\%$ 精度门禁 | [Case 1 实测报告](./benchmarks/report_case1.md) | 已实测 |
+| **3. 芯片国产平替与分压联动** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 分压电阻对并同事务写入 | [Case 7 全布通实测](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) · [Case 2 历史样例](./benchmarks/report_openai_case2.md) | 已实测 |
+| **4. 异常拦截与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + `PACKAGE_INCOMPATIBLE` / `DERATING_UNAVAILABLE` + `format validate` + 无头 `ERC / PCB DRC` 零恶化 | [Case 3 实测报告](./benchmarks/report_case3.md) | 已实测 |
+| **5. CLI + Agent Skill + 多模型** | `jlc-eco` CLI、[`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md)、BYOK 10 厂商自配与 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py) | [v0.4 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [v0.16 无提示实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md) | 已实测 |
+
+---
+
+## 六、安装与 3 个可直接运行的测试案例（免 EDA / 免密钥）
+
+**安装步骤**（Windows + **Python 3.10+**，核心包 `dependencies = []`，无需安装第三方依赖）：
 
 ```powershell
-# 1. 运行全量自动化回归（无需预设 PYTHONPATH）
+git clone https://github.com/yunhuhu12345/jlc-eco-refactor.git
+cd jlc-eco-refactor
+$env:PYTHONPATH = 'src'
+```
+
+*(也可执行 `pip install -e .` 注册 `jlc-eco` 命令；以下案例均直接从源码运行，不依赖嘉立创 EDA 或云端 API Key，不会修改 `examples/` 或产生任何费用。)*
+
+| 案例 | 运行命令 | 预期结果 |
+| :--- | :--- | :--- |
+| **案例 1：Rev.B 只读演示工作台**（72 件四层板 + C13 拦截反证） | 双击 [`CunJin-Demo.cmd`](./CunJin-Demo.cmd) 或运行 `python -B scripts/cunjin.py --demo` | 浏览器打开工作台：显示 72 件器件、40/40 演示参考价；切换 SMT / 手焊分别为 −¥20 / ¥0 换料费差额；点「@C13 为什么不能改？」展示 3.32 V 目标与 1.463 V 错接推算反证 |
+| **案例 2：Rev.B 审批单离线选型核验**（含跨 Vref 门禁） | `python -B -m jlc_eco_refactor.cli review --approval-file benchmarks/v0.13_release/approval.json --select-group chip-U1 --select-sku C466768 --out revb-selection.json` | 退出码 `0`；终端输出 `已选 8 件`、`扩展 SKU 消除 3 / 新增 1 / 净减 2`、`预计净省 ¥40.00` 及 `U1` 逐脚/输出/纹波/前馈检查行（含 `REVIEW_REQUIRED` 人工复核提示），并生成 `revb-selection.json` |
+| **案例 3：离线交互审批页 & 历史回执报告导出** | `python -B -m jlc_eco_refactor.cli workbench --approval-file benchmarks/v0.13_release/approval.json --project examples/case9_revb_4layer_stm32_dual_bus_node --out ECO-Studio-RevB.html`<br>`python -B -m jlc_eco_refactor.cli export --receipt benchmarks/v0.13_release/receipt.json --html-out revb-history.html` | 均以退出码 `0` 完成，生成单文件 `ECO-Studio-RevB.html`（离线交互审批页）与 `revb-history.html`（零脚本历史回执报告，对应另一次 11 件选择：72/72 等价、261 焊盘网络、ERC/DRC/飞线 0→0） |
+
+**全量回归测试与工具速查**：
+
+仓库另提供标准 Agent Skill 声明（[skills/jlc-eco-refactor/SKILL.md](./skills/jlc-eco-refactor/SKILL.md)）、零依赖 `jlc-eco` CLI 及单板只读扩展原型：
+
+```powershell
+# 1. 运行全量自动化回归（无需预设 PYTHONPATH；含 10 个 Node .cjs 脚本需本机已装 Node）
 python -B -m unittest discover -s tests -v
 
 # 2. 检查本机嘉立创 EDA Pro 半离线环境与 CLI 连通性
-$env:PYTHONPATH = 'src'
 py -3 -m jlc_eco_refactor.cli doctor
 
-# 3. 从已冻结的 approval.json 生成单文件离线交互审批页（免 EDA / 免联网）
-py -3 -B -m jlc_eco_refactor.cli workbench `
-  --approval-file benchmarks/v0.13_release/approval.json `
-  --project examples/case9_revb_4layer_stm32_dual_bus_node `
-  --out ECO-Studio-RevB.html
-
-# 4. 构建嘉立创 EDA Pro 本地离线盘点扩展 (.eext)
+# 3. 构建嘉立创 EDA Pro 本地离线盘点扩展 (.eext)
 py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 ```
 
@@ -92,7 +115,7 @@ py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 
 ---
 
-## 六、10 / 10 全球模型厂商实测榜（`v0.4` 真云端归档）
+## 七、10 / 10 全球模型厂商实测榜（`v0.4` 真云端归档）
 
 全部 10 家立项申报厂商在同一 `v0.4` 基线与 `Case 6` 双页四层板上完成 **真云端 API 推理 + 实际写入回读 + `ERC / PCB DRC / 飞线 0→0`** 闭环（[完整 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [离线看板](./benchmarks/dashboard.html) · [v0.1.0 历史归档](./benchmarks/COMPATIBILITY_MATRIX.md)）：
 
@@ -113,22 +136,12 @@ py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 
 ---
 
-## 七、随包样例工程与历史实测档案
+## 八、随包样例工程与历史实测档案
 
 <details>
-<summary>展开查看 10 个原创样例工程、立项对照表、CLI 复现命令与历史勘误（完整保留所有验收链接）</summary>
+<summary>展开查看 10 个原创样例工程、历史报告索引与 EDA 进阶复现命令（完整保留所有验收链接）</summary>
 
-### 1. 立项承诺与实测交付对照表
-
-| 立项目标项 | 实现模块与核验证据 | 验收案例 | 状态 |
-| :--- | :--- | :--- | :---: |
-| **1. 电路拓扑电气边界推理** | [`eprj3_parser.py`](./src/jlc_eco_refactor/eprj3_parser.py) + [`llm_router.py`](./src/jlc_eco_refactor/llm_router.py)：融合 `.esch2` 导线坐标连通图与网表推理电源轨电压与器件角色 | `examples/case1_multirail_costdown` | 已实测 |
-| **2. 嘉立创 SMT 基础库降本** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) + [`cli_bridge.py`](./src/jlc_eco_refactor/cli_bridge.py)：电容 $\ge \max(1.8 \times V_{\text{rail}}, V_{\text{rail}}+3\text{V})$ 降额与分压电阻 $\le 1\%$ 精度门禁 | [Case 1 实测报告](./benchmarks/report_case1.md) | 已实测 |
-| **3. 芯片国产平替与分压联动** | [`electrical_solver.py`](./src/jlc_eco_refactor/electrical_solver.py) (`solve_feedback_divider`) + [`refactor_agent.py`](./src/jlc_eco_refactor/refactor_agent.py)：自动求解 E24/E96 分压电阻对并同事务写入 | [Case 7 全布通实测](./benchmarks/report_v0.10_case7_routed_dcdc_chip_swap.md) · [Case 2 历史样例](./benchmarks/report_openai_case2.md) | 已实测 |
-| **4. 异常拦截与无头 DRC 闭环** | 同盘 `ProjectSnapshot` SHA-256 原子备份回滚 + `PACKAGE_INCOMPATIBLE` / `DERATING_UNAVAILABLE` + `format validate` + 无头 `ERC / PCB DRC` 零恶化 | [Case 3 实测报告](./benchmarks/report_case3.md) | 已实测 |
-| **5. CLI + Agent Skill + 多模型** | `jlc-eco` CLI、[`skills/jlc-eco-refactor/SKILL.md`](./skills/jlc-eco-refactor/SKILL.md)、BYOK 10 厂商自配与 [`scripts/run_benchmark.py`](./scripts/run_benchmark.py) | [v0.4 10/10 矩阵](./benchmarks/COMPATIBILITY_MATRIX_v0.4.md) · [v0.16 无提示实证](./benchmarks/v0.16_unhinted_ic_proposal/report.md) | 已实测 |
-
-### 2. 仓库内 10 个可运行 `.eprj3` 样例工程（[`examples/`](./examples)）
+### 1. 仓库内 10 个可运行 `.eprj3` 样例工程（[`examples/`](./examples)）
 
 1. **Case 1** (`case1_multirail_costdown`)：24 V / 5 V / 3.3 V 多电压轨阻容基础库降本（[报告](./benchmarks/report_case1.md)）。
 2. **Case 2** (`case2_dcdc_chip_swap`)：DCDC 跨 $V_{\text{ref}}$ 平替与分压联动（[v0.5 审批实测](./benchmarks/report_v0.5_approval_flow.md)）。
@@ -142,14 +155,14 @@ py -3 -B scripts/build_studio_extension.py --scan --out ECO-Studio-Scan.eext
 9. **Case 9** (`case9_4layer_stm32_dual_bus_node`)：70 件三页四层 STM32 双总线节点（[报告](./benchmarks/report_v0.12_case9_stm32_4layer_full_eco.md) · [审批预览](./benchmarks/demo_plan_case9.html) · [执行报告](./benchmarks/demo_report_case9.html) · [CSV](./benchmarks/demo_bom_diff_case9.csv)）。
 10. **Case 9 Rev.B** (`case9_revb_4layer_stm32_dual_bus_node`)：72 件完整演示与封板基准（[封板验收](./benchmarks/report_v0.13_release.md) · [审批预览](./benchmarks/v0.13_release/preview.html) · [执行报告](./benchmarks/v0.13_release/report.html) · [采购 CSV](./benchmarks/v0.13_release/bom_diff.csv)）。
 
-### 3. 第三方六层板与专项报告索引
+### 2. 第三方六层板与专项报告索引
 
 - 官方 6 层 `pix-esp32-p4`（134 件）：[v0.7 实板与四路电源审查](./benchmarks/report_v0.7_pix_esp32_p4_6layer.md) · [审批预览](./benchmarks/demo_plan_pix_esp32_p4.html) · [执行报告](./benchmarks/demo_report_pix_esp32_p4.html) · [CSV](./benchmarks/demo_bom_diff_pix_esp32_p4.csv) · [v0.8 敏感电容与 SKU 审批](./benchmarks/report_v0.8_sensitive_roles_and_sku_approval.md) · [v0.8 预览](./benchmarks/demo_plan_pix_esp32_p4_v0.8.html) · [v0.8 执行报告](./benchmarks/demo_report_pix_esp32_p4_v0.8.html) · [v0.8 CSV](./benchmarks/demo_bom_diff_pix_esp32_p4_v0.8.csv) · [v0.9 三家云端裁剪证据](./benchmarks/report_v0.9_cloud_6layer_pix.md)
 - 第三方 6 层 `ESP32-S3-PIE`（63 件）：[六层实测与复现](./benchmarks/report_6layer_esp32_s3_pie.md)
 - 自然语言规划与宿主直驱：[M8b Agent Ask 报告](./benchmarks/report_openai_m8b_agent_ask.md)
 - 完整里程碑流水账见 [STATE.md](./STATE.md)。
 
-### 4. CLI 精确审批、自然语言规划与评测复现命令
+### 3. EDA 进阶复现与评测命令
 
 ```powershell
 # 在仓库根目录回放 Rev.B 归档。两条命令分别读取审批单和历史回执。
@@ -183,6 +196,6 @@ python -B scripts/run_benchmark.py --revb-task all --dry-run
 
 ---
 
-## 八、开源协议
+## 九、开源协议
 
 本项目采用 [MIT License](./LICENSE)。`#嘉立创EDA AI生态热身赛`
